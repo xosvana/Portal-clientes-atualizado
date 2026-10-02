@@ -142,6 +142,18 @@ export interface TeamMember {
   uid?: string; // conta de login (Firebase Authentication)
 }
 
+// Recado da administração para clientes e/ou pessoas da equipe (coleção "notas").
+export interface Nota {
+  id: string;
+  texto: string;
+  autor_nome: string;
+  autor_uid?: string;
+  cliente_ids: number[];
+  equipe_ids: number[];
+  criado_em: string;
+  ts: number;
+}
+
 export interface InternalTask {
   id: number;
   equipe_id?: number;

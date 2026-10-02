@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { WorkflowBar } from '../components/WorkflowBar';
+import { NotasPainel } from '../components/NotasPainel';
 import { STATUS_META, FORMAT_LABELS, Task } from '../types';
 import {
   Clock,
@@ -201,6 +202,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           vic.
         </div>
       </section>
+
+      {/* Notas da administração */}
+      <NotasPainel />
 
       {/* Esteira de Workflow do Cliente Atual */}
       {currentClient && (

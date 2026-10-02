@@ -58,7 +58,8 @@ service cloud.firestore {
     function appendsOne(field) {
       let before = resource.data.get(field, []);
       let after = request.resource.data.get(field, []);
-      return after.size() == before.size() + 1 && after[0:before.size()] == before;
+      // (fatia vazia "[0:0]" dá erro nas regras; lista antiga vazia não precisa de comparação)
+      return after.size() == before.size() + 1 && (before.size() == 0 || after[0:before.size()] == before);
     }
 
     function lastItem(field) {
@@ -205,6 +206,18 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isAdmin()
         || (canSeeClient(resource.data.cliente_id) && resource.data.autor_uid == request.auth.uid);
+    }
+
+    // Notas: recados da administração; cada pessoa só lê as destinadas a ela.
+    match /notas/{notaId} {
+      allow read: if isAdmin()
+        || (isClient() && myClientId() in resource.data.cliente_ids)
+        || (isEquipe() && myEquipeId() in resource.data.equipe_ids);
+      allow create: if isAdmin()
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() <= 5000;
+      allow update: if false;
+      allow delete: if isAdmin();
     }
 
     // ---------- Notificações ----------

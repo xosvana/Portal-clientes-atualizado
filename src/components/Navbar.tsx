@@ -5,6 +5,7 @@ import { GlobalSearch } from './GlobalSearch';
 import { MinhaContaModal } from './MinhaContaModal';
 import {
   KeyRound,
+  Rss,
   Calendar as CalendarIcon,
   CheckCircle2,
   Users,
@@ -104,13 +105,13 @@ export const Navbar: React.FC<NavbarProps> = ({
         { id: 'solicitacoes', label: 'Solicitações', icon: FileSpreadsheet },
         { id: 'calendario', label: 'Calendário', icon: CalendarIcon },
         { id: 'jornada', label: 'Jornada', icon: Compass },
-        { id: 'auditoria', label: 'Auditoria', icon: History },
       ];
     }
 
     // Admin & Equipe
     return [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
+      { id: 'feed', label: 'Feed', icon: Rss },
       { id: 'clientes', label: 'Workflow', icon: Users, badge: pendingRequestsCount },
       { id: 'kanban', label: 'Kanban', icon: Kanban },
       { id: 'calendario', label: 'Calendário', icon: CalendarIcon },

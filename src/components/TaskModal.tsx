@@ -608,7 +608,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
           </form>
 
           {/* Comentários da Demanda (Isolamento de privacidade: clientes só vêem comentários públicos) */}
-          {(!isClientRole || visibleComments.length > 0) && (
+          {!isNew && task && (
             <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-800 flex items-center gap-2">

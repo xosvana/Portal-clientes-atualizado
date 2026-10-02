@@ -16,6 +16,7 @@ import {
   AuditLogEntry,
   TaskComment,
   JornadaArquivo,
+  Nota,
   STATUS_META,
 } from '../types';
 import { newClientJornadaSteps } from '../mockData';
@@ -185,6 +186,10 @@ interface AppContextType {
   addJornadaComment: (stepId: number, texto: string) => Promise<void>;
   deleteJornadaComment: (commentId: string) => Promise<void>;
   deleteTaskComment: (taskId: number, comment: TaskComment) => Promise<void>;
+  notas: Nota[];
+  createNota: (texto: string, clienteIds: number[], equipeIds: number[]) => Promise<void>;
+  deleteNota: (id: string) => Promise<void>;
+  jornadaComentarios: TaskComment[];
   markNotificationAsRead: (id: string) => Promise<void>;
   markAllNotificationsAsRead: () => Promise<void>;
   clearNotifications: () => Promise<void>;
@@ -217,6 +222,7 @@ function listen<T>(
 }
 
 const byIdAsc = (a: { id: number }, b: { id: number }) => a.id - b.id;
+const byTsDesc = (a: { ts?: number }, b: { ts?: number }) => (b.ts ?? 0) - (a.ts ?? 0);
 const byIdDesc = (a: { id: number }, b: { id: number }) => b.id - a.id;
 
 // Assina "campo in [ids]" em blocos de 30 (limite do Firestore) e junta os resultados.
@@ -286,6 +292,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [rawJornada, setJornada] = useState<JornadaStep[]>([]);
   const [jornadaArquivos, setJornadaArquivos] = useState<JornadaArquivo[]>([]);
   const [jornadaComentarios, setJornadaComentarios] = useState<TaskComment[]>([]);
+  const [notas, setNotas] = useState<Nota[]>([]);
   const [rawNotifications, setRawNotifications] = useState<AppNotification[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
@@ -301,6 +308,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setJornada([]);
     setJornadaArquivos([]);
     setJornadaComentarios([]);
+    setNotas([]);
     setRawNotifications([]);
     setAuditLogs([]);
   };
@@ -427,6 +435,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       unsubs.push(listen<TaskComment>(mine('jornada_comentarios'), 'jornada_comentarios', setJornadaComentarios));
       unsubs.push(
+        listen<Nota>(query(collection(db, 'notas'), where('cliente_ids', 'array-contains', cid)), 'notas', setNotas, byTsDesc)
+      );
+      unsubs.push(
         listen<AppNotification>(
           query(
             collection(db, 'notifications'),
@@ -440,9 +451,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else if (currentUser.role === 'admin') {
       unsubs.push(listen<InternalTask>(collection(db, 'internal_tasks'), 'internal_tasks', setInternalTasks, byIdDesc));
       unsubs.push(listen<ChecklistGoal>(collection(db, 'goals'), 'goals', setGoals, byIdDesc));
+      unsubs.push(listen<Nota>(collection(db, 'notas'), 'notas', setNotas, byTsDesc));
     } else {
-      // Equipe: as próprias demandas internas e as metas atribuídas a ela.
+      // Equipe: as próprias demandas internas, as metas e as notas destinadas a ela.
       const eid = currentUser.equipe_id ?? -1;
+      unsubs.push(
+        listen<Nota>(query(collection(db, 'notas'), where('equipe_ids', 'array-contains', eid)), 'notas', setNotas, byTsDesc)
+      );
       unsubs.push(
         listen<InternalTask>(
           query(collection(db, 'internal_tasks'), where('equipe_id', '==', eid)),
@@ -1193,6 +1208,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  // ---------- Notas (recados da administração) ----------
+  const createNota = async (texto: string, clienteIds: number[], equipeIds: number[]) => {
+    if (role !== 'admin' || !texto.trim() || (clienteIds.length === 0 && equipeIds.length === 0)) return;
+    const nota: Nota = {
+      id: `nota_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      texto: texto.trim().slice(0, 5000),
+      autor_nome: activeStaffName,
+      autor_uid: currentUser?.id,
+      cliente_ids: clienteIds,
+      equipe_ids: equipeIds,
+      criado_em: agora(),
+      ts: Date.now(),
+    };
+    await setDoc(doc(db, 'notas', nota.id), nota).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'notas')
+    );
+    for (const cid of clienteIds) {
+      addNotification({
+        clientId: cid,
+        clientName: clients.find((c) => c.id === cid)?.nome_empresa,
+        title: 'Nova nota da VIC Brands',
+        message: nota.texto.slice(0, 120),
+        type: 'comment_added',
+        targetRoles: ['cliente'],
+        targetClientId: cid,
+        actionTab: 'dashboard',
+      });
+    }
+  };
+
+  const deleteNota = async (id: string) => {
+    await deleteDoc(doc(db, 'notas', id)).catch((err) => handleFirestoreError(err, OperationType.DELETE, 'notas'));
+  };
+
   // Excluir comentário de demanda: interno (coleção própria) ou público (dentro da demanda, só admin).
   const deleteTaskComment = async (taskId: number, comment: TaskComment) => {
     if (!comment.publico) {
@@ -1664,6 +1713,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addJornadaComment,
         deleteJornadaComment,
         deleteTaskComment,
+        notas,
+        createNota,
+        deleteNota,
+        jornadaComentarios,
         markNotificationAsRead,
         markAllNotificationsAsRead,
         clearNotifications,

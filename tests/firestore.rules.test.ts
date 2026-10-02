@@ -168,6 +168,11 @@ describe('cliente', () => {
       })
     );
   });
+  it('comenta numa demanda que ainda não tem comentários', async () => {
+    await assertSucceeds(
+      updateDoc(doc(as('u-c1'), 'tasks/102'), { comentarios: arrayUnion(comentario('cliente', true)) })
+    );
+  });
   it('não pula etapas nem mexe no conteúdo', async () => {
     const db = as('u-c1');
     await assertFails(updateDoc(doc(db, 'tasks/101'), { status: 'programado' }));
@@ -295,6 +300,31 @@ describe('comentários da jornada', () => {
   it('só o admin remove comentário público da demanda', async () => {
     await assertFails(updateDoc(doc(as('u-equipe'), 'tasks/101'), { comentarios: [] }));
     await assertSucceeds(updateDoc(doc(as('u-admin'), 'tasks/101'), { comentarios: [] }));
+  });
+});
+
+describe('notas', () => {
+  const nota = (cliente_ids: number[], equipe_ids: number[]) => ({ texto: 'Recado', cliente_ids, equipe_ids, ts: 1 });
+  it('só o admin envia e apaga', async () => {
+    await assertSucceeds(setDoc(doc(as('u-admin'), 'notas/n1'), nota([1], [2])));
+    await assertFails(setDoc(doc(as('u-equipe'), 'notas/n2'), nota([1], [])));
+    await assertFails(setDoc(doc(as('u-c1'), 'notas/n3'), nota([1], [])));
+    await assertFails(setDoc(doc(as('u-admin'), 'notas/n4'), { ...nota([1], []), texto: 'x'.repeat(5001) }));
+    await assertFails(deleteDoc(doc(as('u-equipe'), 'notas/n1')));
+    await assertSucceeds(deleteDoc(doc(as('u-admin'), 'notas/n1')));
+  });
+  it('cada um lê só as notas destinadas a ele', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'notas/a'), nota([1], []));
+      await setDoc(doc(ctx.firestore(), 'notas/b'), nota([2], [2]));
+    });
+    await assertSucceeds(getDoc(doc(as('u-c1'), 'notas/a')));
+    await assertFails(getDoc(doc(as('u-c1'), 'notas/b')));
+    await assertSucceeds(getDocs(query(collection(as('u-c1'), 'notas'), where('cliente_ids', 'array-contains', 1))));
+    await assertFails(getDocs(collection(as('u-c1'), 'notas')));
+    await assertSucceeds(getDoc(doc(as('u-equipe'), 'notas/b')));
+    await assertFails(getDoc(doc(as('u-equipe'), 'notas/a')));
+    await assertSucceeds(getDocs(query(collection(as('u-equipe'), 'notas'), where('equipe_ids', 'array-contains', 2))));
   });
 });
 

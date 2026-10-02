@@ -12,6 +12,7 @@ import { RequestsView } from './views/RequestsView';
 import { JornadaView } from './views/JornadaView';
 import { TeamView } from './views/TeamView';
 import { AuditLogView } from './views/AuditLogView';
+import { FeedView } from './views/FeedView';
 import { BriefingModal } from './components/BriefingModal';
 import { LoginView } from './views/LoginView';
 import { Task } from './types';
@@ -103,6 +104,10 @@ const AppContent: React.FC = () => {
             onOpenNewTask={handleOpenNewTask}
             onOpenNewRequest={handleOpenNewRequest}
           />
+        )}
+
+        {currentTab === 'feed' && role !== 'cliente' && (
+          <FeedView onSelectTask={handleOpenTask} onNavigateTab={setCurrentTab} />
         )}
 
         {currentTab === 'clientes' && (
