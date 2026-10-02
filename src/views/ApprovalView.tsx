@@ -22,6 +22,8 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
   const { role, activeClientId, tasks, clients, approveTask, rejectTask, currentTeamMember } = useApp();
 
   const [activeFeedbackTaskId, setActiveFeedbackTaskId] = useState<number | null>(null);
+  // 'ajustes' = pedir ajustes; 'reprovar' = reprovar (mesma volta para correção, registrada como reprovação)
+  const [feedbackTipo, setFeedbackTipo] = useState<'ajustes' | 'reprovar'>('ajustes');
   const [feedbackText, setFeedbackText] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -60,13 +62,13 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
 
   const handleRejectSubmit = (taskId: number, taskName: string, isCopy: boolean) => {
     if (!feedbackText.trim()) return;
-    rejectTask(taskId, feedbackText);
+    rejectTask(taskId, feedbackText, feedbackTipo);
     setActiveFeedbackTaskId(null);
     setFeedbackText('');
     showToast(
       isCopy
-        ? `✎ Ajustes enviados para "${taskName}" (movido para Correção Copy).`
-        : `✎ Ajustes enviados para "${taskName}" (movido para Correção Design).`
+        ? ` "${taskName}" (movido para Correção Copy).`
+        : ` "${taskName}" (movido para Correção Design).`
     );
   };
 
@@ -182,7 +184,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
           {isFeedbackOpen && (
             <div className="p-4 bg-orange-50 border border-orange-200 rounded-2xl space-y-3">
               <div className="flex items-center justify-between text-xs font-bold text-orange-900">
-                <span>Descreva os ajustes necessários:</span>
+                <span>{feedbackTipo === 'reprovar' ? 'Por que o conteúdo foi reprovado?' : 'Descreva os ajustes necessários:'}</span>
                 <button
                   onClick={() => setActiveFeedbackTaskId(null)}
                   className="text-neutral-400 hover:text-black text-xs"
@@ -204,7 +206,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
                   onClick={() => handleRejectSubmit(task.id, task.nome, isCopy)}
                   className="bg-[#e8652b] text-white hover:bg-orange-700 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-colors shadow-sm"
                 >
-                  Enviar Pedido de Ajustes
+                  {feedbackTipo === 'reprovar' ? 'Confirmar Reprovação' : 'Enviar Pedido de Ajustes'}
                 </button>
               </div>
             </div>
@@ -220,10 +222,24 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
             Abrir Detalhes / Comentários
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => {
-                setActiveFeedbackTaskId(isFeedbackOpen ? null : task.id);
+                const abrir = !(isFeedbackOpen && feedbackTipo === 'reprovar');
+                setActiveFeedbackTaskId(abrir ? task.id : null);
+                setFeedbackTipo('reprovar');
+                setFeedbackText('');
+              }}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider border-2 border-rose-600 bg-white hover:bg-rose-50 text-rose-700 transition-colors"
+            >
+              ✖ Reprovar
+            </button>
+
+            <button
+              onClick={() => {
+                const abrir = !(isFeedbackOpen && feedbackTipo === 'ajustes');
+                setActiveFeedbackTaskId(abrir ? task.id : null);
+                setFeedbackTipo('ajustes');
                 setFeedbackText('');
               }}
               className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider border-2 border-neutral-900 bg-white hover:bg-neutral-100 text-neutral-900 transition-colors"

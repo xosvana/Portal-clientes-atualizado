@@ -92,6 +92,24 @@ export interface Task {
   comentarios: TaskComment[];
   arquivos?: UploadedAttachment[];
   criado_em: string;
+  share_token?: string; // link público ativo (coleção "compartilhados")
+}
+
+// Cópia pública de uma demanda, lida sem login pelo link /d/{token}. Nunca inclui comentários.
+export interface DemandaCompartilhada {
+  token: string;
+  taskId: number;
+  cliente_id: number;
+  cliente_nome: string;
+  nome: string;
+  formato: TaskFormat;
+  data: string;
+  objetivo?: string;
+  legenda?: string;
+  link_drive?: string;
+  slides: TaskSlide[];
+  arquivos: UploadedAttachment[];
+  atualizado_em: string;
 }
 
 export interface ClientRequest {

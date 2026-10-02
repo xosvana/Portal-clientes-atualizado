@@ -13,6 +13,7 @@ import { JornadaView } from './views/JornadaView';
 import { TeamView } from './views/TeamView';
 import { AuditLogView } from './views/AuditLogView';
 import { FeedView } from './views/FeedView';
+import { DemandaPublica } from './views/DemandaPublica';
 import { BriefingModal } from './components/BriefingModal';
 import { LoginView } from './views/LoginView';
 import { Task } from './types';
@@ -204,6 +205,10 @@ const AppContent: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  // Link público de uma demanda: abre sem login e sem carregar o portal.
+  const publico = window.location.pathname.match(/^\/d\/([a-zA-Z0-9]+)\/?$/);
+  if (publico) return <DemandaPublica token={publico[1]} />;
+
   return (
     <AppProvider>
       <AppContent />

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { AcoesDemanda } from './AcoesDemanda';
 import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META } from '../types';
 import { FileUploader } from './FileUploader';
 import {
@@ -606,6 +607,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
               )}
             </div>
           </form>
+
+          {/* Aprovação pelo cliente e link público (admin) */}
+          {!isNew && task && <AcoesDemanda task={task} onDone={onClose} />}
 
           {/* Comentários da Demanda (Isolamento de privacidade: clientes só vêem comentários públicos) */}
           {!isNew && task && (

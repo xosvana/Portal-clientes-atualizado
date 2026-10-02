@@ -13,12 +13,28 @@ import {
   CheckCircle,
 } from 'lucide-react';
 
+type ViewMode = 'day' | 'week' | 'month' | 'list' | 'kanban' | 'concluidos';
+
 interface CalendarViewProps {
   onSelectTask: (task: Task) => void;
   onOpenNewTask: () => void;
   preselectedClientId?: number | null;
-  initialViewMode?: 'month' | 'list' | 'kanban';
+  initialViewMode?: ViewMode;
 }
+
+// Datas no fuso local (toISOString usaria UTC e, à noite, cairia no dia seguinte).
+const toKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fromKey = (key: string) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const startOfWeek = (d: Date) => {
+  const s = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  s.setDate(s.getDate() - s.getDay());
+  return s;
+};
+const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
 export const CalendarView: React.FC<CalendarViewProps> = ({
   onSelectTask,
@@ -42,19 +58,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   );
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
   const [selectedFormatFilter, setSelectedFormatFilter] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<'month' | 'list' | 'kanban'>(initialViewMode);
+  const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
 
-  // Month navigation
-  const prevMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
+  // Navegação: um dia, uma semana ou um mês, conforme a visão.
+  const shift = (dir: 1 | -1) => {
+    const d = new Date(currentDate);
+    if (viewMode === 'day') d.setDate(d.getDate() + dir);
+    else if (viewMode === 'week') d.setDate(d.getDate() + 7 * dir);
+    else return setCurrentDate(new Date(d.getFullYear(), d.getMonth() + dir, 1));
+    setCurrentDate(d);
   };
-
-  const nextMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
-  };
+  const prevMonth = () => shift(-1);
+  const nextMonth = () => shift(1);
 
   const todayMonth = () => {
     setCurrentDate(new Date());
+  };
+
+  const openDay = (dateKey: string) => {
+    setCurrentDate(fromKey(dateKey));
+    setViewMode('day');
   };
 
   // Month information
@@ -112,9 +135,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     return true;
   });
 
+  // Concluídas ficam no arquivo "Concluídos" (a não ser que o filtro de status peça por elas).
+  const ativos =
+    selectedStatusFilter === 'concluido' ? filteredTasks : filteredTasks.filter((t) => t.status !== 'concluido');
+  const concluidos = filteredTasks
+    .filter((t) => t.status === 'concluido')
+    .sort((a, b) => b.data.localeCompare(a.data));
+
   // Organize tasks by day key YYYY-MM-DD
   const tasksByDay: Record<string, Task[]> = {};
-  filteredTasks.forEach((t) => {
+  ativos.forEach((t) => {
     if (!tasksByDay[t.data]) {
       tasksByDay[t.data] = [];
     }
@@ -132,6 +162,71 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   }
 
   const weekDayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const todayKey = toKey(new Date());
+
+  // Semana atual (domingo a sábado) e título do cabeçalho conforme a visão.
+  const weekStart = startOfWeek(currentDate);
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(weekStart);
+    d.setDate(d.getDate() + i);
+    return d;
+  });
+  const fmtCurto = (d: Date) => `${d.getDate()} ${monthNames[d.getMonth()].slice(0, 3).toLowerCase()}`;
+  const titulo =
+    viewMode === 'day'
+      ? { main: `${currentDate.getDate()} de ${monthNames[currentDate.getMonth()]}`, sub: `${DIAS_SEMANA[currentDate.getDay()]} · ${currentDate.getFullYear()}` }
+      : viewMode === 'week'
+      ? { main: `${fmtCurto(weekDays[0])} – ${fmtCurto(weekDays[6])}`, sub: String(weekDays[6].getFullYear()) }
+      : viewMode === 'concluidos'
+      ? { main: 'Concluídos', sub: `${concluidos.length} demandas` }
+      : { main: monthNames[month], sub: String(year) };
+
+  // Cartão de demanda usado nas visões de dia, semana e mês.
+  const TaskChip: React.FC<{ t: Task; grande?: boolean }> = ({ t, grande }) => {
+    const client = clients.find((c) => c.id === t.cliente_id);
+    const statusInfo = STATUS_META[t.status] || STATUS_META.tarefa;
+    return (
+      <div
+        draggable={role === 'admin'}
+        onDragStart={(e) => {
+          if (role === 'admin') e.dataTransfer.setData('text/calendar-task-id', t.id.toString());
+        }}
+        onClick={() => onSelectTask(t)}
+        className={`rounded-lg border cursor-pointer transition-transform hover:scale-[1.02] shadow-xs ${
+          grande ? 'p-3 text-sm' : 'p-1.5 text-[11px] leading-snug'
+        }`}
+        style={{ borderLeftWidth: '3px', borderLeftColor: statusInfo.color, backgroundColor: '#fbfbfb' }}
+        title={`${client?.nome_empresa}: ${t.nome}${role === 'admin' ? ' (arraste para mudar a data)' : ''}`}
+      >
+        <div className="font-bold text-neutral-900 truncate">{t.nome}</div>
+        <div className="flex items-center justify-between gap-2 text-[10px] text-neutral-500 mt-0.5">
+          <span className="truncate">
+            {grande ? `${client?.nome_empresa} · ${FORMAT_LABELS[t.formato]}` : client?.usuario}
+          </span>
+          {grande ? (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shrink-0" style={{ backgroundColor: statusInfo.color }}>
+              {statusInfo.label}
+            </span>
+          ) : (
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: statusInfo.color }} title={statusInfo.label} />
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  // Soltar um cartão num dia muda a data (só admin).
+  const dropProps = (dateKey: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (role === 'admin') e.preventDefault();
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (role !== 'admin') return;
+      e.preventDefault();
+      const taskIdStr = e.dataTransfer.getData('text/calendar-task-id');
+      if (taskIdStr) updateTaskDate(Number(taskIdStr), dateKey);
+    },
+  });
 
   return (
     <div className="space-y-6 pb-12">
@@ -142,7 +237,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             Cronograma de Publicações
           </span>
           <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-            {monthNames[month]} <span className="text-[#cfd53f]">{year}</span>
+            {titulo.main} <span className="text-[#cfd53f]">{titulo.sub}</span>
           </h1>
           <p className="text-neutral-400 text-xs sm:text-sm mt-1">
             {role === 'cliente'
@@ -155,7 +250,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           <button
             onClick={prevMonth}
             className="p-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition-colors"
-            title="Mês Anterior"
+            title="Anterior"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -168,7 +263,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           <button
             onClick={nextMonth}
             className="p-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition-colors"
-            title="Próximo Mês"
+            title="Próximo"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -250,35 +345,31 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
 
         {/* View mode toggle */}
-        <div className="flex items-center gap-1 bg-neutral-100 p-1 rounded-xl">
-          <button
-            onClick={() => setViewMode('month')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all ${
-              viewMode === 'month' ? 'bg-[#1d1d1b] text-white shadow-xs' : 'text-neutral-500 hover:text-neutral-900'
-            }`}
-          >
-            Mês
-          </button>
-          <button
-            onClick={() => setViewMode('list')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all ${
-              viewMode === 'list' ? 'bg-[#1d1d1b] text-white shadow-xs' : 'text-neutral-500 hover:text-neutral-900'
-            }`}
-          >
-            Lista ({filteredTasks.length})
-          </button>
-          <button
-            onClick={() => setViewMode('kanban')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all ${
-              viewMode === 'kanban' ? 'bg-[#1d1d1b] text-[#cfd53f] shadow-xs' : 'text-neutral-500 hover:text-neutral-900'
-            }`}
-          >
-            Quadro Kanban
-          </button>
+        <div className="flex flex-wrap items-center gap-1 bg-neutral-100 p-1 rounded-xl">
+          {(
+            [
+              ['day', 'Dia'],
+              ['week', 'Semana'],
+              ['month', 'Mês'],
+              ['list', `Lista (${ativos.length})`],
+              ['kanban', 'Kanban'],
+              ['concluidos', `Concluídos (${concluidos.length})`],
+            ] as Array<[ViewMode, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setViewMode(id)}
+              className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all ${
+                viewMode === id ? 'bg-[#1d1d1b] text-white shadow-xs' : 'text-neutral-500 hover:text-neutral-900'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Kanban View or Month View or List View */}
+      {/* Visões: Kanban, Dia, Semana, Mês, Lista e Concluídos */}
       {viewMode === 'kanban' ? (
         <KanbanBoard
           onSelectTask={onSelectTask}
@@ -287,6 +378,57 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           externalFormatFilter={selectedFormatFilter}
           hideFilterBar={true}
         />
+      ) : viewMode === 'day' ? (
+        <div
+          {...dropProps(toKey(currentDate))}
+          className="bg-white rounded-3xl border border-neutral-200 shadow-sm p-4 sm:p-6 space-y-3"
+        >
+          {(tasksByDay[toKey(currentDate)] || []).length === 0 ? (
+            <p className="text-center py-12 text-sm text-neutral-400">Nenhuma demanda neste dia.</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {(tasksByDay[toKey(currentDate)] || []).map((t) => (
+                <TaskChip key={t.id} t={t} grande />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : viewMode === 'week' ? (
+        <div className="bg-white rounded-3xl border border-neutral-200 shadow-sm overflow-hidden w-full max-w-full">
+          <div className="overflow-x-auto w-full">
+            <div className="grid grid-cols-7 min-w-[760px] bg-neutral-200 gap-px">
+              {weekDays.map((d) => {
+                const key = toKey(d);
+                const dayTasks = tasksByDay[key] || [];
+                const isToday = key === todayKey;
+                return (
+                  <div key={key} {...dropProps(key)} className={`bg-white min-h-[260px] p-2 flex flex-col gap-1.5 ${isToday ? 'bg-[#cfd53f]/10' : ''}`}>
+                    <button
+                      type="button"
+                      onClick={() => openDay(key)}
+                      className="text-left mb-1 group"
+                      title="Ver o dia"
+                    >
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                        {weekDayNames[d.getDay()]}
+                      </span>
+                      <span
+                        className={`inline-flex w-7 h-7 rounded-full items-center justify-center text-sm font-bold group-hover:bg-neutral-100 ${
+                          isToday ? 'bg-[#1d1d1b] text-white group-hover:bg-[#1d1d1b]' : 'text-neutral-800'
+                        }`}
+                      >
+                        {d.getDate()}
+                      </span>
+                    </button>
+                    {dayTasks.map((t) => (
+                      <TaskChip key={t.id} t={t} />
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       ) : viewMode === 'month' ? (
         <div className="bg-white rounded-3xl border border-neutral-200 shadow-sm overflow-hidden w-full max-w-full">
           <div className="overflow-x-auto w-full">
@@ -307,42 +449,29 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     return <div key={idx} className="bg-neutral-50/60 min-h-[110px] p-2" />;
                   }
 
-                  const formattedMonth = String(month + 1).padStart(2, '0');
-                  const formattedDay = String(dayNum).padStart(2, '0');
-                  const dateKey = `${year}-${formattedMonth}-${formattedDay}`;
+                  const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
                   const dayTasks = tasksByDay[dateKey] || [];
-
-                  const isToday =
-                    new Date().toISOString().split('T')[0] === dateKey;
+                  const isToday = todayKey === dateKey;
 
                   return (
                     <div
                       key={idx}
-                      onDragOver={(e) => {
-                        if (role === 'admin') e.preventDefault();
-                      }}
-                      onDrop={(e) => {
-                        if (role !== 'admin') return;
-                        e.preventDefault();
-                        const taskIdStr = e.dataTransfer.getData('text/calendar-task-id');
-                        if (taskIdStr) {
-                          updateTaskDate(Number(taskIdStr), dateKey);
-                        }
-                      }}
+                      {...dropProps(dateKey)}
                       className={`bg-white min-h-[120px] p-2 flex flex-col justify-between transition-colors ${
                         isToday ? 'bg-[#cfd53f]/10 ring-1 ring-inset ring-[#cfd53f]' : ''
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1.5">
-                        <span
-                          className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center ${
-                            isToday
-                              ? 'bg-[#1d1d1b] text-white'
-                              : 'text-neutral-700'
+                        <button
+                          type="button"
+                          onClick={() => openDay(dateKey)}
+                          title="Ver o dia"
+                          className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center hover:bg-neutral-100 ${
+                            isToday ? 'bg-[#1d1d1b] text-white hover:bg-[#1d1d1b]' : 'text-neutral-700'
                           }`}
                         >
                           {dayNum}
-                        </span>
+                        </button>
                         {dayTasks.length > 0 && (
                           <span className="text-[10px] text-neutral-400 font-semibold">
                             {dayTasks.length} {dayTasks.length === 1 ? 'card' : 'cards'}
@@ -350,45 +479,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         )}
                       </div>
 
-                      {/* Task Badges on this Day */}
-                      <div className="space-y-1 flex-1 overflow-y-auto max-h-[130px] pr-0.5">
-                        {dayTasks.map((t) => {
-                          const client = clients.find((c) => c.id === t.cliente_id);
-                          const statusInfo = STATUS_META[t.status] || STATUS_META.tarefa;
-                          return (
-                            <div
-                              key={t.id}
-                              draggable={role === 'admin'}
-                              onDragStart={(e) => {
-                                if (role === 'admin') {
-                                  e.dataTransfer.setData('text/calendar-task-id', t.id.toString());
-                                }
-                              }}
-                              onClick={() => onSelectTask(t)}
-                              className="p-1.5 rounded-lg border text-[11px] leading-snug cursor-pointer transition-transform hover:scale-[1.02] shadow-xs group"
-                              style={{
-                                borderLeftWidth: '3px',
-                                borderLeftColor: statusInfo.color,
-                                backgroundColor: '#fbfbfb',
-                              }}
-                              title={`${client?.nome_empresa}: ${t.nome} (Arraste para mudar a data)`}
-                            >
-                              <div className="font-bold text-neutral-900 truncate">
-                                {t.nome}
-                              </div>
-                              <div className="flex items-center justify-between text-[10px] text-neutral-500 mt-0.5">
-                                <span className="truncate max-w-[80px]">
-                                  {client?.usuario}
-                                </span>
-                                <span
-                                  className="w-2 h-2 rounded-full shrink-0"
-                                  style={{ backgroundColor: statusInfo.color }}
-                                  title={statusInfo.label}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
+                      {/* Até 3 cartões; o resto abre a visão do dia */}
+                      <div className="space-y-1 flex-1 pr-0.5">
+                        {dayTasks.slice(0, 3).map((t) => (
+                          <TaskChip key={t.id} t={t} />
+                        ))}
+                        {dayTasks.length > 3 && (
+                          <button
+                            type="button"
+                            onClick={() => openDay(dateKey)}
+                            className="text-[10px] font-bold text-[#0025ff] hover:underline"
+                          >
+                            +{dayTasks.length - 3} ver mais
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -398,14 +502,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
         </div>
       ) : (
-        /* List View */
+        /* Lista (ativas) ou Concluídos */
         <div className="bg-white rounded-3xl border border-neutral-200 shadow-sm p-4 space-y-3">
-          {filteredTasks.length === 0 ? (
+          {(viewMode === 'concluidos' ? concluidos : ativos).length === 0 ? (
             <p className="text-center py-12 text-sm text-neutral-400">
-              Nenhuma demanda encontrada com os filtros selecionados.
+              {viewMode === 'concluidos'
+                ? 'Nenhuma demanda concluída com os filtros selecionados.'
+                : 'Nenhuma demanda encontrada com os filtros selecionados.'}
             </p>
           ) : (
-            filteredTasks.map((task) => {
+            (viewMode === 'concluidos' ? concluidos : ativos).map((task) => {
               const client = clients.find((c) => c.id === task.cliente_id);
               const statusInfo = STATUS_META[task.status] || STATUS_META.tarefa;
               return (
@@ -415,15 +521,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   className="p-4 rounded-2xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
                 >
                   <div className="flex items-center gap-3">
-                    <span
-                      className="w-3.5 h-3.5 rounded-full shrink-0"
-                      style={{ backgroundColor: statusInfo.color }}
-                    />
+                    <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: statusInfo.color }} />
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-neutral-400">
-                          {client?.nome_empresa}
-                        </span>
+                        <span className="text-xs font-bold text-neutral-400">{client?.nome_empresa}</span>
                         <span className="text-[10px] font-bold px-2 py-0.2 rounded-full bg-neutral-200 text-neutral-700 uppercase">
                           {FORMAT_LABELS[task.formato]}
                         </span>
@@ -433,13 +534,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <span
-                      className="px-2.5 py-1 rounded-full text-xs font-bold text-white"
-                      style={{ backgroundColor: statusInfo.color }}
-                    >
+                    <span className="px-2.5 py-1 rounded-full text-xs font-bold text-white" style={{ backgroundColor: statusInfo.color }}>
                       {statusInfo.label}
                     </span>
-                    <span className="text-xs font-semibold text-neutral-500">{task.data}</span>
+                    <span className="text-xs font-semibold text-neutral-500">
+                      {fromKey(task.data).toLocaleDateString('pt-BR')}
+                    </span>
                   </div>
                 </div>
               );

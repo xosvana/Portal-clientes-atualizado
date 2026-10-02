@@ -130,6 +130,14 @@ service cloud.firestore {
             && lastItem('comentarios').publico == true);
     }
 
+    // ---------- Link público de uma demanda ----------
+    // Qualquer pessoa com o código lê aquela cópia (sem login); ninguém lista os códigos.
+    match /compartilhados/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if isAdmin();
+    }
+
     // ---------- Comentários internos (nunca chegam ao cliente) ----------
     match /comentarios_internos/{commentId} {
       allow read: if staffFor(resource.data.cliente_id);

@@ -17,6 +17,7 @@ import {
   TaskComment,
   JornadaArquivo,
   Nota,
+  DemandaCompartilhada,
   STATUS_META,
 } from '../types';
 import { newClientJornadaSteps } from '../mockData';
@@ -42,6 +43,7 @@ import {
   where,
   arrayUnion,
   arrayRemove,
+  deleteField,
   Query,
   QueryConstraint,
   DocumentReference,
@@ -132,7 +134,7 @@ interface AppContextType {
   updateTaskStatus: (taskId: number, newStatus: TaskStatus) => Promise<void>;
   updateTaskDate: (taskId: number, newDate: string) => Promise<void>;
   approveTask: (taskId: number, feedback?: string) => Promise<void>;
-  rejectTask: (taskId: number, feedback: string) => Promise<void>;
+  rejectTask: (taskId: number, feedback: string, tipo?: 'ajustes' | 'reprovar') => Promise<void>;
   createTask: (task: Omit<Task, 'id' | 'criado_em'>) => Promise<Task>;
   updateTask: (taskId: number, updates: Partial<Task>) => Promise<void>;
   deleteTask: (taskId: number) => Promise<void>;
@@ -186,6 +188,8 @@ interface AppContextType {
   addJornadaComment: (stepId: number, texto: string) => Promise<void>;
   deleteJornadaComment: (commentId: string) => Promise<void>;
   deleteTaskComment: (taskId: number, comment: TaskComment) => Promise<void>;
+  shareTask: (taskId: number) => Promise<string | undefined>;
+  revokeShare: (taskId: number) => Promise<void>;
   notas: Nota[];
   createNota: (texto: string, clienteIds: number[], equipeIds: number[]) => Promise<void>;
   deleteNota: (id: string) => Promise<void>;
@@ -771,7 +775,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  const rejectTask = async (taskId: number, feedback: string) => {
+  const rejectTask = async (taskId: number, feedback: string, tipo: 'ajustes' | 'reprovar' = 'ajustes') => {
+    const reprovado = tipo === 'reprovar';
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
 
@@ -781,7 +786,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       autor_tipo: role,
       autor_nome: activeStaffName,
-      texto: `Solicitação de ajustes: ${feedback}`,
+      texto: `${reprovado ? 'Reprovado' : 'Solicitação de ajustes'}: ${feedback}`,
       criado_em: agora(), ts: Date.now(), autor_uid: currentUser?.id,
       publico: true,
     };
@@ -809,8 +814,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       taskId,
       clientId: targetTask.cliente_id,
       clientName: client?.nome_empresa,
-      title: 'Ajustes Solicitados pelo Cliente',
-      message: `${client?.nome_empresa || 'Cliente'} solicitou ajustes em "${targetTask.nome}": "${feedback}"`,
+      title: reprovado ? 'Conteúdo Reprovado pelo Cliente' : 'Ajustes Solicitados pelo Cliente',
+      message: `${client?.nome_empresa || 'Cliente'} ${reprovado ? 'reprovou' : 'solicitou ajustes em'} "${targetTask.nome}": "${feedback}"`,
       type: 'adjustment_requested',
       targetRoles: ['admin', 'equipe'],
       targetClientId: targetTask.cliente_id,
@@ -822,8 +827,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       clientId: targetTask.cliente_id,
       clientName: client?.nome_empresa,
       action: 'rejection',
-      actionLabel: 'Solicitação de Ajustes',
-      description: `${client?.nome_empresa || 'Cliente'} solicitou ajustes na demanda "${targetTask.nome}": "${feedback}"`,
+      actionLabel: reprovado ? 'Conteúdo Reprovado' : 'Solicitação de Ajustes',
+      description: `${client?.nome_empresa || 'Cliente'} ${reprovado ? 'reprovou' : 'solicitou ajustes na'} demanda "${targetTask.nome}": "${feedback}"`,
       actorName: activeStaffName,
       actorRole: role,
       taskId,
@@ -872,6 +877,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
     const taskRef = doc(db, 'tasks', String(taskId));
     await setDoc(taskRef, updates, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+    );
+    // Se a demanda tem link público, a cópia pública acompanha a edição.
+    const atual = rawTasks.find((t) => t.id === taskId);
+    if (role === 'admin' && atual?.share_token) {
+      await writeSharedCopy({ ...atual, ...updates }, atual.share_token);
+    }
+  };
+
+  // ---------- Link público de uma demanda ----------
+  const writeSharedCopy = async (t: Task, token: string) => {
+    const copia: DemandaCompartilhada = {
+      token,
+      taskId: t.id,
+      cliente_id: t.cliente_id,
+      cliente_nome: clients.find((c) => c.id === t.cliente_id)?.nome_empresa || '',
+      nome: t.nome,
+      formato: t.formato,
+      data: t.data,
+      objetivo: t.objetivo,
+      legenda: t.legenda,
+      link_drive: t.link_drive,
+      slides: t.slides || [],
+      arquivos: t.arquivos || [],
+      atualizado_em: new Date().toISOString(),
+    };
+    await setDoc(doc(db, 'compartilhados', token), copia).catch((err) =>
+      handleFirestoreError(err, OperationType.WRITE, 'compartilhados')
+    );
+  };
+
+  // Gera (ou devolve) o link público. O código é aleatório e impossível de adivinhar.
+  const shareTask = async (taskId: number): Promise<string | undefined> => {
+    const t = rawTasks.find((x) => x.id === taskId);
+    if (!t || role !== 'admin') return;
+    const token =
+      t.share_token ||
+      Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, '0')).join('');
+    await writeSharedCopy(t, token);
+    if (!t.share_token) {
+      await setDoc(doc(db, 'tasks', String(taskId)), { share_token: token }, { merge: true }).catch((err) =>
+        handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+      );
+    }
+    return token;
+  };
+
+  const revokeShare = async (taskId: number) => {
+    const t = rawTasks.find((x) => x.id === taskId);
+    if (!t?.share_token || role !== 'admin') return;
+    await deleteDoc(doc(db, 'compartilhados', t.share_token)).catch((err) =>
+      handleFirestoreError(err, OperationType.DELETE, 'compartilhados')
+    );
+    await setDoc(doc(db, 'tasks', String(taskId)), { share_token: deleteField() }, { merge: true }).catch((err) =>
       handleFirestoreError(err, OperationType.UPDATE, 'tasks')
     );
   };
@@ -1713,6 +1772,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addJornadaComment,
         deleteJornadaComment,
         deleteTaskComment,
+        shareTask,
+        revokeShare,
         notas,
         createNota,
         deleteNota,

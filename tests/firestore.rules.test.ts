@@ -328,6 +328,19 @@ describe('notas', () => {
   });
 });
 
+describe('link público', () => {
+  it('qualquer pessoa abre pelo código, ninguém lista; só admin cria e apaga', async () => {
+    await assertSucceeds(setDoc(doc(as('u-admin'), 'compartilhados/abc123abc123abc123abc123'), { taskId: 101, nome: 'Post' }));
+    await assertSucceeds(getDoc(doc(anon(), 'compartilhados/abc123abc123abc123abc123')));
+    await assertFails(getDocs(collection(anon(), 'compartilhados')));
+    await assertFails(getDocs(collection(as('u-c1'), 'compartilhados')));
+    await assertFails(setDoc(doc(as('u-equipe'), 'compartilhados/x'), { taskId: 101 }));
+    await assertFails(setDoc(doc(anon(), 'compartilhados/y'), { taskId: 101 }));
+    await assertFails(deleteDoc(doc(as('u-c1'), 'compartilhados/abc123abc123abc123abc123')));
+    await assertSucceeds(deleteDoc(doc(as('u-admin'), 'compartilhados/abc123abc123abc123abc123')));
+  });
+});
+
 describe('itens internos nunca chegam ao cliente', () => {
   it('cliente não lê comentários internos', async () => {
     const db = as('u-c1');
