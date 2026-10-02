@@ -1,10 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
-import {
-  BRIEFING_POSICIONAMENTO_SECTIONS,
-  BriefingQuestion,
-  BriefingSection,
-} from '../data/briefingQuestions';
+import { BriefingSection, getBriefingSections, isAnswered, missingRequired } from '../data/briefingQuestions';
 import {
   X,
   FileText,
@@ -33,64 +29,86 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
   onClose,
   clientId,
 }) => {
-  const { clients, jornada, updateJornadaBriefing, role } = useApp();
+  const { clients, jornada, updateJornadaBriefing, updateJornadaStatus, role } = useApp();
 
   const client = clients.find((c) => c.id === clientId) || clients[0];
   const briefingStep = jornada.find(
     (j) => j.cliente_id === clientId && j.passo === 'briefing'
   );
+  const tipo = client?.briefing_tipo === 'posicionamento' ? 'posicionamento' : 'redes';
+  const SECTIONS = getBriefingSections(tipo);
+  const tipoLabel = tipo === 'posicionamento' ? 'Posicionamento de Marca' : 'Gestão de Redes Sociais';
 
-  const initialAnswers = useMemo(() => {
-    return briefingStep?.briefing_respostas || {};
-  }, [briefingStep]);
-
-  const [formData, setFormData] = useState<Record<string, string | string[]>>(initialAnswers);
+  const [formData, setFormData] = useState<Record<string, string | string[]>>({});
   const [activeSectionIdx, setActiveSectionIdx] = useState<number>(0);
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [autoSaveTime, setAutoSaveTime] = useState<string | null>(null);
+  // Obrigatórias que faltavam na última tentativa de envio (destacadas em vermelho).
+  const [faltando, setFaltando] = useState<Set<string>>(new Set());
+  const [erroEnvio, setErroEnvio] = useState<string | null>(null);
+  const dirty = useRef(false);
 
+  // Carrega as respostas salvas uma vez a cada abertura (não sobrescreve o que está sendo digitado).
+  const loadedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (briefingStep?.briefing_respostas) {
-      setFormData(briefingStep.briefing_respostas);
+    if (!isOpen) {
+      loadedFor.current = null;
+      return;
     }
-  }, [briefingStep]);
+    const key = `${briefingStep?.id}`;
+    if (briefingStep && loadedFor.current !== key) {
+      setFormData(briefingStep.briefing_respostas || {});
+      loadedFor.current = key;
+      dirty.current = false;
+      setFaltando(new Set());
+      setErroEnvio(null);
+    }
+  }, [isOpen, briefingStep]);
+
+  const isCompleted = briefingStep?.status === 'concluido';
+
+  // Rascunho automático: 3 s depois da última alteração.
+  useEffect(() => {
+    if (!isOpen || !briefingStep || isCompleted || !dirty.current) return;
+    const t = setTimeout(() => handleSaveDraft(true), 3000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData]);
 
   if (!isOpen) return null;
 
-  const currentSection: BriefingSection =
-    BRIEFING_POSICIONAMENTO_SECTIONS[activeSectionIdx] ||
-    BRIEFING_POSICIONAMENTO_SECTIONS[0];
+  const currentSection: BriefingSection = SECTIONS[activeSectionIdx] || SECTIONS[0];
 
-  const handleTextChange = (key: string, value: string) => {
+  const change = (key: string, value: string | string[]) => {
+    if (isCompleted) return;
+    dirty.current = true;
     setFormData((prev) => ({ ...prev, [key]: value }));
+    if (faltando.has(key)) {
+      setFaltando((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    }
   };
+
+  const handleTextChange = (key: string, value: string) => change(key, value);
 
   const handleCheckboxToggle = (key: string, option: string) => {
-    setFormData((prev) => {
-      const currentList: string[] = Array.isArray(prev[key])
-        ? (prev[key] as string[])
-        : prev[key]
-        ? [prev[key] as string]
-        : [];
-      const exists = currentList.includes(option);
-      const updated = exists
-        ? currentList.filter((item) => item !== option)
-        : [...currentList, option];
-      return { ...prev, [key]: updated };
-    });
+    const prevVal = formData[key];
+    const currentList: string[] = Array.isArray(prevVal) ? prevVal : prevVal ? [prevVal] : [];
+    const updated = currentList.includes(option)
+      ? currentList.filter((item) => item !== option)
+      : [...currentList, option];
+    change(key, updated);
   };
 
-  const handleRadioChange = (key: string, value: string) => {
-    setFormData((prev) => ({ ...prev, [key]: value }));
-  };
+  const handleRadioChange = (key: string, value: string) => change(key, value);
 
   const handleSaveDraft = (silent = false) => {
-    if (!briefingStep) return;
-    const serializable: Record<string, any> = {};
-    for (const [k, v] of Object.entries(formData)) {
-      serializable[k] = v;
-    }
-    updateJornadaBriefing(briefingStep.id, serializable, false);
+    if (!briefingStep || isCompleted) return;
+    updateJornadaBriefing(briefingStep.id, { ...formData }, false);
+    dirty.current = false;
     const now = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     setAutoSaveTime(now);
     if (!silent) {
@@ -101,12 +119,25 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
 
   const handleSubmitFinal = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!briefingStep) return;
-    const serializable: Record<string, any> = {};
-    for (const [k, v] of Object.entries(formData)) {
-      serializable[k] = v;
+    if (!briefingStep || isCompleted) return;
+
+    // Só envia com todas as obrigatórias respondidas; leva até a primeira que falta.
+    const missing = missingRequired(SECTIONS, formData);
+    if (missing.length > 0) {
+      setFaltando(new Set(missing.map((m) => m.question.key)));
+      setActiveSectionIdx(missing[0].sectionIdx);
+      setErroEnvio(
+        missing.length === 1
+          ? 'Falta 1 pergunta obrigatória (marcada em vermelho).'
+          : `Faltam ${missing.length} perguntas obrigatórias (marcadas em vermelho). Os números das seções em vermelho mostram onde estão.`
+      );
+      handleSaveDraft(true);
+      return;
     }
-    updateJornadaBriefing(briefingStep.id, serializable, true);
+
+    updateJornadaBriefing(briefingStep.id, { ...formData }, true);
+    dirty.current = false;
+    setErroEnvio(null);
     setSavedToast('Briefing enviado com sucesso para a equipe VIC Brands!');
     setTimeout(() => {
       setSavedToast(null);
@@ -115,24 +146,12 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
   };
 
   // Count answered questions
-  const totalQuestions = BRIEFING_POSICIONAMENTO_SECTIONS.reduce(
-    (acc, sec) => acc + sec.questions.length,
+  const totalQuestions = SECTIONS.reduce((acc, sec) => acc + sec.questions.length, 0);
+  const answeredCount = SECTIONS.reduce(
+    (acc, sec) => acc + sec.questions.filter((q) => isAnswered(formData[q.key])).length,
     0
   );
-
-  const answeredCount = BRIEFING_POSICIONAMENTO_SECTIONS.reduce((acc, sec) => {
-    return (
-      acc +
-      sec.questions.filter((q) => {
-        const val = formData[q.key];
-        if (Array.isArray(val)) return val.length > 0;
-        return typeof val === 'string' && val.trim().length > 0;
-      }).length
-    );
-  }, 0);
-
   const completionPct = Math.round((answeredCount / totalQuestions) * 100);
-  const isCompleted = briefingStep?.status === 'concluido';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md overflow-hidden animate-fadeIn">
@@ -149,7 +168,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                   Passo 2 do Onboarding
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-neutral-800 text-neutral-300">
-                  Posicionamento de Marca
+                  {tipoLabel}
                 </span>
                 {isCompleted ? (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500 text-white flex items-center gap-1">
@@ -162,7 +181,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 )}
               </div>
               <h2 className="text-lg sm:text-2xl font-display uppercase tracking-tight text-white mt-0.5">
-                Briefing para Posicionamento de Marca
+                Briefing para {tipoLabel}
               </h2>
               <span className="text-xs text-neutral-400">
                 Cliente: <strong className="text-white">{client?.nome_empresa}</strong> · {answeredCount} de {totalQuestions} perguntas respondidas ({completionPct}%)
@@ -197,14 +216,11 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
 
         {/* Index Navigation (Tabs estilo .brief__indice) */}
         <div className="bg-neutral-100 p-2 sm:px-6 border-b border-neutral-200 flex items-center gap-2 overflow-x-auto shrink-0 scrollbar-none">
-          {BRIEFING_POSICIONAMENTO_SECTIONS.map((sec, idx) => {
+          {SECTIONS.map((sec, idx) => {
             const secQuestions = sec.questions;
-            const secAnswered = secQuestions.filter((q) => {
-              const val = formData[q.key];
-              if (Array.isArray(val)) return val.length > 0;
-              return typeof val === 'string' && val.trim().length > 0;
-            }).length;
+            const secAnswered = secQuestions.filter((q) => isAnswered(formData[q.key])).length;
             const isSecDone = secAnswered === secQuestions.length;
+            const secFaltando = secQuestions.some((q) => faltando.has(q.key));
 
             return (
               <button
@@ -219,7 +235,9 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
               >
                 <span
                   className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black ${
-                    isSecDone
+                    secFaltando
+                      ? 'bg-rose-600 text-white'
+                      : isSecDone
                       ? 'bg-emerald-500 text-white'
                       : activeSectionIdx === idx
                       ? 'bg-[#cfd53f] text-[#1d1d1b]'
@@ -236,6 +254,17 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
             );
           })}
         </div>
+
+        {isCompleted && (
+          <div className="bg-emerald-50 text-emerald-900 text-xs font-semibold py-2 px-4 text-center shrink-0 border-b border-emerald-200">
+            Briefing enviado. As respostas ficam travadas para leitura
+            {role === 'admin' ? '; use "Reabrir para o cliente" se ele precisar ajustar algo.' : '. Se precisar mudar algo, fale com a equipe VIC.'}
+          </div>
+        )}
+
+        {erroEnvio && !isCompleted && (
+          <div className="bg-rose-600 text-white text-xs font-bold py-2 px-4 text-center shrink-0">{erroEnvio}</div>
+        )}
 
         {/* Toast Alert */}
         {savedToast && (
@@ -255,7 +284,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
               </span>
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#0025ff] block">
-                  Seção {currentSection.num} de {BRIEFING_POSICIONAMENTO_SECTIONS.length}
+                  Seção {currentSection.num} de {SECTIONS.length}
                 </span>
                 <h3 className="font-display text-xl sm:text-2xl text-neutral-900 uppercase tracking-tight">
                   {currentSection.title}
@@ -278,13 +307,17 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
 
           {/* Form with Questions */}
           <form onSubmit={handleSubmitFinal} className="space-y-6">
+            <fieldset disabled={isCompleted} className="space-y-6 min-w-0">
             {currentSection.questions.map((q) => {
               const currentVal = formData[q.key];
+              const isMissing = faltando.has(q.key);
 
               return (
                 <div
                   key={q.key}
-                  className="bg-white p-5 sm:p-6 rounded-3xl border border-neutral-200 shadow-xs space-y-3 hover:border-neutral-300 transition-colors"
+                  className={`bg-white p-5 sm:p-6 rounded-3xl border shadow-xs space-y-3 transition-colors ${
+                    isMissing ? 'border-rose-500 ring-2 ring-rose-200' : 'border-neutral-200 hover:border-neutral-300'
+                  }`}
                 >
                   {/* Question Label */}
                   <div className="space-y-1">
@@ -329,7 +362,6 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                         return (
                           <label
                             key={opt}
-                            onClick={() => handleRadioChange(q.key, opt)}
                             className={`flex items-center gap-3 p-3.5 rounded-2xl border-2 cursor-pointer transition-all ${
                               isSelected
                                 ? 'bg-[#cfd53f]/20 border-[#1d1d1b] font-bold text-neutral-900 shadow-xs'
@@ -361,7 +393,6 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                         return (
                           <label
                             key={opt}
-                            onClick={() => handleCheckboxToggle(q.key, opt)}
                             className={`flex items-start gap-2.5 p-3 rounded-2xl border cursor-pointer transition-all select-none text-xs ${
                               isChecked
                                 ? 'bg-[#1d1d1b] text-white border-[#1d1d1b] font-bold shadow-xs'
@@ -384,31 +415,21 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                   {q.type === 'file_link' && (
                     <div className="space-y-3">
                       <div className="flex items-center gap-2">
+                        <Link className="w-4 h-4 text-neutral-400 shrink-0" />
                         <input
                           type="url"
                           value={(currentVal as string) || ''}
                           onChange={(e) => handleTextChange(q.key, e.target.value)}
-                          placeholder="https://drive.google.com/drive/folders/... ou link de nuvem"
+                          placeholder="Cole o link do Google Drive, Dropbox ou outra nuvem"
                           className="flex-1 text-sm bg-neutral-50 border border-neutral-300 rounded-2xl p-3 text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#cfd53f] font-medium"
                         />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const demoLink = 'https://drive.google.com/drive/folders/vic-brands-assets-id';
-                            handleTextChange(q.key, demoLink);
-                            handleSaveDraft(false);
-                          }}
-                          className="px-4 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 rounded-2xl text-xs font-bold uppercase transition-colors shrink-0 flex items-center gap-1.5"
-                        >
-                          <Link className="w-3.5 h-3.5" />
-                          Inserir Link
-                        </button>
                       </div>
                     </div>
                   )}
                 </div>
               );
             })}
+            </fieldset>
           </form>
         </div>
 
@@ -430,7 +451,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
               </button>
             )}
 
-            {activeSectionIdx < BRIEFING_POSICIONAMENTO_SECTIONS.length - 1 && (
+            {activeSectionIdx < SECTIONS.length - 1 && (
               <button
                 type="button"
                 onClick={() => {
@@ -439,13 +460,33 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 }}
                 className="px-4 py-2.5 rounded-full text-xs font-bold uppercase text-neutral-900 bg-neutral-200 hover:bg-neutral-300 transition-colors flex items-center gap-1"
               >
-                Próxima Seção ({activeSectionIdx + 2}/{BRIEFING_POSICIONAMENTO_SECTIONS.length})
+                Próxima Seção ({activeSectionIdx + 2}/{SECTIONS.length})
                 <ChevronRight className="w-4 h-4" />
               </button>
             )}
           </div>
 
           {/* Action Buttons */}
+          {isCompleted ? (
+            <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+              {role === 'admin' && briefingStep && (
+                <button
+                  type="button"
+                  onClick={() => updateJornadaStatus(briefingStep.id, 'andamento')}
+                  className="px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-900 hover:bg-amber-200 transition-colors"
+                >
+                  Reabrir para o cliente
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] transition-all"
+              >
+                Fechar
+              </button>
+            </div>
+          ) : (
           <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
             <button
               type="button"
@@ -465,6 +506,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
               {role === 'cliente' ? 'Enviar Briefing para a VIC ✓' : 'Salvar e Concluir Briefing ✓'}
             </button>
           </div>
+          )}
         </div>
       </div>
     </div>

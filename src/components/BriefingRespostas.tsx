@@ -1,0 +1,48 @@
+import React from 'react';
+import { getBriefingSections, isAnswered } from '../data/briefingQuestions';
+
+interface BriefingRespostasProps {
+  tipo: 'posicionamento' | 'redes';
+  respostas?: Record<string, unknown>;
+}
+
+/** Leitura das respostas do briefing, seção por seção, com o texto das perguntas. */
+export const BriefingRespostas: React.FC<BriefingRespostasProps> = ({ tipo, respostas }) => {
+  const dados = respostas || {};
+  const secoes = getBriefingSections(tipo)
+    .map((sec) => ({ sec, respondidas: sec.questions.filter((q) => isAnswered(dados[q.key])) }))
+    .filter(({ respondidas }) => respondidas.length > 0);
+
+  if (secoes.length === 0) {
+    return (
+      <div className="p-6 text-center bg-neutral-50 rounded-2xl border border-dashed border-neutral-200">
+        <p className="text-neutral-500 font-medium">Nenhuma resposta preenchida ainda.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 pt-1">
+      {secoes.map(({ sec, respondidas }) => (
+        <section key={sec.id} className="space-y-2">
+          <h5 className="text-[11px] font-black uppercase tracking-wider text-neutral-800">
+            {sec.num}. {sec.title}
+          </h5>
+          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {respondidas.map((q) => {
+              const v = dados[q.key];
+              return (
+                <div key={q.key} className="p-3 bg-neutral-50 rounded-xl">
+                  <dt className="font-bold text-neutral-700 text-[11px]">{q.label}</dt>
+                  <dd className="text-neutral-600 mt-1 leading-relaxed whitespace-pre-line">
+                    {Array.isArray(v) ? v.join(' · ') : String(v)}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+};

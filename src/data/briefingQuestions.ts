@@ -844,3 +844,112 @@ export const BRIEFING_POSICIONAMENTO_SECTIONS: BriefingSection[] = [
     ],
   },
 ];
+
+// ---------- Briefing de Gestão de Redes Sociais ----------
+// Igual ao do portal PHP: parte do de posicionamento, sem as perguntas exclusivas dele,
+// e com as perguntas próprias de redes (concorrentes, faturamento e cores).
+
+const SO_POSICIONAMENTO = new Set([
+  'q7_profissao_especializacao',
+  'q13_valores_conhecimento',
+  'q20_contato_cliente',
+  'q23_idade_profissao',
+  'q25_sabe_o_que_quer',
+  'q28_sonho_por_tras',
+  'q32_o_que_reclamando',
+  'q33_o_que_teme_evita',
+  'q34_se_nao_resolver_agora',
+  'q38_chegou_desconfiado',
+  'q39_entende_motivo_nao_fechar',
+  'q40_como_toma_decisoes',
+  'q41_compara_preco_confianca',
+  'q42_marcas_que_admira',
+  'q43_consumo_conteudo',
+  'q44_poder_aquisitivo',
+  'q48_expressa_redes_sociais',
+  'q51_clonar_cliente_ideal',
+  'q52_olho_brilhar',
+  'q53_renda_cliente_desejado',
+  'q74_o_que_gostaria_transparecer',
+  'q76_historia_motivacao',
+  'q77_motivos_profissao_empresa',
+]);
+
+// Perguntas só do briefing de redes, inseridas logo depois da pergunta indicada.
+const EXTRAS_REDES: Record<string, BriefingQuestion[]> = {
+  q61_uma_verdade_que_defende: [
+    {
+      id: 101,
+      key: 'r1_tres_concorrentes',
+      label: 'Cite 3 concorrentes diretos - Nome da marca e redes sociais',
+      type: 'textarea',
+      required: true,
+      placeholder: '1. Marca — @instagram\n2. ...\n3. ...',
+    },
+  ],
+  q70_elogio_frequente: [
+    {
+      id: 102,
+      key: 'r2_faturamento_atual',
+      label: 'Qual é o seu faturamento atual?',
+      type: 'input',
+      required: true,
+    },
+    {
+      id: 103,
+      key: 'r3_faturamento_desejado',
+      label: 'Qual é o seu faturamento desejado?',
+      type: 'input',
+      required: true,
+    },
+  ],
+  q73_link_id_visual: [
+    {
+      id: 104,
+      key: 'r4_cores_nao_associar',
+      label: 'Existe cores que você não quer que associem com a sua marca?',
+      type: 'textarea',
+      required: true,
+    },
+    {
+      id: 105,
+      key: 'r5_cores_que_gosta',
+      label: 'E tem cores que goste que associe?',
+      type: 'textarea',
+      required: true,
+    },
+  ],
+};
+
+export const BRIEFING_REDES_SECTIONS: BriefingSection[] = BRIEFING_POSICIONAMENTO_SECTIONS.map((sec) => ({
+  ...sec,
+  ...(sec.id === 'cliente_desejado'
+    ? {
+        title: 'Presente & Futuro da Marca',
+        subtitle: 'A visão de crescimento e alinhamento de propósito',
+        intro: 'Vamos pensar no presente e no futuro da sua marca.',
+      }
+    : {}),
+  questions: sec.questions
+    .filter((q) => !SO_POSICIONAMENTO.has(q.key))
+    .flatMap((q) => [q, ...(EXTRAS_REDES[q.key] || [])]),
+}))
+  .filter((sec) => sec.questions.length > 0)
+  .map((sec, i) => ({ ...sec, num: i + 1 }));
+
+/** Seções do briefing do tipo contratado pelo cliente. */
+export const getBriefingSections = (tipo?: 'posicionamento' | 'redes'): BriefingSection[] =>
+  tipo === 'posicionamento' ? BRIEFING_POSICIONAMENTO_SECTIONS : BRIEFING_REDES_SECTIONS;
+
+/** A resposta conta como preenchida? (texto não vazio ou ao menos uma opção marcada) */
+export const isAnswered = (value: unknown): boolean =>
+  Array.isArray(value) ? value.length > 0 : typeof value === 'string' && value.trim().length > 0;
+
+/** Perguntas obrigatórias ainda sem resposta, com a seção de cada uma. */
+export const missingRequired = (
+  sections: BriefingSection[],
+  respostas: Record<string, unknown>
+): Array<{ sectionIdx: number; question: BriefingQuestion }> =>
+  sections.flatMap((sec, sectionIdx) =>
+    sec.questions.filter((q) => q.required && !isAnswered(respostas[q.key])).map((question) => ({ sectionIdx, question }))
+  );

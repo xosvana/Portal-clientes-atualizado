@@ -5,6 +5,7 @@ import { BriefingModal } from '../components/BriefingModal';
 import { OnboardingAlertBanner } from '../components/OnboardingAlertBanner';
 import { FileUploader } from '../components/FileUploader';
 import { NovaSenhaField, ErroCadastro, validarNovoAcesso } from '../components/NovaSenhaField';
+import { BriefingRespostas } from '../components/BriefingRespostas';
 import {
   Compass,
   CheckCircle2,
@@ -85,9 +86,6 @@ export const JornadaView: React.FC = () => {
   const [isBriefingModalOpen, setIsBriefingModalOpen] = useState(false);
   const [briefingModalClientId, setBriefingModalClientId] = useState<number>(activeClientId);
 
-  // Briefing Form State (in Step 2)
-  const [briefingForm, setBriefingForm] = useState<Record<string, string>>({});
-  const [isEditingBriefing, setIsEditingBriefing] = useState(false);
 
   // Selected client for detail view
   const activeDetailClient =
@@ -172,10 +170,6 @@ export const JornadaView: React.FC = () => {
     setIsFileModalOpen(false);
   };
 
-  const handleSaveBriefing = (stepId: number, isFinalSubmit: boolean = false) => {
-    updateJornadaBriefing(stepId, briefingForm, isFinalSubmit);
-    setIsEditingBriefing(false);
-  };
 
   const handleCreateClientSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -863,183 +857,24 @@ export const JornadaView: React.FC = () => {
                                 </p>
                               </div>
 
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setBriefingModalClientId(activeDetailClient.id);
-                                    setIsBriefingModalOpen(true);
-                                  }}
-                                  className="text-xs font-bold px-3 py-1.5 rounded-xl bg-[#cfd53f] hover:bg-[#e2e28e] text-[#1d1d1b] transition-colors flex items-center gap-1 shadow-xs"
-                                >
-                                  <FileText className="w-3.5 h-3.5" />
-                                  Abrir Formulário Completo
-                                </button>
-                                {!isEditingBriefing && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setBriefingForm(step.briefing_respostas || {});
-                                      setIsEditingBriefing(true);
-                                    }}
-                                    className="text-xs font-bold px-3 py-1.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 transition-colors"
-                                  >
-                                    ✎ Edição Rápida
-                                  </button>
-                                )}
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBriefingModalClientId(activeDetailClient.id);
+                                  setIsBriefingModalOpen(true);
+                                }}
+                                className="text-xs font-bold px-3 py-1.5 rounded-xl bg-[#cfd53f] hover:bg-[#e2e28e] text-[#1d1d1b] transition-colors flex items-center gap-1 shadow-xs"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                {step.status === 'concluido' ? 'Ver formulário enviado' : 'Abrir formulário completo'}
+                              </button>
                             </div>
 
-                            {/* Briefing inputs / view */}
-                            {isEditingBriefing ? (
-                              <div className="space-y-3 pt-2">
-                                <div>
-                                  <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
-                                    1. Quem é o Público-Alvo & Persona da Marca?
-                                  </label>
-                                  <textarea
-                                    rows={2}
-                                    value={briefingForm.publico_alvo || ''}
-                                    onChange={(e) =>
-                                      setBriefingForm((prev) => ({
-                                        ...prev,
-                                        publico_alvo: e.target.value,
-                                      }))
-                                    }
-                                    placeholder="Ex: Jovens profissionais de 25 a 45 anos, classe A/B..."
-                                    className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                                  />
-                                </div>
-
-                                <div>
-                                  <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
-                                    2. Quais os Principais Diferenciais Competitivos?
-                                  </label>
-                                  <textarea
-                                    rows={2}
-                                    value={briefingForm.diferenciais || ''}
-                                    onChange={(e) =>
-                                      setBriefingForm((prev) => ({
-                                        ...prev,
-                                        diferenciais: e.target.value,
-                                      }))
-                                    }
-                                    placeholder="Ex: Atendimento humanizado, produto artesanal exclusivo..."
-                                    className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                                  />
-                                </div>
-
-                                <div>
-                                  <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
-                                    3. Concorrentes Diretos e Indiretos
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={briefingForm.concorrentes || ''}
-                                    onChange={(e) =>
-                                      setBriefingForm((prev) => ({
-                                        ...prev,
-                                        concorrentes: e.target.value,
-                                      }))
-                                    }
-                                    placeholder="Ex: Empresa X, Marca Y..."
-                                    className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                                  />
-                                </div>
-
-                                <div>
-                                  <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
-                                    4. Estilo Visual, Tom de Voz & Referências
-                                  </label>
-                                  <textarea
-                                    rows={2}
-                                    value={briefingForm.estilo_visual || ''}
-                                    onChange={(e) =>
-                                      setBriefingForm((prev) => ({
-                                        ...prev,
-                                        estilo_visual: e.target.value,
-                                      }))
-                                    }
-                                    placeholder="Ex: Minimalista, sofisticado, cores sóbrias..."
-                                    className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                                  />
-                                </div>
-
-                                <div>
-                                  <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
-                                    5. Objetivos Estratégicos Imediatos
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={briefingForm.objetivos || ''}
-                                    onChange={(e) =>
-                                      setBriefingForm((prev) => ({
-                                        ...prev,
-                                        objetivos: e.target.value,
-                                      }))
-                                    }
-                                    placeholder="Ex: Aumentar reconhecimento de marca e engajamento..."
-                                    className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                                  />
-                                </div>
-
-                                <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
-                                  <button
-                                    type="button"
-                                    onClick={() => setIsEditingBriefing(false)}
-                                    className="px-3 py-1.5 rounded-full text-xs text-neutral-600 hover:bg-neutral-100"
-                                  >
-                                    Cancelar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSaveBriefing(step.id, false)}
-                                    className="px-4 py-1.5 rounded-full text-xs font-bold uppercase bg-neutral-200 text-neutral-800 hover:bg-neutral-300"
-                                  >
-                                    Salvar Rascunho
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSaveBriefing(step.id, true)}
-                                    className="px-5 py-1.5 rounded-full text-xs font-bold uppercase bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b]"
-                                  >
-                                    Enviar Briefing para a VIC ✓
-                                  </button>
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                                {step.briefing_respostas &&
-                                Object.keys(step.briefing_respostas).length > 0 ? (
-                                  Object.entries(step.briefing_respostas).map(([k, v]) => (
-                                    <div key={k} className="p-3 bg-neutral-50 rounded-xl">
-                                      <span className="font-bold text-neutral-700 capitalize text-[11px] block">
-                                        {k.replace(/_/g, ' ')}
-                                      </span>
-                                      <p className="text-neutral-600 mt-1 leading-relaxed">
-                                        {v || 'Não informado'}
-                                      </p>
-                                    </div>
-                                  ))
-                                ) : (
-                                  <div className="sm:col-span-2 p-6 text-center bg-neutral-50 rounded-2xl border border-dashed border-neutral-200">
-                                    <p className="text-neutral-500 font-medium">
-                                      Nenhuma resposta preenchida ainda.
-                                    </p>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setBriefingForm(step.briefing_respostas || {});
-                                        setIsEditingBriefing(true);
-                                      }}
-                                      className="mt-2 text-xs font-bold text-[#0025ff] hover:underline"
-                                    >
-                                      Clique aqui para preencher o Briefing agora
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            )}
+                            {/* Respostas organizadas pelas perguntas do briefing do cliente */}
+                            <BriefingRespostas
+                              tipo={activeDetailClient.briefing_tipo || 'redes'}
+                              respostas={step.briefing_respostas}
+                            />
                           </div>
                         )}
 
