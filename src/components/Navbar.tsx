@@ -6,6 +6,7 @@ import { MinhaContaModal } from './MinhaContaModal';
 import {
   KeyRound,
   Rss,
+  BarChart3,
   Calendar as CalendarIcon,
   CheckCircle2,
   Users,
@@ -104,6 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         { id: 'aprovacao', label: 'Aprovações', icon: CheckCircle2, badge: pendingApprovalsCount },
         { id: 'solicitacoes', label: 'Solicitações', icon: FileSpreadsheet },
         { id: 'calendario', label: 'Calendário', icon: CalendarIcon },
+        { id: 'relatorios', label: 'Relatórios', icon: BarChart3 },
         { id: 'jornada', label: 'Jornada', icon: Compass },
       ];
     }
@@ -118,6 +120,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       { id: 'aprovacao', label: 'Aprovações', icon: CheckCircle2, badge: pendingApprovalsCount },
       { id: 'solicitacoes', label: 'Solicitações', icon: FileSpreadsheet, badge: pendingRequestsCount },
       { id: 'jornada', label: 'Jornada', icon: Compass },
+      { id: 'relatorios', label: 'Relatórios', icon: BarChart3 },
       { id: 'auditoria', label: 'Auditoria', icon: History },
       ...(role === 'admin' ? [{ id: 'equipe', label: 'Equipe', icon: ShieldCheck }] : []),
     ];

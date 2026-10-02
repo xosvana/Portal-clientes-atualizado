@@ -216,6 +216,18 @@ service cloud.firestore {
         || (canSeeClient(resource.data.cliente_id) && resource.data.autor_uid == request.auth.uid);
     }
 
+    // Relatórios mensais: o cliente e a equipe dele leem; só a administração publica.
+    match /relatorios/{relId} {
+      allow read: if canSeeClient(resource.data.cliente_id);
+      allow create: if isAdmin()
+        && request.resource.data.mes is string
+        && request.resource.data.mes.matches('^[0-9]{4}-[0-9]{2}$')
+        && request.resource.data.url is string
+        && request.resource.data.url.matches('^https://.+');
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     // Notas: recados da administração; cada pessoa só lê as destinadas a ela.
     match /notas/{notaId} {
       allow read: if isAdmin()

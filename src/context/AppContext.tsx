@@ -17,6 +17,7 @@ import {
   TaskComment,
   JornadaArquivo,
   Nota,
+  Relatorio,
   DemandaCompartilhada,
   STATUS_META,
 } from '../types';
@@ -188,6 +189,9 @@ interface AppContextType {
   addJornadaComment: (stepId: number, texto: string) => Promise<void>;
   deleteJornadaComment: (commentId: string) => Promise<void>;
   deleteTaskComment: (taskId: number, comment: TaskComment) => Promise<void>;
+  relatorios: Relatorio[];
+  createRelatorio: (data: { cliente_id: number; mes: string; titulo: string; url: string; tipo?: 'link' | 'arquivo' }) => Promise<void>;
+  deleteRelatorio: (id: string) => Promise<void>;
   shareTask: (taskId: number) => Promise<string | undefined>;
   revokeShare: (taskId: number) => Promise<void>;
   notas: Nota[];
@@ -227,6 +231,7 @@ function listen<T>(
 
 const byIdAsc = (a: { id: number }, b: { id: number }) => a.id - b.id;
 const byTsDesc = (a: { ts?: number }, b: { ts?: number }) => (b.ts ?? 0) - (a.ts ?? 0);
+const byMesDesc = (a: Relatorio, b: Relatorio) => b.mes.localeCompare(a.mes) || b.ts - a.ts;
 const byIdDesc = (a: { id: number }, b: { id: number }) => b.id - a.id;
 
 // Assina "campo in [ids]" em blocos de 30 (limite do Firestore) e junta os resultados.
@@ -297,6 +302,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [jornadaArquivos, setJornadaArquivos] = useState<JornadaArquivo[]>([]);
   const [jornadaComentarios, setJornadaComentarios] = useState<TaskComment[]>([]);
   const [notas, setNotas] = useState<Nota[]>([]);
+  const [relatorios, setRelatorios] = useState<Relatorio[]>([]);
   const [rawNotifications, setRawNotifications] = useState<AppNotification[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
@@ -313,6 +319,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setJornadaArquivos([]);
     setJornadaComentarios([]);
     setNotas([]);
+    setRelatorios([]);
     setRawNotifications([]);
     setAuditLogs([]);
   };
@@ -441,6 +448,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubs.push(
         listen<Nota>(query(collection(db, 'notas'), where('cliente_ids', 'array-contains', cid)), 'notas', setNotas, byTsDesc)
       );
+      unsubs.push(listen<Relatorio>(mine('relatorios'), 'relatorios', setRelatorios, byMesDesc));
       unsubs.push(
         listen<AppNotification>(
           query(
@@ -519,6 +527,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     byClient<JornadaArquivo>('jornada_arquivos', 'cliente_id', setJornadaArquivos);
     byClient<TaskComment>('comentarios_internos', 'cliente_id', setInternalComments);
     byClient<TaskComment>('jornada_comentarios', 'cliente_id', setJornadaComentarios);
+    byClient<Relatorio>('relatorios', 'cliente_id', setRelatorios, byMesDesc);
     byClient<AppNotification>('notifications', 'targetClientId', setRawNotifications, undefined, [
       where('targetRoles', 'array-contains', currentUser.role),
     ]);
@@ -1267,6 +1276,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  // ---------- Relatórios mensais ----------
+  const createRelatorio = async (data: { cliente_id: number; mes: string; titulo: string; url: string; tipo?: 'link' | 'arquivo' }) => {
+    if (role !== 'admin') return;
+    const rel: Relatorio = {
+      id: `rel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      cliente_id: data.cliente_id,
+      mes: data.mes,
+      titulo: data.titulo.trim(),
+      tipo: data.tipo || 'link',
+      url: data.url.trim(),
+      criado_em: agora(),
+      ts: Date.now(),
+    };
+    await setDoc(doc(db, 'relatorios', rel.id), rel).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'relatorios')
+    );
+    addNotification({
+      clientId: rel.cliente_id,
+      clientName: clients.find((c) => c.id === rel.cliente_id)?.nome_empresa,
+      title: 'Novo relatório disponível',
+      message: rel.titulo,
+      type: 'task_updated',
+      targetRoles: ['cliente', 'admin'],
+      targetClientId: rel.cliente_id,
+      actionTab: 'relatorios',
+    });
+  };
+
+  const deleteRelatorio = async (id: string) => {
+    await deleteDoc(doc(db, 'relatorios', id)).catch((err) =>
+      handleFirestoreError(err, OperationType.DELETE, 'relatorios')
+    );
+  };
+
   // ---------- Notas (recados da administração) ----------
   const createNota = async (texto: string, clienteIds: number[], equipeIds: number[]) => {
     if (role !== 'admin' || !texto.trim() || (clienteIds.length === 0 && equipeIds.length === 0)) return;
@@ -1772,6 +1815,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addJornadaComment,
         deleteJornadaComment,
         deleteTaskComment,
+        relatorios,
+        createRelatorio,
+        deleteRelatorio,
         shareTask,
         revokeShare,
         notas,

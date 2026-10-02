@@ -328,6 +328,25 @@ describe('notas', () => {
   });
 });
 
+describe('relatórios', () => {
+  const rel = (cliente_id: number, url = 'https://drive.google.com/x') => ({ cliente_id, mes: '2026-09', titulo: 'Relatório', tipo: 'link', url, ts: 1 });
+  it('admin publica com link https e mês válido; outros não', async () => {
+    await assertSucceeds(setDoc(doc(as('u-admin'), 'relatorios/r1'), rel(1)));
+    await assertFails(setDoc(doc(as('u-admin'), 'relatorios/r2'), rel(1, 'javascript:alert(1)')));
+    await assertFails(setDoc(doc(as('u-admin'), 'relatorios/r3'), { ...rel(1), mes: 'setembro' }));
+    await assertFails(setDoc(doc(as('u-equipe'), 'relatorios/r4'), rel(1)));
+    await assertFails(setDoc(doc(as('u-c1'), 'relatorios/r5'), rel(1)));
+  });
+  it('cliente e equipe do cliente leem; outro cliente não', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'relatorios/a'), rel(1));
+    });
+    await assertSucceeds(getDoc(doc(as('u-c1'), 'relatorios/a')));
+    await assertSucceeds(getDoc(doc(as('u-equipe'), 'relatorios/a')));
+    await assertFails(getDoc(doc(as('u-c2'), 'relatorios/a')));
+  });
+});
+
 describe('link público', () => {
   it('qualquer pessoa abre pelo código, ninguém lista; só admin cria e apaga', async () => {
     await assertSucceeds(setDoc(doc(as('u-admin'), 'compartilhados/abc123abc123abc123abc123'), { taskId: 101, nome: 'Post' }));

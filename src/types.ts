@@ -160,6 +160,18 @@ export interface TeamMember {
   uid?: string; // conta de login (Firebase Authentication)
 }
 
+// Relatório mensal publicado para um cliente (coleção "relatorios").
+export interface Relatorio {
+  id: string;
+  cliente_id: number;
+  mes: string; // AAAA-MM
+  titulo: string;
+  tipo: 'link' | 'arquivo';
+  url: string;
+  criado_em: string;
+  ts: number;
+}
+
 // Recado da administração para clientes e/ou pessoas da equipe (coleção "notas").
 export interface Nota {
   id: string;

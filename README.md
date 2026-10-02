@@ -60,9 +60,22 @@ npm run deploy       # checa os tipos, gera o build e publica as regras e o site
 - `src/components/`: menu, modal da demanda, briefing, notificações, busca e upload.
 - `firestore.rules` e `tests/`: regras de acesso e os testes delas.
 
+## Onde fica cada coisa no banco
+
+| Coleção | Conteúdo | Quem lê |
+|---|---|---|
+| `users` | Perfil e papel de cada login | A própria pessoa e a agência |
+| `clients`, `tasks`, `requests`, `jornada` | Clientes, demandas, solicitações, etapas | Admin; equipe vinculada; o próprio cliente |
+| `comentarios_internos` | Notas internas das demandas | Só a agência (nunca o cliente) |
+| `jornada_arquivos` | Arquivos de cada etapa | Agência; o cliente só os públicos |
+| `jornada_comentarios` | Conversa em cada etapa da jornada | Agência e o cliente |
+| `notas` | Recados da administração | Só os destinatários |
+| `relatorios` | Relatórios mensais (link) | O cliente e a equipe dele |
+| `compartilhados` | Cópia pública de uma demanda (`/d/código`) | Qualquer pessoa com o código |
+| `notifications`, `audit_logs` | Avisos e histórico | Conforme o papel |
+
 ## Limitações conhecidas
 
-- Comentários internos e arquivos marcados como ocultos chegam ao navegador do cliente junto com a demanda ou a etapa. A tela não mostra, mas para fechar de vez eles precisam ir para uma coleção separada.
-- A equipe enxerga todos os clientes no banco. O filtro por cliente vinculado existe só na tela.
-- Não há troca nem recuperação de senha pelo app; isso é feito pelo console do Firebase.
-- Os arquivos ficam dentro do banco, com limite de 2,5 MB. O próximo passo é migrar para o Firebase Storage.
+- Arquivos ficam dentro do banco, com limite de 2,5 MB. Com o plano Blaze, passam para o Firebase Storage (até 60 MB).
+- Redefinir a senha de outra pessoa e apagar a conta de login de quem foi excluído exigem Cloud Functions (plano Blaze). Até lá, pelo console do Firebase. Cada pessoa já troca a própria senha em "Minha conta".
+- Ao mudar `firestore.rules`, reinicie o `dev:emulador` (o simulador não recarrega as regras do banco nomeado).
