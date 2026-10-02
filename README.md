@@ -4,6 +4,8 @@ Portal do cliente e central operacional da VIC Brands. Concentra a esteira de wo
 
 Feito em **React + TypeScript + Vite + Tailwind**, com dados e login no **Firebase** (Firestore + Authentication) e publicado no **Firebase Hosting**.
 
+No ar em **https://portal-vic-brands.web.app** (projeto Firebase `portal-vic-brands`, conta da agência).
+
 ## Papéis
 
 | Papel | O que pode |
@@ -78,4 +80,4 @@ npm run deploy       # checa os tipos, gera o build e publica as regras e o site
 
 - Arquivos ficam dentro do banco, com limite de 2,5 MB. Com o plano Blaze, passam para o Firebase Storage (até 60 MB).
 - Redefinir a senha de outra pessoa e apagar a conta de login de quem foi excluído exigem Cloud Functions (plano Blaze). Até lá, pelo console do Firebase. Cada pessoa já troca a própria senha em "Minha conta".
-- Ao mudar `firestore.rules`, reinicie o `dev:emulador` (o simulador não recarrega as regras do banco nomeado).
+- Ao mudar `firestore.rules`, reinicie o `dev:emulador` (o simulador nem sempre recarrega as regras sozinho).

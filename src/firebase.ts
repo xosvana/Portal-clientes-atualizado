@@ -9,7 +9,7 @@ import {
   inMemoryPersistence,
   setPersistence,
 } from 'firebase/auth';
-import appletConfig from '../firebase-applet-config.json';
+import appletConfig from '../firebase-config.json';
 
 // Testes locais: `npm run dev:emulador` usa o simulador do Firebase em vez do banco real
 // (com um projeto "demo-", que nunca alcança o Firebase de verdade).
@@ -43,8 +43,14 @@ export const LOGIN_EMAIL_DOMAIN = 'portal.agenciavic.com.br';
 // Conta de primeiro acesso: criada à mão no console do Firebase (Authentication).
 export const BOOTSTRAP_ADMIN_USER = 'admin';
 
+// Aceita "ribeirao", "@ribeirao" ou o e-mail interno completo "ribeirao@portal.agenciavic.com.br".
 export const normalizeUsuario = (usuario: string) =>
-  usuario.trim().toLowerCase().replace(/^@/, '').replace(/\s+/g, '');
+  usuario
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, '')
+    .replace(/\s+/g, '')
+    .replace(/@portal\.agenciavic\.com\.br$/, '');
 
 export const usuarioToEmail = (usuario: string) =>
   `${normalizeUsuario(usuario)}@${LOGIN_EMAIL_DOMAIN}`;
