@@ -1,0 +1,105 @@
+import { Client, JornadaStep } from '../types';
+
+/**
+ * Catálogo da jornada, igual ao do portal antigo (portal/inc/jornada.php):
+ * Onboarding → Branding (conforme o plano) → Docs (lista livre de documentos).
+ * As chaves (passo) são as mesmas do portal antigo, para os dados migrados se encaixarem.
+ */
+export interface EtapaCatalogo {
+  sessao: 'onboarding' | 'branding';
+  passo: string;
+  nome: string;
+  quem: 'agencia' | 'cliente';
+}
+
+const ONBOARDING: EtapaCatalogo[] = [
+  { sessao: 'onboarding', passo: 'boas_vindas', nome: 'Boas-vindas', quem: 'agencia' },
+  { sessao: 'onboarding', passo: 'briefing', nome: 'Briefing', quem: 'cliente' },
+  { sessao: 'onboarding', passo: 'integracao', nome: 'Integração', quem: 'agencia' },
+  { sessao: 'onboarding', passo: 'diagnostico', nome: 'Diagnóstico', quem: 'agencia' },
+  { sessao: 'onboarding', passo: 'pesquisa', nome: 'Pesquisa de Mercado', quem: 'agencia' },
+  { sessao: 'onboarding', passo: 'benchmark', nome: 'Benchmark', quem: 'agencia' },
+  { sessao: 'onboarding', passo: 'direcionamento', nome: 'Direcionamento de Marca', quem: 'agencia' },
+  { sessao: 'onboarding', passo: 'keyvisual', nome: 'Key Visual', quem: 'agencia' },
+];
+
+const BRANDING: Record<string, EtapaCatalogo> = Object.fromEntries(
+  (
+    [
+      ['plano_acao', 'Plano de Ação'],
+      ['ativacao_marca', 'Ações de Ativação de Marca'],
+      ['essencia', 'Essência de Marca'],
+      ['naming', 'Naming'],
+      ['expressao', 'Expressão de Marca'],
+      ['idvisual', 'Id Visual + Direção Criativa'],
+      ['experiencia', 'Experiência de Marca'],
+      ['canais', 'Canais e Pontos de Contato'],
+      ['ativacao', 'Ativação de Marca'],
+      ['condutas', 'Boas Condutas'],
+      ['brandbook', 'Brandbook'],
+    ] as const
+  ).map(([passo, nome]) => [passo, { sessao: 'branding', passo, nome, quem: 'agencia' } as EtapaCatalogo])
+);
+
+/** Quais passos de Branding cada plano tem. Start e Thunder não têm Branding. */
+const BRANDING_POR_PLANO: Record<string, string[]> = {
+  rocket: ['plano_acao', 'ativacao_marca'],
+  branding: ['essencia', 'naming', 'expressao', 'idvisual', 'experiencia', 'canais', 'ativacao', 'condutas', 'brandbook'],
+  personalizado: ['essencia', 'naming', 'expressao', 'idvisual', 'experiencia', 'canais', 'ativacao', 'condutas', 'brandbook'],
+};
+
+/** Etapas (Onboarding + Branding) que valem para um plano, na ordem. */
+export const etapasDoPlano = (plano?: Client['plano'] | string): EtapaCatalogo[] => [
+  ...ONBOARDING,
+  ...(BRANDING_POR_PLANO[plano || ''] || []).map((p) => BRANDING[p]),
+];
+
+const ORDEM_GERAL: string[] = [...ONBOARDING.map((e) => e.passo), ...Object.keys(BRANDING)];
+
+/** Posição da etapa para ordenar: Onboarding, depois Branding, depois Docs (por id). */
+export const ordemEtapa = (s: Pick<JornadaStep, 'sessao' | 'passo' | 'id'>): number => {
+  const sessao = s.sessao === 'onboarding' ? 0 : s.sessao === 'branding' ? 1 : 2;
+  const i = ORDEM_GERAL.indexOf(s.passo);
+  return sessao * 1e15 + (i >= 0 ? i * 1e13 : 5e14) + (s.sessao === 'docs' || i < 0 ? s.id : 0);
+};
+
+export const ordenarEtapas = <T extends Pick<JornadaStep, 'sessao' | 'passo' | 'id'>>(lista: T[]): T[] =>
+  [...lista].sort((a, b) => ordemEtapa(a) - ordemEtapa(b));
+
+/** Nome padrão de uma etapa do catálogo (para etapas criadas agora). */
+export const nomeEtapa = (passo: string): string =>
+  ONBOARDING.find((e) => e.passo === passo)?.nome || BRANDING[passo]?.nome || passo;
+
+/**
+ * Etapas que faltam no banco para um cliente (as do plano que ainda não existem),
+ * prontas para gravar. ids únicos a partir de "base" (ex.: Date.now()).
+ */
+export const etapasFaltando = (cliente: Client, existentes: JornadaStep[], base: number): JornadaStep[] => {
+  const tem = new Set(existentes.filter((s) => s.cliente_id === cliente.id).map((s) => `${s.sessao}/${s.passo}`));
+  const faltam: JornadaStep[] = etapasDoPlano(cliente.plano)
+    .filter((e) => !tem.has(`${e.sessao}/${e.passo}`))
+    .map((e, i) => ({
+      id: base + i,
+      cliente_id: cliente.id,
+      sessao: e.sessao,
+      passo: e.passo,
+      titulo: e.nome,
+      // O briefing fica disponível ao cliente assim que a agência define o tipo (como no portal antigo).
+      status: e.passo === 'briefing' && cliente.briefing_tipo ? 'andamento' : 'pendente',
+      arquivos: [],
+    }));
+  // Docs é uma lista livre, mas a aba precisa de ao menos um item para receber arquivos.
+  const temDocs = existentes.some((s) => s.cliente_id === cliente.id && s.sessao === 'docs');
+  if (!temDocs) {
+    faltam.push({
+      id: base + faltam.length,
+      cliente_id: cliente.id,
+      sessao: 'docs',
+      passo: 'doc',
+      titulo: 'Documentos',
+      status: 'concluido',
+      arquivos: [],
+    });
+  }
+  return faltam;
+};

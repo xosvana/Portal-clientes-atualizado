@@ -84,15 +84,18 @@ service cloud.firestore {
     }
 
     // ---------- Equipe ----------
+    // Lista interna da agência: o cliente não lê nomes, usuários nem carteiras.
     match /team/{memberId} {
-      allow read: if isActive();
+      allow read: if isStaff();
       allow write: if isAdmin();
     }
 
     // ---------- Demandas ----------
     // Comentários dentro da demanda são sempre públicos; os internos ficam em /comentarios_internos.
     match /tasks/{taskId} {
-      allow read: if canSeeClient(resource.data.cliente_id);
+      // Banco de Ideias é interno da agência: o cliente não lê (a consulta dele filtra esse status).
+      allow read: if staffFor(resource.data.cliente_id)
+        || (ownsClient(resource.data.cliente_id) && resource.data.status != 'banco_de_ideias');
 
       allow create: if isAdmin()
         || (ownsClient(request.resource.data.cliente_id)
@@ -187,7 +190,8 @@ service cloud.firestore {
     match /jornada/{stepId} {
       allow read: if canSeeClient(resource.data.cliente_id);
       allow create: if isAdmin();
-      allow update: if staffFor(resource.data.cliente_id)
+      allow update: if (staffFor(resource.data.cliente_id)
+            && request.resource.data.cliente_id == resource.data.cliente_id)
         // Cliente só preenche o briefing, e só até enviar (depois fica travado).
         || (ownsClient(resource.data.cliente_id)
             && resource.data.passo == 'briefing'

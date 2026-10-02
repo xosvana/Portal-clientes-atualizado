@@ -73,6 +73,9 @@ beforeEach(async () => {
     await setDoc(doc(db, 'tasks/102'), {
       id: 102, cliente_id: 1, nome: 'Post 2', status: 'aprovacao_final', origem: 'admin', comentarios: [],
     });
+    await setDoc(doc(db, 'tasks/103'), {
+      id: 103, cliente_id: 1, nome: 'Ideia interna', status: 'banco_de_ideias', origem: 'admin', comentarios: [],
+    });
     await setDoc(doc(db, 'tasks/201'), {
       id: 201, cliente_id: 2, nome: 'Post TORC', status: 'design', origem: 'admin', comentarios: [],
     });
@@ -141,7 +144,26 @@ describe('cliente', () => {
     await assertSucceeds(getDoc(doc(db, 'clients/1')));
     await assertSucceeds(getDoc(doc(db, 'users/u-c1')));
     await assertSucceeds(getDoc(doc(db, 'tasks/101')));
-    await assertSucceeds(getDocs(query(collection(db, 'tasks'), where('cliente_id', '==', 1))));
+    // A consulta do cliente precisa excluir o Banco de Ideias (é assim que o app pede).
+    await assertSucceeds(
+      getDocs(query(collection(db, 'tasks'), where('cliente_id', '==', 1), where('status', '!=', 'banco_de_ideias')))
+    );
+  });
+  it('não lê o Banco de Ideias (nem pedindo direto)', async () => {
+    const db = as('u-c1');
+    await assertFails(getDoc(doc(db, 'tasks/103')));
+    await assertFails(getDocs(query(collection(db, 'tasks'), where('cliente_id', '==', 1))));
+  });
+  it('não lê a lista da equipe', async () => {
+    await assertFails(getDoc(doc(as('u-c1'), 'team/2')));
+    await assertFails(getDocs(collection(as('u-c1'), 'team')));
+  });
+  it('comenta com imagem anexada', async () => {
+    await assertSucceeds(
+      updateDoc(doc(as('u-c1'), 'tasks/102'), {
+        comentarios: arrayUnion({ ...comentario('cliente', true), imagem: 'data:image/jpeg;base64,AAAA' }),
+      })
+    );
   });
   it('não lê dados de outro cliente', async () => {
     const db = as('u-c1');
@@ -267,6 +289,12 @@ describe('equipe', () => {
     await assertFails(getDoc(doc(db, 'goals/g3')));
     await assertSucceeds(updateDoc(doc(db, 'goals/g2'), { feito: true }));
     await assertFails(setDoc(doc(db, 'goals/nova'), { id: 9, equipe_id: 2, texto: 'x' }));
+  });
+  it('lê a lista da equipe; na jornada não troca a etapa de cliente', async () => {
+    const db = as('u-equipe');
+    await assertSucceeds(getDoc(doc(db, 'team/2')));
+    await assertSucceeds(updateDoc(doc(db, 'jornada/102'), { status: 'andamento' }));
+    await assertFails(updateDoc(doc(db, 'jornada/102'), { cliente_id: 2 }));
   });
   it('notificações só dos clientes vinculados', async () => {
     const db = as('u-equipe');

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { formatarData } from '../utils/datas';
+import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { NotasPainel } from '../components/NotasPainel';
 import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
@@ -48,6 +48,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     updateInternalTaskStatus,
     createInternalTask,
     activeClientId,
+    team,
     currentTeamMember,
     jornada,
     auditLogs,
@@ -59,6 +60,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Metas são por cliente: a agência escolhe de qual cliente quer ver.
   const [metasCliente, setMetasCliente] = useState<number | 'todos'>('todos');
   const [newInternalTitle, setNewInternalTitle] = useState('');
+  const [newInternalEquipe, setNewInternalEquipe] = useState<number | ''>('');
+  const [newInternalCliente, setNewInternalCliente] = useState<number | ''>('');
+  const [newInternalPrazo, setNewInternalPrazo] = useState('');
   const [showNewInternal, setShowNewInternal] = useState(false);
 
   // Check if client briefing is pending
@@ -94,7 +98,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       });
 
   const overdueTasks = relevantTasks.filter((t) => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = hojeLocal();
     return t.data < todayStr && t.status !== 'programado' && t.status !== 'concluido';
   });
 
@@ -135,11 +139,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const metasAbertas = metasFiltradas.filter((g) => !g.feito).length;
 
   const relevantInternal = internalTasks.filter((it) => {
-    if (role === 'cliente') return false; // Clients never see internal agency tasks
-    if (role === 'equipe') {
-      return !it.cliente_id || currentTeamMember?.clientes_ids.includes(it.cliente_id);
-    }
-    return true;
+    // Cliente nunca vê; a equipe já recebe só as demandas internas dela (qualquer cliente).
+    return role !== 'cliente';
   });
 
   const abrirNovaMeta = () => {
@@ -158,11 +159,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const handleAddInternal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newInternalTitle.trim()) return;
+    // Admin escolhe o responsável; quem é da equipe cria para si (o AppContext garante).
+    if (role === 'admin' && newInternalEquipe === '') return;
     createInternalTask({
       titulo: newInternalTitle,
-      cliente_id: activeClientId,
+      equipe_id: newInternalEquipe === '' ? undefined : newInternalEquipe,
+      cliente_id: newInternalCliente === '' ? undefined : newInternalCliente,
+      prazo: newInternalPrazo || undefined,
     });
     setNewInternalTitle('');
+    setNewInternalEquipe('');
+    setNewInternalCliente('');
+    setNewInternalPrazo('');
     setShowNewInternal(false);
   };
 
@@ -179,12 +187,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const renderMeta = (g: ChecklistGoal) => (
     <div
       key={g.id}
-      onClick={() => role !== 'cliente' && toggleGoal(g.id)}
+      onClick={() => role === 'admin' && toggleGoal(g.id)}
       className={`p-3 rounded-xl border text-xs transition-colors flex items-start gap-2.5 ${
         g.feito
           ? 'bg-neutral-50 border-neutral-200 text-neutral-400'
           : 'bg-white border-neutral-200 text-neutral-800 hover:border-neutral-400'
-      } ${role !== 'cliente' ? 'cursor-pointer' : ''}`}
+      } ${role === 'admin' ? 'cursor-pointer' : ''}`}
     >
       {/* Só visual: o clique na linha inteira é que marca/desmarca */}
       <input
@@ -652,6 +660,44 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       onChange={(e) => setNewInternalTitle(e.target.value)}
                       className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                     />
+                    {role === 'admin' && (
+                      <select
+                        required
+                        value={newInternalEquipe}
+                        onChange={(e) => setNewInternalEquipe(e.target.value === '' ? '' : Number(e.target.value))}
+                        className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                        aria-label="Responsável"
+                      >
+                        <option value="">Responsável...</option>
+                        {team.filter((m) => m.ativo !== false).map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.nome}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={newInternalCliente}
+                        onChange={(e) => setNewInternalCliente(e.target.value === '' ? '' : Number(e.target.value))}
+                        className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                        aria-label="Cliente (opcional)"
+                      >
+                        <option value="">Sem cliente</option>
+                        {visibleClients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nome_empresa}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="date"
+                        value={newInternalPrazo}
+                        onChange={(e) => setNewInternalPrazo(e.target.value)}
+                        className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                        aria-label="Prazo"
+                      />
+                    </div>
                     <div className="flex justify-end gap-2">
                       <button
                         type="button"
@@ -705,9 +751,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       {it.descricao && (
                         <p className="text-[11px] text-neutral-500">{it.descricao}</p>
                       )}
-                      {it.prazo && (
-                        <span className="text-[10px] text-neutral-400">Prazo: {formatarData(it.prazo)}</span>
-                      )}
+                      <span className="text-[10px] text-neutral-400">
+                        {[
+                          role === 'admin' && (team.find((m) => m.id === it.equipe_id)?.nome || 'Sem responsável'),
+                          it.cliente_id && clients.find((c) => c.id === it.cliente_id)?.nome_empresa,
+                          it.prazo && `Prazo: ${formatarData(it.prazo)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
                     </div>
                   ))}
                 </div>

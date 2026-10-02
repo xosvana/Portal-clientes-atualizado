@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { formatarData } from '../utils/datas';
+import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { TaskFormat, Task, FORMAT_LABELS, STATUS_META, UploadedAttachment } from '../types';
 import { FileUploader } from '../components/FileUploader';
@@ -234,7 +234,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({ onSelectTask }) => {
                         url: f.url,
                         tamanho: f.tamanho,
                         tipo_mime: f.tipo_mime,
-                        criado_em: new Date().toISOString().split('T')[0],
+                        criado_em: hojeLocal(),
                       });
                     }}
                   />

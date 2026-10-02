@@ -25,7 +25,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   onNavigateTab,
   onSelectClient,
 }) => {
-  const { role, activeClientId, clients, tasks, setActiveClientId } = useApp();
+  const { role, visibleClients: clients, visibleTasks: tasksPermitidas, setActiveClientId } = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -60,48 +60,35 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   const numericQuery = cleanQuery.replace(/[^0-9]/g, '');
 
   // Filter tasks & requests
-  const visibleTasks = tasks.filter((t) => {
-    if (role === 'cliente') {
-      if (t.cliente_id !== activeClientId) return false;
-      if (t.status === 'tarefa' && t.origem !== 'cliente') return false;
-    }
-    return true;
-  });
+  // Campos vindos do portal antigo podem faltar: toda comparação passa por aqui.
+  const contem = (v?: string | null) => (v || '').toLowerCase().includes(cleanQuery);
+
+  // visibleTasks já respeita o papel (cliente não vê Banco de Ideias; equipe só os seus clientes).
+  const visibleTasks = tasksPermitidas.filter(
+    (t) => !(role === 'cliente' && t.status === 'tarefa' && t.origem !== 'cliente')
+  );
 
   const matchingTasks = cleanQuery
     ? visibleTasks.filter((t) => {
         const idMatch =
           numericQuery && t.id.toString().includes(numericQuery);
-        const nameMatch = t.nome.toLowerCase().includes(cleanQuery);
-        const descMatch =
-          t.descricao?.toLowerCase().includes(cleanQuery) ||
-          t.objetivo?.toLowerCase().includes(cleanQuery) ||
-          t.legenda?.toLowerCase().includes(cleanQuery);
+        const nameMatch = contem(t.nome);
+        const descMatch = contem(t.descricao) || contem(t.objetivo) || contem(t.legenda);
         const client = clients.find((c) => c.id === t.cliente_id);
-        const clientMatch =
-          client?.nome_empresa.toLowerCase().includes(cleanQuery) ||
-          client?.usuario.toLowerCase().includes(cleanQuery);
+        const clientMatch = !!client && (contem(client.nome_empresa) || contem(client.usuario));
 
         return idMatch || nameMatch || descMatch || clientMatch;
       })
     : [];
 
-  // Separate into Tasks vs Solicitacoes
-  const matchedRegularTasks = matchingTasks.filter(
-    (t) => t.origem !== 'cliente' || t.status !== 'tarefa'
-  );
-  const matchedRequests = matchingTasks.filter(
-    (t) => t.origem === 'cliente' || t.status === 'tarefa'
-  );
+  // Separate into Tasks vs Solicitacoes (pedido do cliente ainda na triagem)
+  const ehSolicitacao = (t: Task) => t.origem === 'cliente' && t.status === 'tarefa';
+  const matchedRegularTasks = matchingTasks.filter((t) => !ehSolicitacao(t));
+  const matchedRequests = matchingTasks.filter(ehSolicitacao);
 
   // Filter clients
   const matchingClients = cleanQuery && role !== 'cliente'
-    ? clients.filter((c) => {
-        const nameMatch = c.nome_empresa.toLowerCase().includes(cleanQuery);
-        const handleMatch = c.usuario.toLowerCase().includes(cleanQuery);
-        const planMatch = c.plano.toLowerCase().includes(cleanQuery);
-        return nameMatch || handleMatch || planMatch;
-      })
+    ? clients.filter((c) => contem(c.nome_empresa) || contem(c.usuario) || contem(c.plano))
     : [];
 
   const totalResults =

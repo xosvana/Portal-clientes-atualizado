@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { etapasDoPlano } from '../data/jornadaCatalogo';
 import { useApp } from '../context/AppContext';
 import { JornadaStep, Client, JornadaArquivo } from '../types';
 import { BriefingModal } from '../components/BriefingModal';
@@ -96,8 +97,10 @@ export const JornadaView: React.FC = () => {
 
   // Steps for active client
   const clientSteps = jornada.filter((j) => j.cliente_id === activeDetailClient?.id);
-  const onboardingSteps = clientSteps.filter((j) => j.sessao === 'onboarding');
-  const brandingSteps = clientSteps.filter((j) => j.sessao === 'branding');
+  // Só as etapas do plano atual (se o plano mudou, as de Branding que não valem mais ficam ocultas).
+  const doPlano = new Set(etapasDoPlano(activeDetailClient?.plano).map((e) => `${e.sessao}/${e.passo}`));
+  const onboardingSteps = clientSteps.filter((j) => j.sessao === 'onboarding' && doPlano.has(`onboarding/${j.passo}`));
+  const brandingSteps = clientSteps.filter((j) => j.sessao === 'branding' && doPlano.has(`branding/${j.passo}`));
   const docsSteps = clientSteps.filter((j) => j.sessao === 'docs');
 
   // Compute "De quem é a bola"
@@ -789,10 +792,17 @@ export const JornadaView: React.FC = () => {
                         : 'border-neutral-200'
                     }`}
                   >
-                    {/* Step Header */}
+                    {/* Step Header (pendente fica trancada para o cliente, exceto o briefing, como no portal antigo) */}
                     <div
-                      onClick={() => setExpandedStepId(isExpanded ? null : step.id)}
-                      className="p-5 flex items-center justify-between cursor-pointer hover:bg-neutral-50 transition-colors"
+                      onClick={() => {
+                        if (role === 'cliente' && isLocked && step.passo !== 'briefing') return;
+                        setExpandedStepId(isExpanded ? null : step.id);
+                      }}
+                      className={`p-5 flex items-center justify-between transition-colors ${
+                        role === 'cliente' && isLocked && step.passo !== 'briefing'
+                          ? 'cursor-default opacity-70'
+                          : 'cursor-pointer hover:bg-neutral-50'
+                      }`}
                     >
                       <div className="flex items-center gap-3.5">
                         <div
@@ -1063,8 +1073,14 @@ export const JornadaView: React.FC = () => {
                       }`}
                     >
                       <div
-                        onClick={() => setExpandedStepId(isExpanded ? null : step.id)}
-                        className="p-5 flex items-center justify-between cursor-pointer hover:bg-neutral-50 transition-colors"
+                        onClick={() => {
+                          // Como no portal antigo: etapa pendente fica trancada para o cliente.
+                          if (role === 'cliente' && isLocked) return;
+                          setExpandedStepId(isExpanded ? null : step.id);
+                        }}
+                        className={`p-5 flex items-center justify-between transition-colors ${
+                          role === 'cliente' && isLocked ? 'cursor-default opacity-70' : 'cursor-pointer hover:bg-neutral-50'
+                        }`}
                       >
                         <div className="flex items-center gap-3.5">
                           <div
@@ -1076,7 +1092,7 @@ export const JornadaView: React.FC = () => {
                                 : 'bg-neutral-200 text-neutral-500'
                             }`}
                           >
-                            {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : idx + 1}
+                            {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : isLocked && role === 'cliente' ? <Lock className="w-3.5 h-3.5" /> : idx + 1}
                           </div>
 
                           <div>
@@ -1128,6 +1144,16 @@ export const JornadaView: React.FC = () => {
                               )}
                             </div>
 
+                            {step.link && (
+                              <a
+                                href={step.link}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0025ff] hover:underline"
+                              >
+                                Abrir link da etapa <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            )}
                             {visibleFiles.length === 0 ? (
                               <p className="text-xs text-neutral-400 italic">
                                 Nenhum arquivo anexado a esta etapa do Branding.
@@ -1239,6 +1265,8 @@ export const JornadaView: React.FC = () => {
                               </div>
                             </div>
                           )}
+
+                          <ComentariosEtapa step={step} />
                         </div>
                       )}
                     </div>
@@ -1265,7 +1293,7 @@ export const JornadaView: React.FC = () => {
                   {role !== 'cliente' && docsSteps[0] && (
                     <button
                       type="button"
-                      onClick={() => handleOpenAddFile(docsSteps[0].id)}
+                      onClick={() => handleOpenAddFile(docsSteps[docsSteps.length - 1].id)}
                       className="flex items-center gap-1.5 bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-colors shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -1274,78 +1302,117 @@ export const JornadaView: React.FC = () => {
                   )}
                 </div>
 
-                {/* List of files in Docs */}
-                {docsSteps[0] && docsSteps[0].arquivos.length > 0 ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-                    {docsSteps[0].arquivos
-                      .filter((f) => (role === 'cliente' ? f.publico : true))
-                      .map((doc, idx) => (
-                        <div
-                          key={idx}
-                          className="p-4 bg-neutral-50 rounded-2xl border border-neutral-200 flex items-center justify-between gap-3 hover:bg-neutral-100 transition-colors"
-                        >
-                          <div className="flex items-center gap-3 truncate">
-                            <div className="w-9 h-9 rounded-xl bg-white flex items-center justify-center border border-neutral-200 shrink-0">
-                              <FileText className="w-4 h-4 text-[#0025ff]" />
-                            </div>
-                            <div className="truncate">
-                              <a
-                                href={doc.url} download={doc.url?.startsWith('data:') ? doc.nome : undefined}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="font-bold text-sm text-neutral-900 hover:text-[#0025ff] hover:underline truncate block"
-                              >
-                                {doc.nome}
-                              </a>
-                              <span className="text-[11px] text-neutral-400">
-                                {doc.tipo === 'link' ? 'Link Externo' : 'Documento / Arquivo'}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
+                {/* Cada item do repositório (como no portal antigo): título, link, arquivos e conversa. */}
+                {(() => {
+                  const itensDocs = docsSteps
+                    .map((s) => ({ s, arquivos: role === 'cliente' ? s.arquivos.filter((f) => f.publico) : s.arquivos }))
+                    // O cliente só vê itens com algo para abrir.
+                    .filter(({ s, arquivos }) => role !== 'cliente' || arquivos.length > 0 || !!s.link || (s.comentarios || []).length > 0);
+                  if (itensDocs.length === 0) {
+                    return (
+                      <div className="p-8 text-center text-neutral-400 text-xs italic bg-neutral-50 rounded-2xl border border-dashed border-neutral-200">
+                        Nenhum documento ou link arquivado no repositório ainda.
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="space-y-4 pt-2">
+                      {itensDocs.map(({ s, arquivos }) => (
+                        <div key={s.id} className="p-4 rounded-2xl border border-neutral-200 bg-neutral-50/60 space-y-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <h4 className="font-bold text-sm text-neutral-900">{s.titulo}</h4>
                             {role !== 'cliente' && (
                               <button
                                 type="button"
-                                onClick={() => toggleJornadaFilePublic(docsSteps[0].id, idx)}
-                                className={`p-1.5 rounded-lg text-xs ${
-                                  doc.publico
-                                    ? 'text-emerald-700 bg-emerald-100'
-                                    : 'text-amber-700 bg-amber-100'
-                                }`}
-                                title={doc.publico ? 'Visível ao cliente' : 'Privado da agência'}
+                                onClick={() => handleOpenAddFile(s.id)}
+                                className="text-xs font-bold text-[#0025ff] hover:underline flex items-center gap-1 shrink-0"
                               >
-                                {doc.publico ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                              </button>
-                            )}
-
-                            <a
-                              href={doc.url} download={doc.url?.startsWith('data:') ? doc.nome : undefined}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="p-2 rounded-xl bg-white border border-neutral-200 hover:bg-neutral-200 text-neutral-700 transition-colors"
-                            >
-                              <ExternalLink className="w-4 h-4" />
-                            </a>
-
-                            {role === 'admin' && (
-                              <button
-                                type="button"
-                                onClick={() => deleteJornadaFile(docsSteps[0].id, idx)}
-                                className="p-2 rounded-xl bg-white border border-neutral-200 hover:bg-red-50 text-neutral-400 hover:text-red-600 transition-colors"
-                              >
-                                <Trash2 className="w-4 h-4" />
+                                <Plus className="w-3.5 h-3.5" /> Anexar aqui
                               </button>
                             )}
                           </div>
+                          {s.link && (
+                            <a
+                              href={s.link}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0025ff] hover:underline"
+                            >
+                              Abrir link <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          {arquivos.length > 0 && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                              {arquivos.map((doc) => {
+                                const idx = s.arquivos.indexOf(doc); // posição na lista completa (ações da agência)
+                                return (
+                                  <div
+                                    key={doc.id || idx}
+                                    className="p-3 bg-white rounded-2xl border border-neutral-200 flex items-center justify-between gap-3"
+                                  >
+                                    <div className="flex items-center gap-3 truncate">
+                                      <div className="w-9 h-9 rounded-xl bg-neutral-50 flex items-center justify-center border border-neutral-200 shrink-0">
+                                        <FileText className="w-4 h-4 text-[#0025ff]" />
+                                      </div>
+                                      <div className="truncate">
+                                        <a
+                                          href={doc.url}
+                                          download={doc.url?.startsWith('data:') ? doc.nome : undefined}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="font-bold text-sm text-neutral-900 hover:text-[#0025ff] hover:underline truncate block"
+                                        >
+                                          {doc.nome}
+                                        </a>
+                                        <span className="text-[11px] text-neutral-400">
+                                          {doc.tipo === 'link' ? 'Link Externo' : 'Documento / Arquivo'}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      {role !== 'cliente' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleJornadaFilePublic(s.id, idx)}
+                                          className={`p-1.5 rounded-lg text-xs ${
+                                            doc.publico ? 'text-emerald-700 bg-emerald-100' : 'text-amber-700 bg-amber-100'
+                                          }`}
+                                          title={doc.publico ? 'Visível ao cliente' : 'Privado da agência'}
+                                        >
+                                          {doc.publico ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                        </button>
+                                      )}
+                                      <a
+                                        href={doc.url}
+                                        download={doc.url?.startsWith('data:') ? doc.nome : undefined}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="p-2 rounded-xl bg-white border border-neutral-200 hover:bg-neutral-200 text-neutral-700 transition-colors"
+                                      >
+                                        <ExternalLink className="w-4 h-4" />
+                                      </a>
+                                      {role === 'admin' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => deleteJornadaFile(s.id, idx)}
+                                          className="p-2 rounded-xl bg-white border border-neutral-200 hover:bg-red-50 text-neutral-400 hover:text-red-600 transition-colors"
+                                        >
+                                          <Trash2 className="w-4 h-4" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <ComentariosEtapa step={s} />
                         </div>
                       ))}
-                  </div>
-                ) : (
-                  <div className="p-8 text-center text-neutral-400 text-xs italic bg-neutral-50 rounded-2xl border border-dashed border-neutral-200">
-                    Nenhum documento ou link arquivado no repositório ainda.
-                  </div>
-                )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}

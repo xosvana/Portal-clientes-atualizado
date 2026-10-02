@@ -47,6 +47,22 @@ const AppContent: React.FC = () => {
     }
   };
 
+  // Avisos de gravação recusada (ver avisarErro no AppContext).
+  const [erroTela, setErroTela] = useState<string | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ouvir = (e: Event) => {
+      setErroTela((e as CustomEvent<string>).detail);
+      clearTimeout(timer);
+      timer = setTimeout(() => setErroTela(null), 7000);
+    };
+    window.addEventListener('portal:erro', ouvir);
+    return () => {
+      window.removeEventListener('portal:erro', ouvir);
+      clearTimeout(timer);
+    };
+  }, []);
+
   useEffect(() => {
     if (role === 'cliente' && currentClient && !currentClient.liberado) {
       if (currentTab !== 'jornada') {
@@ -212,6 +228,18 @@ const AppContent: React.FC = () => {
         onClose={() => setIsBriefingModalOpen(false)}
         clientId={briefingClientId}
       />
+
+      {erroTela && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md bg-rose-700 text-white px-4 py-3 rounded-2xl shadow-2xl text-xs font-bold flex items-start gap-3"
+        >
+          <span className="flex-1">{erroTela}</span>
+          <button type="button" onClick={() => setErroTela(null)} className="text-white/80 hover:text-white" aria-label="Fechar aviso">
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Footer */}
       <footer className="mt-auto bg-[#1d1d1b] text-neutral-400 py-6 border-t border-neutral-800 text-xs">

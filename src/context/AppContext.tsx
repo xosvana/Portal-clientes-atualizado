@@ -21,9 +21,9 @@ import {
   DemandaCompartilhada,
   STATUS_META,
 } from '../types';
-import { newClientJornadaSteps } from '../mockData';
+import { etapasFaltando, ordenarEtapas } from '../data/jornadaCatalogo';
 import { LINK_DRIVE_DICA } from '../utils/fileUpload';
-import { agoraTexto, formatarData } from '../utils/datas';
+import { agoraTexto, formatarData, hojeLocal } from '../utils/datas';
 import {
   db,
   auth,
@@ -91,7 +91,25 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     },
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
+  // Gravação recusada: avisa na tela (o App mostra o aviso). Leituras falhas ficam só no console.
+  if (operationType !== OperationType.LIST && operationType !== OperationType.GET) {
+    const negado = /permission|insufficient/i.test(errInfo.error);
+    avisarErro(
+      negado
+        ? 'Você não tem permissão para essa ação. A alteração não foi salva.'
+        : 'Não foi possível salvar. Confira a internet e tente de novo.'
+    );
+  }
 }
+
+/** Aviso de erro para a tela (ouvido pelo App em "portal:erro"). */
+export const avisarErro = (mensagem: string) => {
+  try {
+    window.dispatchEvent(new CustomEvent('portal:erro', { detail: mensagem }));
+  } catch {
+    // sem window (testes): ignora
+  }
+};
 
 export interface LoginResult {
   ok: boolean;
@@ -139,7 +157,7 @@ interface AppContextType {
   approveTask: (taskId: number, feedback?: string) => Promise<void>;
   rejectTask: (taskId: number, feedback: string, tipo?: 'ajustes' | 'reprovar') => Promise<void>;
   createTask: (task: Omit<Task, 'id' | 'criado_em'>) => Promise<Task>;
-  updateTask: (taskId: number, updates: Partial<Task>) => Promise<void>;
+  updateTask: (taskId: number, updates: Partial<Task>) => Promise<boolean>;
   deleteTask: (taskId: number) => Promise<void>;
   createClientRequest: (data: {
     clientId: number;
@@ -149,7 +167,7 @@ interface AppContextType {
     previsao_entrega?: string;
     arquivo?: UploadedAttachment;
   }) => Promise<Task | undefined>;
-  addComment: (taskId: number, texto: string, isPublic?: boolean) => Promise<void>;
+  addComment: (taskId: number, texto: string, isPublic?: boolean, imagem?: string) => Promise<void>;
   addTaskAttachment: (taskId: number, file: UploadedAttachment) => Promise<void>;
   removeTaskAttachment: (taskId: number, attachmentId: string) => Promise<void>;
   toggleGoal: (goalId: number) => Promise<void>;
@@ -234,6 +252,15 @@ function listen<T>(
   );
 }
 
+// Documentos vindos do portal antigo omitem campos vazios: completa aqui para as telas não quebrarem.
+const normCliente = (c: Client): Client => ({ ...c, plano: c.plano ?? '' });
+const normTask = (t: Task): Task => ({
+  ...t,
+  slides: t.slides ?? [],
+  arquivos: t.arquivos ?? [],
+  comentarios: t.comentarios ?? [],
+});
+
 const byIdAsc = (a: { id: number }, b: { id: number }) => a.id - b.id;
 const byTsDesc = (a: { ts?: number }, b: { ts?: number }) => (b.ts ?? 0) - (a.ts ?? 0);
 const byMesDesc = (a: Relatorio, b: Relatorio) => b.mes.localeCompare(a.mes) || b.ts - a.ts;
@@ -304,6 +331,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [clientGoals, setGoals] = useState<ChecklistGoal[]>([]);
   const [goalsEquipe, setGoalsEquipe] = useState<ChecklistGoal[]>([]);
   const [rawJornada, setJornada] = useState<JornadaStep[]>([]);
+  const [jornadaCarregada, setJornadaCarregada] = useState(false);
   const [jornadaArquivos, setJornadaArquivos] = useState<JornadaArquivo[]>([]);
   const [jornadaComentarios, setJornadaComentarios] = useState<TaskComment[]>([]);
   const [notas, setNotas] = useState<Nota[]>([]);
@@ -354,7 +382,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (c.stepId == null) return;
       comentariosPorEtapa.set(c.stepId, [...(comentariosPorEtapa.get(c.stepId) || []), c]);
     });
-    return rawJornada.map((s) => ({
+    // Ordem do catálogo (Onboarding → Branding → Docs), não a ordem de criação dos registros.
+    return ordenarEtapas(rawJornada).map((s) => ({
       ...s,
       arquivos: byTs(porEtapa.get(s.id) || []),
       comentarios: byTs(comentariosPorEtapa.get(s.id) || []),
@@ -431,14 +460,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (!currentUser) return;
     const unsubs: Array<() => void> = [];
-    unsubs.push(listen<TeamMember>(collection(db, 'team'), 'team', setTeam, byIdAsc));
+    // A lista da equipe é interna da agência (o cliente não lê).
+    if (currentUser.role !== 'cliente') {
+      unsubs.push(listen<TeamMember>(collection(db, 'team'), 'team', setTeam, byIdAsc));
+    }
 
     if (currentUser.role === 'cliente') {
       const cid = currentUser.cliente_id ?? -1;
       const mine = (name: string) => query(collection(db, name), where('cliente_id', '==', cid));
 
-      unsubs.push(listenDoc<Client>(doc(db, 'clients', String(cid)), 'clients', setClients));
-      unsubs.push(listen<Task>(mine('tasks'), 'tasks', setTasks, byIdDesc));
+      unsubs.push(listenDoc<Client>(doc(db, 'clients', String(cid)), 'clients', (l) => setClients(l.map(normCliente))));
+      unsubs.push(
+        listen<Task>(
+          query(collection(db, 'tasks'), where('cliente_id', '==', cid), where('status', '!=', 'banco_de_ideias')),
+          'tasks',
+          (l) => setTasks(l.map(normTask)),
+          byIdDesc
+        )
+      );
       unsubs.push(listen<ClientRequest>(mine('requests'), 'requests', setRequests, byIdDesc));
       unsubs.push(listen<ChecklistGoal>(mine('goals'), 'goals', setGoals, byIdDesc));
       unsubs.push(listen<JornadaStep>(mine('jornada'), 'jornada', setJornada, byIdAsc));
@@ -525,10 +564,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     };
 
-    byClient<Client>('clients', 'id', setClients, byIdAsc);
-    byClient<Task>('tasks', 'cliente_id', setTasks, byIdDesc);
+    byClient<Client>('clients', 'id', (l) => setClients(l.map(normCliente)), byIdAsc);
+    byClient<Task>('tasks', 'cliente_id', (l) => setTasks(l.map(normTask)), byIdDesc);
     byClient<ClientRequest>('requests', 'cliente_id', setRequests, byIdDesc);
-    byClient<JornadaStep>('jornada', 'cliente_id', setJornada, byIdAsc);
+    byClient<JornadaStep>(
+      'jornada',
+      'cliente_id',
+      (l) => {
+        setJornada(l);
+        setJornadaCarregada(true);
+      },
+      byIdAsc
+    );
     byClient<JornadaArquivo>('jornada_arquivos', 'cliente_id', setJornadaArquivos);
     byClient<TaskComment>('comentarios_internos', 'cliente_id', setInternalComments);
     byClient<TaskComment>('jornada_comentarios', 'cliente_id', setJornadaComentarios);
@@ -539,9 +586,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     byClient<AuditLogEntry>('audit_logs', 'clientId', setAuditLogs, (a, b) => b.timestamp.localeCompare(a.timestamp));
     if (!isAdminScope) byClient<ChecklistGoal>('goals', 'cliente_id', setGoals, byIdDesc);
 
-    return () => unsubs.forEach((u) => u());
+    return () => {
+      unsubs.forEach((u) => u());
+      setJornadaCarregada(false);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [staffScopeKey]);
+
+  // Jornada completa: como no portal antigo, as etapas vêm do catálogo do plano. Clientes migrados
+  // (ou que trocaram de plano) podem não ter todas no banco; a administração cria as que faltam.
+  const etapasEmCriacao = React.useRef(new Set<number>());
+  useEffect(() => {
+    if (currentUser?.role !== 'admin' || !jornadaCarregada || clients.length === 0) return;
+    let base = Date.now();
+    const novas: JornadaStep[] = [];
+    for (const c of clients) {
+      if (etapasEmCriacao.current.has(c.id)) continue;
+      const faltam = etapasFaltando(c, rawJornada, base);
+      if (faltam.length === 0) continue;
+      base += faltam.length;
+      etapasEmCriacao.current.add(c.id);
+      novas.push(...faltam);
+    }
+    if (novas.length === 0) return;
+    (async () => {
+      for (const s of novas) {
+        await setDoc(doc(db, 'jornada', String(s.id)), s).catch((err) =>
+          handleFirestoreError(err, OperationType.CREATE, 'jornada')
+        );
+      }
+      novas.forEach((s) => etapasEmCriacao.current.delete(s.cliente_id));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.role, jornadaCarregada, clients, rawJornada]);
 
   const setActiveClientId = (id: number) => {
     if (role === 'cliente') {
@@ -597,6 +674,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     return clients;
   }, [role, clients, activeClientId, currentTeamMember, currentUser]);
+
+  // Agência: o cliente em foco precisa ser um dos que a pessoa enxerga (a equipe não começa no cliente 1).
+  useEffect(() => {
+    if (role === 'cliente' || visibleClients.length === 0) return;
+    if (!visibleClients.some((c) => c.id === activeClientId)) setActiveClientIdState(visibleClients[0].id);
+  }, [role, visibleClients, activeClientId]);
 
   const visibleTasks = useMemo(() => {
     if (role === 'cliente') {
@@ -687,34 +770,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     const targetTask = tasks.find((t) => t.id === taskId);
-    if (targetTask) {
-      const client = clients.find((c) => c.id === targetTask.cliente_id);
-      const statusMeta = STATUS_META[newStatus];
-      addNotification({
-        taskId,
-        clientId: targetTask.cliente_id,
-        clientName: client?.nome_empresa,
-        title: 'Status de Demanda Atualizado',
-        message: `A demanda "${targetTask.nome}" avançou para ${statusMeta?.label || newStatus}.`,
-        type: 'task_updated',
-        targetRoles: ['admin', 'equipe', 'cliente'],
-        targetClientId: targetTask.cliente_id,
-        actionTab: 'calendario',
-      });
+    if (targetTask) avisarMudancaStatus(targetTask, newStatus);
+  };
 
-      // Audit Log Entry
-      logAuditAction({
-        clientId: targetTask.cliente_id,
-        clientName: client?.nome_empresa,
-        action: 'status_change',
-        actionLabel: 'Mudança de Status',
-        description: `Demanda "${targetTask.nome}" avançou para o status "${statusMeta?.label || newStatus}".`,
-        actorName: activeStaffName,
-        actorRole: role,
-        taskId,
-        taskName: targetTask.nome,
-      });
-    }
+  // Aviso + registro de auditoria quando a agência muda o status (pelo Kanban, calendário ou modal).
+  const avisarMudancaStatus = (targetTask: Task, newStatus: TaskStatus) => {
+    const taskId = targetTask.id;
+    const client = clients.find((c) => c.id === targetTask.cliente_id);
+    const statusMeta = STATUS_META[newStatus];
+    const pedeAprovacao = newStatus === 'aprovacao_copy' || newStatus === 'aprovacao_final';
+    // Etapas internas (triagem e banco de ideias) não avisam o cliente.
+    const clienteVe = statusMeta?.isClientVisible !== false;
+    addNotification({
+      taskId,
+      clientId: targetTask.cliente_id,
+      clientName: client?.nome_empresa,
+      title: pedeAprovacao ? 'Conteúdo aguardando sua aprovação' : 'Status de Demanda Atualizado',
+      message: pedeAprovacao
+        ? `"${targetTask.nome}" está pronta para ${newStatus === 'aprovacao_copy' ? 'aprovar o texto' : 'a aprovação final'}.`
+        : `A demanda "${targetTask.nome}" avançou para ${statusMeta?.label || newStatus}.`,
+      type: pedeAprovacao ? 'approval_request' : 'task_updated',
+      targetRoles: clienteVe ? ['admin', 'equipe', 'cliente'] : ['admin', 'equipe'],
+      targetClientId: targetTask.cliente_id,
+      actionTab: pedeAprovacao ? 'aprovacao' : 'calendario',
+    });
+
+    logAuditAction({
+      clientId: targetTask.cliente_id,
+      clientName: client?.nome_empresa,
+      action: 'status_change',
+      actionLabel: 'Mudança de Status',
+      description: `Demanda "${targetTask.nome}" avançou para o status "${statusMeta?.label || newStatus}".`,
+      actorName: activeStaffName,
+      actorRole: role,
+      taskId,
+      taskName: targetTask.nome,
+    });
   };
 
   const updateTaskDate = async (taskId: number, newDate: string) => {
@@ -725,6 +816,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await setDoc(taskRef, { data: newDate }, { merge: true }).catch((err) =>
       handleFirestoreError(err, OperationType.UPDATE, 'tasks')
     );
+    await atualizarCopiaPublica(taskId, { data: newDate });
   };
 
   const approveTask = async (taskId: number, feedback?: string) => {
@@ -735,32 +827,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nextStatus: TaskStatus = targetTask.status === 'aprovacao_copy' ? 'design' : 'programar';
     const nextLabel = STATUS_META[nextStatus].label;
 
-    const newComment: TaskComment | null =
-      feedback && feedback.trim()
-        ? {
-            id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            autor_tipo: role,
-            autor_nome: activeStaffName,
-            texto: `Aprovação confirmada: "${feedback}"`,
-            criado_em: agora(), ts: Date.now(), autor_uid: currentUser?.id,
-            publico: true,
-          }
-        : null;
+    // Como no portal antigo: a aprovação fica registrada nos comentários da demanda.
+    const newComment: TaskComment = {
+      id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      autor_tipo: role,
+      autor_nome: activeStaffName,
+      texto: feedback && feedback.trim() ? `✔ Aprovado pelo cliente: "${feedback.trim()}"` : '✔ Aprovado pelo cliente.',
+      criado_em: agora(), ts: Date.now(), autor_uid: currentUser?.id,
+      publico: true,
+    };
 
     setTasks((prev) =>
       prev.map((t) =>
-        t.id === taskId
-          ? { ...t, status: nextStatus, comentarios: newComment ? [...t.comentarios, newComment] : t.comentarios }
-          : t
+        t.id === taskId ? { ...t, status: nextStatus, comentarios: [...(t.comentarios || []), newComment] } : t
       )
     );
 
     const taskRef = doc(db, 'tasks', String(taskId));
-    await setDoc(
-      taskRef,
-      newComment ? { status: nextStatus, comentarios: arrayUnion(newComment) } : { status: nextStatus },
-      { merge: true }
-    ).catch((err) => handleFirestoreError(err, OperationType.UPDATE, 'tasks'));
+    await setDoc(taskRef, { status: nextStatus, comentarios: arrayUnion(newComment) }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+    );
 
     const client = clients.find((c) => c.id === targetTask.cliente_id);
     addNotification({
@@ -852,7 +938,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const createTask = async (taskData: Omit<Task, 'id' | 'criado_em'>): Promise<Task> => {
     const newId = Date.now();
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = hojeLocal();
     const newTask: Task = {
       ...taskData,
       id: newId,
@@ -861,6 +947,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       comentarios: taskData.comentarios || [],
       arquivos: taskData.arquivos || [],
     };
+    if (!cabeNoDocumento(newTask)) {
+      alert(`As lâminas e anexos desta demanda passaram do limite de tamanho. Use imagens menores ou links. ${LINK_DRIVE_DICA}`);
+      throw new Error('demanda grande demais');
+    }
 
     setTasks((prev) => [newTask, ...prev]);
 
@@ -885,24 +975,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newTask;
   };
 
-  const updateTask = async (taskId: number, updates: Partial<Task>) => {
+  // Devolve true se salvou (o modal só fecha nesse caso).
+  const updateTask = async (taskId: number, updates: Partial<Task>): Promise<boolean> => {
     const antes = rawTasks.find((t) => t.id === taskId);
     if (!cabeNoDocumento({ ...antes, ...updates })) {
       alert(`As lâminas e anexos desta demanda passaram do limite de tamanho. Use imagens menores ou links. ${LINK_DRIVE_DICA}`);
-      return;
+      return false;
     }
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, ...updates } : t))
     );
-    const taskRef = doc(db, 'tasks', String(taskId));
-    await setDoc(taskRef, updates, { merge: true }).catch((err) =>
-      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+    // Campo apagado no formulário chega como undefined: apaga no banco (senão o valor antigo voltaria).
+    const gravar = Object.fromEntries(
+      Object.entries(updates).map(([k, v]) => [k, v === undefined || v === '' ? deleteField() : v])
     );
-    // Se a demanda tem link público, a cópia pública acompanha a edição.
+    const taskRef = doc(db, 'tasks', String(taskId));
+    const ok = await setDoc(taskRef, gravar, { merge: true })
+      .then(() => true)
+      .catch((err) => {
+        handleFirestoreError(err, OperationType.UPDATE, 'tasks');
+        return false;
+      });
+    if (!ok) return false;
+    if (antes && updates.status && updates.status !== antes.status) avisarMudancaStatus({ ...antes, ...updates }, updates.status);
+    await atualizarCopiaPublica(taskId, updates);
+    return true;
+  };
+
+  // Se a demanda tem link público, a cópia pública acompanha a edição.
+  const atualizarCopiaPublica = async (taskId: number, updates: Partial<Task>) => {
     const atual = rawTasks.find((t) => t.id === taskId);
-    if (role === 'admin' && atual?.share_token) {
-      await writeSharedCopy({ ...atual, ...updates }, atual.share_token);
-    }
+    if (role === 'admin' && atual?.share_token) await writeSharedCopy({ ...atual, ...updates }, atual.share_token);
   };
 
   // ---------- Link público de uma demanda ----------
@@ -955,10 +1058,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteTask = async (taskId: number) => {
-    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    const t = rawTasks.find((x) => x.id === taskId);
+    setTasks((prev) => prev.filter((x) => x.id !== taskId));
     const taskRef = doc(db, 'tasks', String(taskId));
     await deleteDoc(taskRef).catch((err) =>
       handleFirestoreError(err, OperationType.DELETE, 'tasks')
+    );
+    // Junto com a demanda: o link público (para de funcionar) e os comentários internos.
+    if (t?.share_token) {
+      await deleteDoc(doc(db, 'compartilhados', t.share_token)).catch((err) =>
+        handleFirestoreError(err, OperationType.DELETE, 'compartilhados')
+      );
+    }
+    await Promise.all(
+      internalComments
+        .filter((c) => c.taskId === taskId)
+        .map((c) =>
+          deleteDoc(doc(db, 'comentarios_internos', String(c.id))).catch((err) =>
+            handleFirestoreError(err, OperationType.DELETE, 'comentarios_internos')
+          )
+        )
     );
   };
 
@@ -976,7 +1095,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = hojeLocal();
     const newId = Date.now();
     const newTask: Task = {
       id: newId,
@@ -1060,8 +1179,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Sem indicação explícita, o comentário da agência nasce interno; o do cliente é sempre público.
-  const addComment = async (taskId: number, texto: string, isPublic: boolean = false) => {
-    if (!texto.trim()) return;
+  // imagem: data URL já comprimida (o cliente pode anexar uma imagem junto com o comentário).
+  const addComment = async (taskId: number, texto: string, isPublic: boolean = false, imagem?: string) => {
+    if (!texto.trim() && !imagem) return;
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
     if (role === 'cliente') isPublic = true;
@@ -1070,14 +1190,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       autor_tipo: role,
       autor_nome: activeStaffName,
-      texto,
+      texto: texto.trim() || '(imagem)',
       criado_em: agora(),
       ts: Date.now(),
       autor_uid: currentUser?.id,
       publico: isPublic,
+      ...(imagem ? { imagem } : {}),
     };
 
     if (isPublic) {
+      const raw = rawTasks.find((t) => t.id === taskId);
+      if (imagem && !cabeNoDocumento({ ...raw, comentarios: [...(raw?.comentarios || []), newComment] })) {
+        alert(`Esta demanda já está no limite de tamanho. Envie a imagem por um link (Drive). ${LINK_DRIVE_DICA}`);
+        return;
+      }
       const taskRef = doc(db, 'tasks', String(taskId));
       await setDoc(taskRef, { comentarios: arrayUnion(newComment) }, { merge: true }).catch((err) =>
         handleFirestoreError(err, OperationType.UPDATE, 'tasks')
@@ -1122,6 +1248,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await setDoc(taskRef, { arquivos: arrayUnion(file) }, { merge: true }).catch((err) =>
       handleFirestoreError(err, OperationType.UPDATE, 'tasks')
     );
+    await atualizarCopiaPublica(taskId, { arquivos: [...(raw?.arquivos || []), file] });
 
     const client = clients.find((c) => c.id === targetTask.cliente_id);
     logAuditAction({
@@ -1153,6 +1280,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await setDoc(taskRef, { arquivos: arrayRemove(...removed) }, { merge: true }).catch((err) =>
       handleFirestoreError(err, OperationType.UPDATE, 'tasks')
     );
+    await atualizarCopiaPublica(taskId, { arquivos: (targetTask.arquivos || []).filter((a) => a.id !== attachmentId) });
   };
 
   const toggleGoal = async (goalId: number) => {
@@ -1164,7 +1292,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     const goalRef = doc(db, 'goals', String(goalId));
-    await setDoc(goalRef, { feito: !targetGoal.feito }, { merge: true }).catch((err) =>
+    const feito = !targetGoal.feito;
+    await setDoc(goalRef, { feito, feito_em: feito ? agora() : deleteField() }, { merge: true }).catch((err) =>
       handleFirestoreError(err, OperationType.UPDATE, 'goals')
     );
   };
@@ -1178,7 +1307,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       descricao,
       feito: false,
       autor_nome: activeStaffName,
-      criado_em: new Date().toISOString().split('T')[0],
+      criado_em: hojeLocal(),
     };
 
     setGoals((prev) => [newGoal, ...prev]);
@@ -1195,7 +1324,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     const itRef = doc(db, 'internal_tasks', String(id));
-    await setDoc(itRef, { status }, { merge: true }).catch((err) =>
+    await setDoc(
+      itRef,
+      { status, concluido_em: status === 'concluida' ? agora() : deleteField() },
+      { merge: true }
+    ).catch((err) =>
       handleFirestoreError(err, OperationType.UPDATE, 'internal_tasks')
     );
   };
@@ -1215,7 +1348,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       equipe_id: role === 'equipe' ? currentUser?.equipe_id : data.equipe_id,
       status: 'pendente',
       autor_nome: activeStaffName,
-      criado_em: new Date().toISOString().split('T')[0],
+      criado_em: hojeLocal(),
     };
 
     setInternalTasks((prev) => [newTask, ...prev]);
@@ -1233,11 +1366,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       handleFirestoreError(err, OperationType.UPDATE, 'jornada')
     );
 
-    // Avanço automático: concluir uma etapa coloca a próxima pendente da mesma sessão em andamento.
+    // Avanço automático: concluir uma etapa coloca a próxima (na ordem do catálogo) da mesma sessão em andamento.
     if (status === 'concluido' && step && step.sessao !== 'docs') {
-      const proxima = jornada
-        .filter((j) => j.cliente_id === step.cliente_id && j.sessao === step.sessao && j.id > step.id)
-        .sort((a, b) => a.id - b.id)[0];
+      const daSessao = ordenarEtapas(jornada.filter((j) => j.cliente_id === step.cliente_id && j.sessao === step.sessao));
+      const proxima = daSessao[daSessao.findIndex((j) => j.id === step.id) + 1];
       if (proxima && proxima.status === 'pendente') {
         await setDoc(doc(db, 'jornada', String(proxima.id)), { status: 'andamento' }, { merge: true }).catch((err) =>
           handleFirestoreError(err, OperationType.UPDATE, 'jornada')
@@ -1411,7 +1543,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       stepId,
       cliente_id: step.cliente_id,
-      criado_em: new Date().toISOString().split('T')[0],
+      criado_em: hojeLocal(),
       ts: Date.now(),
     };
 
@@ -1484,7 +1616,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         type: 'request_received',
         targetRoles: ['admin', 'equipe'],
         targetClientId: client.id,
-        actionTab: 'briefing',
+        actionTab: 'jornada',
       });
     }
   };
@@ -1502,7 +1634,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error(authErrorMessage(err));
     }
 
-    const newId = clients.length > 0 ? Math.max(...clients.map((c) => c.id)) + 1 : 1;
+    // Número novo nunca repete o de um cliente excluído (o log de auditoria guarda os números já usados),
+    // para um cliente novo não herdar notas/relatórios/avisos de um antigo.
+    const usados = [...clients.map((c) => c.id), ...auditLogs.map((l) => l.clientId ?? 0)];
+    const newId = Math.max(0, ...usados) + 1;
     const newClient: Client = {
       ...clientData,
       usuario,
@@ -1510,10 +1645,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       uid,
     };
 
+    const falhou = (colecao: string) => (err: unknown) => {
+      handleFirestoreError(err, OperationType.CREATE, colecao);
+      throw new Error('A conta de login foi criada, mas o cadastro não foi salvo. Avise o suporte antes de tentar de novo.');
+    };
     const clientRef = doc(db, 'clients', String(newId));
-    await setDoc(clientRef, newClient).catch((err) =>
-      handleFirestoreError(err, OperationType.CREATE, 'clients')
-    );
+    await setDoc(clientRef, newClient).catch(falhou('clients'));
 
     const newUser: UserAccount = {
       id: uid,
@@ -1523,17 +1660,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cliente_id: newId,
       ativo: true,
     };
-    await setDoc(doc(db, 'users', uid), newUser).catch((err) =>
-      handleFirestoreError(err, OperationType.CREATE, 'users')
-    );
+    await setDoc(doc(db, 'users', uid), newUser).catch(falhou('users'));
 
-    // Auto generate jornada steps for this client
-    const steps = newClientJornadaSteps(newId, newClient.plano, newClient.briefing_tipo || 'redes');
+    // Jornada do plano (mesmo catálogo do portal antigo); boas-vindas já começa em andamento.
+    const steps = etapasFaltando(newClient, [], Date.now()).map((s) =>
+      s.passo === 'boas_vindas' ? { ...s, status: 'andamento' as const } : s
+    );
+    etapasEmCriacao.current.add(newId); // o completador automático não duplica enquanto grava
     for (const s of steps) {
       await setDoc(doc(db, 'jornada', String(s.id)), s).catch((err) =>
         handleFirestoreError(err, OperationType.CREATE, 'jornada')
       );
     }
+    etapasEmCriacao.current.delete(newId);
 
     return newClient;
   };
@@ -1579,12 +1718,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ['jornada', 'cliente_id'],
       ['jornada_arquivos', 'cliente_id'],
       ['comentarios_internos', 'cliente_id'],
+      ['jornada_comentarios', 'cliente_id'],
+      ['relatorios', 'cliente_id'],
+      ['compartilhados', 'cliente_id'], // links públicos param de funcionar
       ['goals', 'cliente_id'],
+      ['internal_tasks', 'cliente_id'],
       ['notifications', 'targetClientId'],
     ];
     for (const [name, field] of porCliente) {
       const snap = await getDocs(query(collection(db, name), where(field, '==', clientId)));
       for (const d of snap.docs) await deleteDoc(d.ref);
+    }
+    // Notas: sai da lista de destinatários; a nota que era só dele é apagada.
+    const notasDele = await getDocs(query(collection(db, 'notas'), where('cliente_ids', 'array-contains', clientId)));
+    for (const d of notasDele.docs) {
+      const n = d.data() as Nota;
+      if ((n.cliente_ids || []).length <= 1 && (n.equipe_ids || []).length === 0) await deleteDoc(d.ref);
+      else await setDoc(d.ref, { cliente_ids: arrayRemove(clientId) }, { merge: true });
     }
     const uid = await findUid('cliente_id', clientId, client.uid);
     if (uid) await deleteDoc(doc(db, 'users', uid));
@@ -1626,6 +1776,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const uid = await findUid('equipe_id', memberId, member.uid);
     if (uid) await deleteDoc(doc(db, 'users', uid));
     await deleteDoc(doc(db, 'team', String(memberId)));
+    // O que era só dessa pessoa (demandas internas e metas) sai junto; nas notas ela deixa de ser destinatária.
+    for (const name of ['internal_tasks', 'goals']) {
+      const snap = await getDocs(query(collection(db, name), where('equipe_id', '==', memberId)));
+      for (const d of snap.docs) await deleteDoc(d.ref);
+    }
+    const notasDela = await getDocs(query(collection(db, 'notas'), where('equipe_ids', 'array-contains', memberId)));
+    for (const d of notasDela.docs) {
+      const n = d.data() as Nota;
+      if ((n.equipe_ids || []).length <= 1 && (n.cliente_ids || []).length === 0) await deleteDoc(d.ref);
+      else await setDoc(d.ref, { equipe_ids: arrayRemove(memberId) }, { merge: true });
+    }
   };
 
   // Troca da própria senha: confirma a senha atual antes (exigência do Firebase).
@@ -1670,10 +1831,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       uid,
     };
 
+    const falhou = (colecao: string) => (err: unknown) => {
+      handleFirestoreError(err, OperationType.CREATE, colecao);
+      throw new Error('A conta de login foi criada, mas o cadastro não foi salvo. Avise o suporte antes de tentar de novo.');
+    };
     const memberRef = doc(db, 'team', String(newId));
-    await setDoc(memberRef, newMember).catch((err) =>
-      handleFirestoreError(err, OperationType.CREATE, 'team')
-    );
+    await setDoc(memberRef, newMember).catch(falhou('team'));
 
     const newUser: UserAccount = {
       id: uid,
@@ -1684,9 +1847,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cargo: newMember.cargo,
       ativo: true,
     };
-    await setDoc(doc(db, 'users', uid), newUser).catch((err) =>
-      handleFirestoreError(err, OperationType.CREATE, 'users')
-    );
+    await setDoc(doc(db, 'users', uid), newUser).catch(falhou('users'));
 
     return newMember;
   };

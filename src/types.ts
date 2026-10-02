@@ -47,6 +47,7 @@ export interface TaskComment {
   criado_em: string;
   ts?: number; // momento da criação (ms), usado para ordenar
   publico: boolean;
+  imagem?: string; // data URL comprimida anexada ao comentário (ex.: o cliente mostrando um ajuste)
   // Nos comentários guardados em coleções próprias ("comentarios_internos", "jornada_comentarios").
   taskId?: number;
   stepId?: number;

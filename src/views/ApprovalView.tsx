@@ -223,6 +223,12 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
             Abrir Detalhes / Comentários
           </button>
 
+          {/* Quem aprova é o cliente: a agência e a equipe só acompanham. */}
+          {role !== 'cliente' ? (
+            <span className="text-xs font-bold text-neutral-500 bg-white border border-neutral-200 px-3 py-1.5 rounded-full">
+              ⏳ Aguardando o cliente
+            </span>
+          ) : (
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => {
@@ -257,6 +263,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
               ✔ Aprovar Conteúdo
             </button>
           </div>
+          )}
         </div>
       </div>
     );
@@ -281,8 +288,9 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
           Central de <span className="text-[#cfd53f]">Aprovações</span>
         </h1>
         <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-xl">
-          Revise e valide copys e peças finais. Ao aprovar, a demanda avança automaticamente para a
-          próxima fase do fluxo de produção.
+          {role === 'cliente'
+            ? 'Revise e valide copys e peças finais. Ao aprovar, a demanda avança automaticamente para a próxima fase do fluxo de produção.'
+            : 'Acompanhe o que está com o cliente para aprovação. Quem aprova, pede ajustes ou reprova é o cliente.'}
         </p>
       </div>
 
@@ -302,7 +310,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
           </div>
           {copyApprovals.length > 0 && (
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#e0a800]/20 text-[#9c7500]">
-              {copyApprovals.length} aguardando você
+              {copyApprovals.length} {role === 'cliente' ? 'aguardando você' : 'com o cliente'}
             </span>
           )}
         </div>
@@ -336,7 +344,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
           </div>
           {finalApprovals.length > 0 && (
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#c9b400]/20 text-[#857700]">
-              {finalApprovals.length} aguardando você
+              {finalApprovals.length} {role === 'cliente' ? 'aguardando você' : 'com o cliente'}
             </span>
           )}
         </div>

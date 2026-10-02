@@ -107,6 +107,8 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
 
   const handleSaveDraft = (silent = false) => {
     if (!briefingStep || isCompleted) return;
+    // Rascunho automático atrasado depois do envio/conclusão não pode reabrir o briefing.
+    if (silent && !dirty.current) return;
     updateJornadaBriefing(briefingStep.id, { ...formData }, false);
     dirty.current = false;
     const now = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -170,7 +172,11 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-neutral-800 text-neutral-300">
                   {tipoLabel}
                 </span>
-                {isCompleted ? (
+                {isCompleted && answeredCount === 0 ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-neutral-600 text-white">
+                    Dispensado (sem respostas no portal)
+                  </span>
+                ) : isCompleted ? (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500 text-white flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3" /> Enviado à VIC
                   </span>
@@ -257,8 +263,16 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
 
         {isCompleted && (
           <div className="bg-emerald-50 text-emerald-900 text-xs font-semibold py-2 px-4 text-center shrink-0 border-b border-emerald-200">
-            Briefing enviado. As respostas ficam travadas para leitura
-            {role === 'admin' ? '; use "Reabrir para o cliente" se ele precisar ajustar algo.' : '. Se precisar mudar algo, fale com a equipe VIC.'}
+            {answeredCount === 0
+              ? 'Esta etapa foi concluída sem o formulário (dispensada ou feita fora do portal).'
+              : 'Briefing enviado. As respostas ficam travadas para leitura'}
+            {answeredCount === 0
+              ? role === 'admin'
+                ? ' Use "Reabrir para o cliente" se quiser que ele preencha.'
+                : ''
+              : role === 'admin'
+              ? '; use "Reabrir para o cliente" se ele precisar ajustar algo.'
+              : '. Se precisar mudar algo, fale com a equipe VIC.'}
           </div>
         )}
 

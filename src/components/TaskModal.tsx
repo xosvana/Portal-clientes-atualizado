@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { formatarData } from '../utils/datas';
+import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { AcoesDemanda } from './AcoesDemanda';
 import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META } from '../types';
 import { FileUploader } from './FileUploader';
+import { compressImageFile } from '../utils/fileUpload';
 import {
   X,
   Calendar,
@@ -61,14 +62,17 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
   const [nome, setNome] = useState(task?.nome || '');
   const [formato, setFormato] = useState<TaskFormat>(task?.formato || 'post');
   const [status, setStatus] = useState<TaskStatus>(task?.status || 'tarefa');
-  const [data, setData] = useState(task?.data || new Date().toISOString().split('T')[0]);
+  const [data, setData] = useState(task?.data || hojeLocal());
   const [previsaoEntrega, setPrevisaoEntrega] = useState(task?.previsao_entrega || '');
   const [linkDrive, setLinkDrive] = useState(task?.link_drive || '');
   const [objetivo, setObjetivo] = useState(task?.objetivo || '');
   const [legenda, setLegenda] = useState(task?.legenda || '');
   const [descricao, setDescricao] = useState(task?.descricao || '');
+  const [conteudo, setConteudo] = useState(task?.conteudo || '');
   const [slides, setSlides] = useState(task?.slides || []);
   const [newCommentText, setNewCommentText] = useState('');
+  const [comentarioImagem, setComentarioImagem] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
   // Comentário da agência nasce interno; marcar a caixa torna visível para o cliente.
   const [isCommentPublic, setIsCommentPublic] = useState(false);
 
@@ -105,30 +109,15 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
     setSlides(updated);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  // Só fecha quando salvou de verdade (se o banco recusar, o que foi digitado continua na tela).
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isClientRole) return;
-
-    if (isNew && canCreateTask) {
-      createTask({
-        cliente_id: clientId,
-        nome,
-        formato,
-        status,
-        data,
-        previsao_entrega: previsaoEntrega || undefined,
-        link_drive: linkDrive || undefined,
-        objetivo: objetivo || undefined,
-        legenda: legenda || undefined,
-        descricao: descricao || undefined,
-        origem: 'admin',
-        slides,
-        comentarios: [],
-      });
-    } else if (task) {
-      if (canEditFullTask) {
-        // Full update by Admin
-        updateTask(task.id, {
+    if (isClientRole || salvando) return;
+    setSalvando(true);
+    let ok = true;
+    try {
+      if (isNew && canCreateTask) {
+        await createTask({
           cliente_id: clientId,
           nome,
           formato,
@@ -139,25 +128,63 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
           objetivo: objetivo || undefined,
           legenda: legenda || undefined,
           descricao: descricao || undefined,
+          conteudo: conteudo || undefined,
+          origem: 'admin',
           slides,
+          comentarios: [],
         });
-      } else if (canEditTaskStatusAndDrive) {
-        // Restricted update by Equipe: can update status and link_drive only
-        updateTask(task.id, {
-          status,
-          link_drive: linkDrive || undefined,
-        });
+      } else if (task) {
+        if (canEditFullTask) {
+          // Admin: tudo (campo esvaziado é apagado no banco)
+          ok = await updateTask(task.id, {
+            cliente_id: clientId,
+            nome,
+            formato,
+            status,
+            data,
+            previsao_entrega: previsaoEntrega || undefined,
+            link_drive: linkDrive || undefined,
+            objetivo: objetivo || undefined,
+            legenda: legenda || undefined,
+            descricao: descricao || undefined,
+            conteudo: conteudo || undefined,
+            slides,
+          });
+        } else if (canEditTaskStatusAndDrive) {
+          // Equipe: só status e link do Drive
+          ok = await updateTask(task.id, {
+            status,
+            link_drive: linkDrive || undefined,
+          });
+        }
       }
+    } catch {
+      ok = false;
     }
-    onClose();
+    setSalvando(false);
+    if (ok) onClose();
   };
 
-  const handleAddCommentSubmit = (e: React.FormEvent) => {
+  const handleAddCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!task || !newCommentText.trim()) return;
+    if (!task || (!newCommentText.trim() && !comentarioImagem)) return;
 
-    addComment(task.id, newCommentText, isClientRole ? true : isCommentPublic);
+    await addComment(task.id, newCommentText, isClientRole ? true : isCommentPublic, comentarioImagem || undefined);
     setNewCommentText('');
+    setComentarioImagem(null);
+  };
+
+  const escolherImagemComentario = async (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Envie uma imagem (JPG ou PNG). Para outros arquivos, use um link do Google Drive no comentário.');
+      return;
+    }
+    try {
+      setComentarioImagem(await compressImageFile(file));
+    } catch {
+      alert('Não foi possível ler essa imagem. Tente outra.');
+    }
   };
 
   const currentClient = clients.find((c) => c.id === clientId) || clients[0];
@@ -273,7 +300,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 ) : (
                   <div className="text-xs font-semibold text-neutral-800 py-1.5 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-neutral-400" />
-                    {data}
+                    {formatarData(data)}
                   </div>
                 )}
               </div>
@@ -324,8 +351,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
               )}
             </div>
 
-            {/* Objetivo & Link do Drive (Drive link is hidden from clients per spec!) */}
-            <div className={`grid grid-cols-1 ${!isClientRole ? 'sm:grid-cols-2' : ''} gap-4`}>
+            {/* Objetivo & Link do Drive */}
+            <div className={`grid grid-cols-1 ${!isClientRole || linkDrive ? 'sm:grid-cols-2' : ''} gap-4`}>
               <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
                 <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
                   Objetivo Estratégico
@@ -345,7 +372,22 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 )}
               </div>
 
-              {/* Link do Google Drive - Hidden from client per README */}
+              {/* Link do Google Drive: o cliente vê o botão (como no portal antigo); a agência edita */}
+              {isClientRole && linkDrive && (
+                <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm flex flex-col justify-center">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2">
+                    Arquivos no Google Drive
+                  </label>
+                  <a
+                    href={linkDrive}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0025ff] hover:underline"
+                  >
+                    Abrir no Drive <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              )}
               {!isClientRole && (
                 <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
                   <div className="flex items-center justify-between mb-1">
@@ -353,7 +395,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                       Link do Google Drive (Arquivos / PSD)
                     </label>
                     <span className="text-[10px] text-neutral-400 font-semibold">
-                      (Invisível para o cliente)
+                      (O cliente vê o botão)
                     </span>
                   </div>
                   <div className="flex items-center gap-2 mt-1">
@@ -379,6 +421,69 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 </div>
               )}
             </div>
+
+            {/* Pedido / descrição, conteúdo e prazo desejado (vêm do pedido do cliente e do portal antigo) */}
+            {(isAdminRole || descricao || conteudo || previsaoEntrega) && (
+              <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
+                      Descrição / Pedido
+                    </label>
+                    {isAdminRole ? (
+                      <textarea
+                        rows={3}
+                        placeholder="O que foi pedido, contexto, referências..."
+                        value={descricao}
+                        onChange={(e) => setDescricao(e.target.value)}
+                        className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                      />
+                    ) : (
+                      <p className="text-xs text-neutral-700 leading-relaxed whitespace-pre-line">
+                        {descricao || 'Não informado.'}
+                      </p>
+                    )}
+                  </div>
+                  <div className="sm:w-44">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
+                      Prazo desejado
+                    </label>
+                    {isAdminRole ? (
+                      <input
+                        type="date"
+                        value={previsaoEntrega}
+                        onChange={(e) => setPrevisaoEntrega(e.target.value)}
+                        className="w-full text-xs font-semibold bg-neutral-100 border border-neutral-300 rounded-xl px-3 py-1.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                      />
+                    ) : (
+                      <p className="text-xs font-semibold text-neutral-800 py-1.5">
+                        {formatarData(previsaoEntrega) || 'A definir'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {(isAdminRole || conteudo) && (
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
+                      Conteúdo / Roteiro
+                    </label>
+                    {isAdminRole ? (
+                      <textarea
+                        rows={3}
+                        placeholder="Roteiro, texto das telas, pauta..."
+                        value={conteudo}
+                        onChange={(e) => setConteudo(e.target.value)}
+                        className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                      />
+                    ) : (
+                      <div className="text-xs text-neutral-800 leading-relaxed bg-neutral-50 p-3 rounded-xl whitespace-pre-line border border-neutral-100">
+                        {conteudo}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Legenda (Copy do Post) */}
             <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
@@ -586,8 +691,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 </div>
               )}
 
-              {/* Upload New Attachment */}
-              {task && (
+              {/* Upload New Attachment (agência; o cliente anexa imagem pelos comentários) */}
+              {task && !isClientRole && (
                 <div className="pt-2 border-t border-neutral-100">
                   <FileUploader
                     label="Enviar Novo Arquivo / Documento"
@@ -600,7 +705,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                         url: uploaded.url,
                         tamanho: uploaded.tamanho,
                         tipo_mime: uploaded.tipo_mime,
-                        criado_em: new Date().toISOString().split('T')[0],
+                        criado_em: hojeLocal(),
                       });
                     }}
                   />
@@ -671,7 +776,18 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                             )}
                         </span>
                       </div>
-                      <p className="text-neutral-700 leading-snug">{comm.texto}</p>
+                      {!(comm.imagem && comm.texto === '(imagem)') && (
+                        <p className="text-neutral-700 leading-snug whitespace-pre-line break-words">{comm.texto}</p>
+                      )}
+                      {comm.imagem && (
+                        <a href={comm.imagem} target="_blank" rel="noreferrer" title="Abrir imagem">
+                          <img
+                            src={comm.imagem}
+                            alt={`Imagem de ${comm.autor_nome}`}
+                            className="mt-1 max-h-48 rounded-xl border border-neutral-200 bg-white"
+                          />
+                        </a>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -688,14 +804,42 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                       onChange={(e) => setNewCommentText(e.target.value)}
                       className="flex-1 text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                     />
+                    <label
+                      className="flex items-center px-3 py-2 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-600 cursor-pointer shrink-0"
+                      title="Anexar imagem ao comentário"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          escolherImagemComentario(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
                     <button
                       type="submit"
-                      disabled={!newCommentText.trim()}
+                      disabled={!newCommentText.trim() && !comentarioImagem}
                       className="bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-40"
                     >
                       <Send className="w-3.5 h-3.5" />
                     </button>
                   </div>
+
+                  {comentarioImagem && (
+                    <div className="flex items-center gap-2">
+                      <img src={comentarioImagem} alt="Imagem a enviar" className="h-14 rounded-lg border border-neutral-200" />
+                      <button
+                        type="button"
+                        onClick={() => setComentarioImagem(null)}
+                        className="text-[11px] font-bold text-rose-600 hover:underline"
+                      >
+                        Remover imagem
+                      </button>
+                    </div>
+                  )}
 
                   {!isClientRole && (
                     <div className="flex items-center gap-2 text-[11px] text-neutral-600">
@@ -748,7 +892,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
               <button
                 type="submit"
                 form="task-form"
-                className="bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-transform hover:-translate-y-0.5 shadow-md"
+                disabled={salvando}
+                className="disabled:opacity-50 bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-transform hover:-translate-y-0.5 shadow-md"
               >
                 {isNew
                   ? 'Criar Demanda'

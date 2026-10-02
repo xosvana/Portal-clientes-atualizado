@@ -1,5 +1,35 @@
 import React, { useState } from 'react';
-import { formatarData } from '../utils/datas';
+import { formatarData, hojeLocal } from '../utils/datas';
+
+// Setas "avançar" / "voltar" dos cards seguem o fluxo de produção.
+const PROXIMO_STATUS: Partial<Record<TaskStatus, TaskStatus>> = {
+  banco_de_ideias: 'tarefa',
+  tarefa: 'copy',
+  audiovisual: 'design',
+  copy: 'aprovacao_copy',
+  aprovacao_copy: 'design',
+  correcao_copy: 'aprovacao_copy',
+  design: 'aprovacao_final',
+  em_andamento: 'aprovacao_final',
+  correcao_design: 'aprovacao_final',
+  aprovacao_final: 'programar',
+  programar: 'programado',
+  programado: 'concluido',
+};
+const STATUS_ANTERIOR: Partial<Record<TaskStatus, TaskStatus>> = {
+  tarefa: 'banco_de_ideias',
+  audiovisual: 'tarefa',
+  copy: 'tarefa',
+  aprovacao_copy: 'copy',
+  correcao_copy: 'aprovacao_copy',
+  design: 'aprovacao_copy',
+  em_andamento: 'design',
+  correcao_design: 'aprovacao_final',
+  aprovacao_final: 'design',
+  programar: 'aprovacao_final',
+  programado: 'programar',
+  concluido: 'programado',
+};
 import { useApp } from '../context/AppContext';
 import { Task, TaskStatus, FORMAT_LABELS, STATUS_META, TaskFormat } from '../types';
 import {
@@ -220,32 +250,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const handleMoveStep = (taskId: number, direction: 'next' | 'prev', currentStatus: TaskStatus) => {
     if (role === 'cliente') return;
 
-    const allOrderedStatuses: TaskStatus[] = [
-      'tarefa',
-      'audiovisual',
-      'copy',
-      'aprovacao_copy',
-      'correcao_copy',
-      'design',
-      'em_andamento',
-      'correcao_design',
-      'aprovacao_final',
-      'programar',
-      'programado',
-      'concluido',
-    ];
-
-    const currentIndex = allOrderedStatuses.indexOf(currentStatus);
-    if (currentIndex === -1) return;
-
-    if (direction === 'next' && currentIndex < allOrderedStatuses.length - 1) {
-      updateTaskStatus(taskId, allOrderedStatuses[currentIndex + 1]);
-    } else if (direction === 'prev' && currentIndex > 0) {
-      updateTaskStatus(taskId, allOrderedStatuses[currentIndex - 1]);
-    }
+    // Caminho real do fluxo (não a ordem da lista): correções voltam para a aprovação,
+    // aprovação de copy segue para o design, e assim por diante.
+    const destino = (direction === 'next' ? PROXIMO_STATUS : STATUS_ANTERIOR)[currentStatus];
+    if (destino) updateTaskStatus(taskId, destino);
   };
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = hojeLocal();
 
   return (
     <div className="space-y-4 w-full max-w-full">

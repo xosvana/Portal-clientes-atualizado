@@ -17,6 +17,10 @@ export const formatarData = (valor?: string | null): string => {
   return v;
 };
 
+/** Hoje em AAAA-MM-DD no horário local (toISOString usaria UTC: depois das 21h viraria amanhã). */
+export const hojeLocal = (d: Date = new Date()): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 /** Agora, como texto para registros (comentários, notas...): "DD/MM/AAAA, HH:MM". */
 export const agoraTexto = (): string =>
   new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
