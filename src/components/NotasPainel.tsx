@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StickyNote, Send, Trash2, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { BlocoRecolhivel } from './BlocoRecolhivel';
 
 /** Notas: a administração envia recados; clientes e equipe veem os que são para eles. */
 export const NotasPainel: React.FC = () => {
@@ -37,28 +38,25 @@ export const NotasPainel: React.FC = () => {
   if (!isAdmin && notas.length === 0) return null;
 
   return (
-    <div className="bg-white p-5 sm:p-6 rounded-3xl border border-neutral-200 shadow-sm space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h3 className="font-display text-lg uppercase tracking-tight text-neutral-900 flex items-center gap-2">
-            <StickyNote className="w-4 h-4 text-[#ba327f]" />
-            {isAdmin ? 'Notas enviadas' : 'Notas da nossa equipe'}
-          </h3>
-          <p className="text-xs text-neutral-500">
-            {isAdmin ? 'Recados para clientes e equipe. Cada um vê só as notas dele.' : 'Recados da VIC Brands para você.'}
-          </p>
-        </div>
-        {isAdmin && (
+    <>
+    <BlocoRecolhivel
+      id="notas"
+      icone={<StickyNote className="w-4 h-4 text-[#ba327f] shrink-0" />}
+      titulo={isAdmin ? 'Notas enviadas' : 'Notas da nossa equipe'}
+      subtitulo={isAdmin ? 'Recados para clientes e equipe. Cada um vê só as notas dele.' : 'Recados da VIC Brands para você.'}
+      contador={notas.length}
+      acoes={
+        isAdmin && (
           <button
             type="button"
             onClick={() => setAberto(true)}
             className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold uppercase bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] transition-colors shrink-0"
           >
-            ✎ Enviar nota
+            ✎ <span className="hidden sm:inline">Enviar nota</span>
           </button>
-        )}
-      </div>
-
+        )
+      }
+    >
       {notas.length === 0 ? (
         <p className="text-xs text-neutral-400 italic">Nenhuma nota enviada ainda.</p>
       ) : (
@@ -88,6 +86,7 @@ export const NotasPainel: React.FC = () => {
           ))}
         </ul>
       )}
+    </BlocoRecolhivel>
 
       {aberto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
@@ -166,6 +165,6 @@ export const NotasPainel: React.FC = () => {
           </form>
         </div>
       )}
-    </div>
+    </>
   );
 };

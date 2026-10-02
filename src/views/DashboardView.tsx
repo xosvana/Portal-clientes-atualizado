@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { WorkflowBar } from '../components/WorkflowBar';
 import { NotasPainel } from '../components/NotasPainel';
-import { STATUS_META, FORMAT_LABELS, Task } from '../types';
+import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
+import { STATUS_META, FORMAT_LABELS, Task, ChecklistGoal } from '../types';
 import {
   Clock,
   CheckCircle2,
@@ -11,13 +11,12 @@ import {
   ArrowRight,
   ListTodo,
   Plus,
-  ChevronDown,
-  ChevronUp,
-  User,
-  Sparkles,
   Layers,
   Lock,
   History,
+  LayoutGrid,
+  Rocket,
+  CalendarDays,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -47,16 +46,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     internalTasks,
     updateInternalTaskStatus,
     createInternalTask,
-    team,
     activeClientId,
-    setActiveClientId,
     currentTeamMember,
     jornada,
     auditLogs,
   } = useApp();
 
   const [newGoalText, setNewGoalText] = useState('');
+  const [newGoalCliente, setNewGoalCliente] = useState<number | ''>('');
   const [showNewGoalInput, setShowNewGoalInput] = useState(false);
+  // Metas são por cliente: a agência escolhe de qual cliente quer ver.
+  const [metasCliente, setMetasCliente] = useState<number | 'todos'>('todos');
   const [newInternalTitle, setNewInternalTitle] = useState('');
   const [showNewInternal, setShowNewInternal] = useState(false);
 
@@ -109,6 +109,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return true;
   });
 
+  // Metas agrupadas por cliente (na ordem da lista de clientes; as sem cliente vão por último).
+  const metasFiltradas =
+    role === 'cliente' || metasCliente === 'todos'
+      ? relevantGoals
+      : relevantGoals.filter((g) => g.cliente_id === metasCliente);
+  const gruposMetas: { clienteId: number | null; nome: string; metas: ChecklistGoal[] }[] = [
+    ...visibleClients
+      .map((c) => ({ clienteId: c.id as number | null, nome: c.nome_empresa, metas: metasFiltradas.filter((g) => g.cliente_id === c.id) }))
+      .filter((grupo) => grupo.metas.length > 0),
+  ];
+  const semCliente = metasFiltradas.filter((g) => !g.cliente_id || !visibleClients.some((c) => c.id === g.cliente_id));
+  if (semCliente.length > 0) gruposMetas.push({ clienteId: null, nome: 'Sem cliente', metas: semCliente });
+  const metasAbertas = metasFiltradas.filter((g) => !g.feito).length;
+
   const relevantInternal = internalTasks.filter((it) => {
     if (role === 'cliente') return false; // Clients never see internal agency tasks
     if (role === 'equipe') {
@@ -117,11 +131,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return true;
   });
 
+  const abrirNovaMeta = () => {
+    setNewGoalCliente(metasCliente === 'todos' ? '' : metasCliente);
+    setShowNewGoalInput(!showNewGoalInput);
+  };
+
   const handleAddGoal = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newGoalText.trim()) return;
-    // Metas são criadas pela administração para o cliente selecionado no painel.
-    createGoal(newGoalText, undefined, activeClientId);
+    if (!newGoalText.trim() || newGoalCliente === '') return;
+    createGoal(newGoalText, undefined, newGoalCliente);
     setNewGoalText('');
     setShowNewGoalInput(false);
   };
@@ -137,6 +155,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setShowNewInternal(false);
   };
 
+  const linkVerTodos = (tab: string, texto: string) => (
+    <button
+      type="button"
+      onClick={() => onNavigateTab(tab)}
+      className="text-xs font-bold text-[#0025ff] hover:underline flex items-center gap-1"
+    >
+      {texto} <ArrowRight className="w-3.5 h-3.5" />
+    </button>
+  );
+
+  const renderMeta = (g: ChecklistGoal) => (
+    <div
+      key={g.id}
+      onClick={() => role !== 'cliente' && toggleGoal(g.id)}
+      className={`p-3 rounded-xl border text-xs transition-colors flex items-start gap-2.5 ${
+        g.feito
+          ? 'bg-neutral-50 border-neutral-200 text-neutral-400'
+          : 'bg-white border-neutral-200 text-neutral-800 hover:border-neutral-400'
+      } ${role !== 'cliente' ? 'cursor-pointer' : ''}`}
+    >
+      {/* Só visual: o clique na linha inteira é que marca/desmarca */}
+      <input
+        type="checkbox"
+        checked={g.feito}
+        readOnly
+        tabIndex={-1}
+        className="mt-0.5 rounded text-[#cfd53f] focus:ring-[#cfd53f] pointer-events-none"
+      />
+      <div className="flex-1">
+        <div className={`font-semibold ${g.feito ? 'line-through' : ''}`}>{g.texto}</div>
+        {g.descricao && <p className="text-[11px] text-neutral-500 mt-0.5">{g.descricao}</p>}
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6 pb-12">
       {/* Hero Section */}
@@ -146,12 +199,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <em>Oi,</em> {activeStaffName}
           </p>
           <h1 className="font-display text-4xl sm:text-6xl tracking-tight leading-none uppercase">
-            Visão Geral & <span className="text-[#cfd53f]">Operação</span>
+            Dashboard
           </h1>
           <p className="text-neutral-400 text-xs sm:text-sm max-w-xl">
             {role === 'cliente'
               ? `Acompanhe em tempo real as etapas de criação, aprove novos materiais e solicite conteúdos.`
-              : `Central unificada de produção: esteira de workflow, aprovação de copys e artes, e calendário editorial.`}
+              : `Central unificada de produção: aprovação de copys e artes, metas e calendário editorial.`}
           </p>
 
           <div className="flex flex-wrap items-center gap-2 pt-2">
@@ -206,143 +259,107 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Notas da administração */}
       <NotasPainel />
 
-      {/* Esteira de Workflow do Cliente Atual */}
-      {currentClient && (
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-              Workflow Ativo: <strong className="text-neutral-900">{currentClient.nome_empresa}</strong>
-            </span>
-            {role !== 'cliente' && visibleClients.length > 1 && (
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-neutral-400">Trocar cliente:</span>
-                <select
-                  value={activeClientId}
-                  onChange={(e) => setActiveClientId(Number(e.target.value))}
-                  className="bg-white border border-neutral-300 text-neutral-800 rounded-lg px-2 py-1 text-xs font-semibold focus:outline-none"
-                >
-                  {visibleClients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome_empresa}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-          <WorkflowBar client={currentClient} />
-        </div>
-      )}
-
-      {/* KPI Tiles */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Card 1: Aprovações */}
-        <div
-          onClick={() => onNavigateTab('aprovacao')}
-          className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-sm hover:border-[#cfd53f] transition-all cursor-pointer group"
-        >
-          <div className="flex items-center justify-between text-neutral-400 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-              Aguardando Aprovação
-            </span>
-            <CheckCircle2 className="w-5 h-5 text-[#ba327f] group-hover:scale-110 transition-transform" />
-          </div>
-          <div className="text-3xl font-display text-neutral-900 leading-none">
-            {pendingApprovals.length}
-          </div>
-          <p className="text-[11px] text-neutral-500 mt-2">
-            {pendingApprovals.length > 0
-              ? 'Materiais prontos para validação'
-              : 'Nenhum material pendente'}
-          </p>
-        </div>
-
-        {/* Card 2: Em Produção */}
-        <div
-          onClick={() => onNavigateTab('calendario')}
-          className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-sm hover:border-[#cfd53f] transition-all cursor-pointer group"
-        >
-          <div className="flex items-center justify-between text-neutral-400 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-              Em Produção
-            </span>
-            <Clock className="w-5 h-5 text-[#0025ff] group-hover:scale-110 transition-transform" />
-          </div>
-          <div className="text-3xl font-display text-neutral-900 leading-none">
-            {inProduction.length}
-          </div>
-          <p className="text-[11px] text-neutral-500 mt-2">Demandas no cronograma</p>
-        </div>
-
-        {/* Card 3: Solicitações / Triagem */}
-        <div
-          onClick={() => onNavigateTab('solicitacoes')}
-          className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-sm hover:border-[#cfd53f] transition-all cursor-pointer group"
-        >
-          <div className="flex items-center justify-between text-neutral-400 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-              {role === 'cliente' ? 'Minhas Solicitações' : 'Triagem de Pedidos'}
-            </span>
-            <FileSpreadsheet className="w-5 h-5 text-[#ba327f] group-hover:scale-110 transition-transform" />
-          </div>
-          <div className="text-3xl font-display text-neutral-900 leading-none">
-            {pendingRequests.length}
-          </div>
-          <p className="text-[11px] text-neutral-500 mt-2">
-            {pendingRequests.length > 0 ? 'Cards em triagem inicial' : 'Tudo em dia'}
-          </p>
-        </div>
-
-        {/* Card 4: Demandas Atrasadas ou Ativas */}
-        <div
-          onClick={() => onNavigateTab('calendario')}
-          className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-sm hover:border-[#cfd53f] transition-all cursor-pointer group"
-        >
-          <div className="flex items-center justify-between text-neutral-400 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-              Demandas Atrasadas
-            </span>
-            <AlertCircle
-              className={`w-5 h-5 ${
-                overdueTasks.length > 0 ? 'text-[#e8652b]' : 'text-neutral-300'
-              }`}
-            />
-          </div>
+      {/* Números do momento */}
+      <BlocoRecolhivel id="resumo" icone={<LayoutGrid className="w-4 h-4 text-[#0025ff] shrink-0" />} titulo="Resumo">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {/* Card 1: Aprovações */}
           <div
-            className={`text-3xl font-display leading-none ${
-              overdueTasks.length > 0 ? 'text-[#e8652b]' : 'text-neutral-900'
-            }`}
+            onClick={() => onNavigateTab('aprovacao')}
+            className="bg-neutral-50 p-5 rounded-2xl border border-neutral-200 hover:border-[#cfd53f] transition-all cursor-pointer group"
           >
-            {overdueTasks.length}
+            <div className="flex items-center justify-between text-neutral-400 mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
+                Aguardando Aprovação
+              </span>
+              <CheckCircle2 className="w-5 h-5 text-[#ba327f] group-hover:scale-110 transition-transform" />
+            </div>
+            <div className="text-3xl font-display text-neutral-900 leading-none">
+              {pendingApprovals.length}
+            </div>
+            <p className="text-[11px] text-neutral-500 mt-2">
+              {pendingApprovals.length > 0
+                ? 'Materiais prontos para validação'
+                : 'Nenhum material pendente'}
+            </p>
           </div>
-          <p className="text-[11px] text-neutral-500 mt-2">
-            {overdueTasks.length > 0 ? 'Requer atenção imediata' : 'Zero atrasos'}
-          </p>
+
+          {/* Card 2: Em Produção */}
+          <div
+            onClick={() => onNavigateTab('calendario')}
+            className="bg-neutral-50 p-5 rounded-2xl border border-neutral-200 hover:border-[#cfd53f] transition-all cursor-pointer group"
+          >
+            <div className="flex items-center justify-between text-neutral-400 mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
+                Em Produção
+              </span>
+              <Clock className="w-5 h-5 text-[#0025ff] group-hover:scale-110 transition-transform" />
+            </div>
+            <div className="text-3xl font-display text-neutral-900 leading-none">
+              {inProduction.length}
+            </div>
+            <p className="text-[11px] text-neutral-500 mt-2">Demandas no cronograma</p>
+          </div>
+
+          {/* Card 3: Solicitações / Triagem */}
+          <div
+            onClick={() => onNavigateTab('solicitacoes')}
+            className="bg-neutral-50 p-5 rounded-2xl border border-neutral-200 hover:border-[#cfd53f] transition-all cursor-pointer group"
+          >
+            <div className="flex items-center justify-between text-neutral-400 mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
+                {role === 'cliente' ? 'Minhas Solicitações' : 'Triagem de Pedidos'}
+              </span>
+              <FileSpreadsheet className="w-5 h-5 text-[#ba327f] group-hover:scale-110 transition-transform" />
+            </div>
+            <div className="text-3xl font-display text-neutral-900 leading-none">
+              {pendingRequests.length}
+            </div>
+            <p className="text-[11px] text-neutral-500 mt-2">
+              {pendingRequests.length > 0 ? 'Cards em triagem inicial' : 'Tudo em dia'}
+            </p>
+          </div>
+
+          {/* Card 4: Demandas Atrasadas */}
+          <div
+            onClick={() => onNavigateTab('calendario')}
+            className="bg-neutral-50 p-5 rounded-2xl border border-neutral-200 hover:border-[#cfd53f] transition-all cursor-pointer group"
+          >
+            <div className="flex items-center justify-between text-neutral-400 mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
+                Demandas Atrasadas
+              </span>
+              <AlertCircle
+                className={`w-5 h-5 ${
+                  overdueTasks.length > 0 ? 'text-[#e8652b]' : 'text-neutral-300'
+                }`}
+              />
+            </div>
+            <div
+              className={`text-3xl font-display leading-none ${
+                overdueTasks.length > 0 ? 'text-[#e8652b]' : 'text-neutral-900'
+              }`}
+            >
+              {overdueTasks.length}
+            </div>
+            <p className="text-[11px] text-neutral-500 mt-2">
+              {overdueTasks.length > 0 ? 'Requer atenção imediata' : 'Zero atrasos'}
+            </p>
+          </div>
         </div>
-      </div>
+      </BlocoRecolhivel>
 
       {/* Main Grid: Priority Approvals & Upcoming Contents */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Left Column: Aguardando Você / Aprovações (2 cols on lg) */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white p-6 rounded-3xl border border-neutral-200 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="font-display text-xl text-neutral-900 tracking-tight">
-                  Aguardando Você 🚀
-                </h3>
-                <p className="text-xs text-neutral-500">
-                  Materiais que precisam de validação ou triagem da equipe.
-                </p>
-              </div>
-              <button
-                onClick={() => onNavigateTab('aprovacao')}
-                className="text-xs font-bold text-[#0025ff] hover:underline flex items-center gap-1"
-              >
-                Ver todos <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
+          <BlocoRecolhivel
+            id="aguardando"
+            icone={<Rocket className="w-4 h-4 text-[#ba327f] shrink-0" />}
+            titulo="Aguardando Você"
+            subtitulo="Materiais que precisam de validação ou triagem da equipe."
+            contador={pendingApprovals.length + (isBriefingPending ? 1 : 0)}
+            acoes={linkVerTodos('aprovacao', 'Ver todos')}
+          >
             {/* Briefing Alert if pending for client */}
             {isBriefingPending && (
               <div
@@ -386,7 +403,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 max-h-[480px] overflow-y-auto pr-1">
                 {pendingApprovals.map((task) => {
                   const client = clients.find((c) => c.id === task.cliente_id);
                   const statusInfo = STATUS_META[task.status];
@@ -437,28 +454,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 })}
               </div>
             )}
-          </div>
+          </BlocoRecolhivel>
 
           {/* Próximos Conteúdos */}
-          <div className="bg-white p-6 rounded-3xl border border-neutral-200 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="font-display text-xl text-neutral-900 tracking-tight">
-                  Próximos Conteúdos do Calendário
-                </h3>
-                <p className="text-xs text-neutral-500">
-                  Programação recente e próximas publicações previstas.
-                </p>
-              </div>
-              <button
-                onClick={() => onNavigateTab('calendario')}
-                className="text-xs font-bold text-[#0025ff] hover:underline flex items-center gap-1"
-              >
-                Abrir Calendário <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
+          <BlocoRecolhivel
+            id="proximos"
+            icone={<CalendarDays className="w-4 h-4 text-[#0025ff] shrink-0" />}
+            titulo="Próximos Conteúdos"
+            subtitulo="Programação recente e próximas publicações previstas."
+            acoes={linkVerTodos('calendario', 'Calendário')}
+          >
             <div className="space-y-2">
+              {nextUpcoming.length === 0 && (
+                <p className="text-xs text-neutral-400 italic">Nenhum conteúdo previsto.</p>
+              )}
               {nextUpcoming.map((task) => {
                 const client = clients.find((c) => c.id === task.cliente_id);
                 const statusInfo = STATUS_META[task.status] || STATUS_META.tarefa;
@@ -496,196 +505,206 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 );
               })}
             </div>
-          </div>
+          </BlocoRecolhivel>
         </div>
 
         {/* Right Column: Metas / Checklist & Demandas Internas */}
         <div className="space-y-6">
-          {/* Metas / Checklist Block */}
-          <div className="bg-white p-6 rounded-3xl border border-neutral-200 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-display text-lg text-neutral-900 tracking-tight flex items-center gap-2">
-                  <ListTodo className="w-5 h-5 text-[#ba327f]" />
-                  Metas & Entregáveis
-                </h3>
-                <p className="text-[11px] text-neutral-400">
-                  {role === 'cliente' ? 'Metas alinhadas com a VIC' : 'Metas e marcos estratégicos'}
-                </p>
-              </div>
-              {role === 'admin' && (
+          {/* Metas por cliente */}
+          <BlocoRecolhivel
+            id="metas"
+            icone={<ListTodo className="w-4 h-4 text-[#ba327f] shrink-0" />}
+            titulo="Metas"
+            subtitulo={role === 'cliente' ? 'Metas alinhadas com a VIC' : 'Metas e entregáveis de cada cliente'}
+            contador={metasAbertas}
+            acoes={
+              role === 'admin' && (
                 <button
-                  onClick={() => setShowNewGoalInput(!showNewGoalInput)}
+                  type="button"
+                  onClick={abrirNovaMeta}
+                  title="Nova meta"
                   className="p-1 rounded-full text-neutral-600 hover:text-black hover:bg-neutral-100"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
-              )}
-            </div>
-
-            {showNewGoalInput && (
-              <form onSubmit={handleAddGoal} className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Nova meta..."
-                  value={newGoalText}
-                  onChange={(e) => setNewGoalText(e.target.value)}
-                  className="flex-1 text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                />
-                <button
-                  type="submit"
-                  className="bg-[#1d1d1b] text-white px-3 py-1.5 rounded-xl text-xs font-bold uppercase"
+              )
+            }
+          >
+            <div className="space-y-3">
+              {role !== 'cliente' && visibleClients.length > 1 && (
+                <select
+                  value={metasCliente}
+                  onChange={(e) => setMetasCliente(e.target.value === 'todos' ? 'todos' : Number(e.target.value))}
+                  className="w-full bg-neutral-50 border border-neutral-300 text-neutral-800 rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                  aria-label="Cliente das metas"
                 >
-                  Salvar
-                </button>
-              </form>
-            )}
-
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              {relevantGoals.length === 0 ? (
-                <p className="text-xs text-neutral-400 italic">Nenhuma meta cadastrada.</p>
-              ) : (
-                relevantGoals.map((g) => (
-                  <div
-                    key={g.id}
-                    onClick={() => role !== 'cliente' && toggleGoal(g.id)}
-                    className={`p-3 rounded-xl border text-xs transition-colors flex items-start gap-2.5 ${
-                      g.feito
-                        ? 'bg-neutral-50 border-neutral-200 text-neutral-400'
-                        : 'bg-white border-neutral-200 text-neutral-800 hover:border-neutral-400'
-                    } ${role !== 'cliente' ? 'cursor-pointer' : ''}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={g.feito}
-                      disabled={role === 'cliente'}
-                      onChange={() => toggleGoal(g.id)}
-                      className="mt-0.5 rounded text-[#cfd53f] focus:ring-[#cfd53f]"
-                    />
-                    <div className="flex-1">
-                      <div className={`font-semibold ${g.feito ? 'line-through' : ''}`}>
-                        {g.texto}
-                      </div>
-                      {g.descricao && (
-                        <p className="text-[11px] text-neutral-500 mt-0.5">{g.descricao}</p>
-                      )}
-                    </div>
-                  </div>
-                ))
+                  <option value="todos">Todos os clientes</option>
+                  {visibleClients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome_empresa}
+                    </option>
+                  ))}
+                </select>
               )}
-            </div>
-          </div>
 
-          {/* Demandas Internas (Admin & Equipe only) */}
-          {role !== 'cliente' && (
-            <div className="bg-white p-6 rounded-3xl border border-neutral-200 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-display text-lg text-neutral-900 tracking-tight flex items-center gap-2">
-                    <Layers className="w-5 h-5 text-[#0025ff]" />
-                    Demandas Internas
-                  </h3>
-                  <p className="text-[11px] text-neutral-400">
-                    Tarefas operacionais exclusivas da agência
-                  </p>
-                </div>
-                <button
-                  onClick={() => setShowNewInternal(!showNewInternal)}
-                  className="p-1 rounded-full text-neutral-600 hover:text-black hover:bg-neutral-100"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-
-              {showNewInternal && (
-                <form onSubmit={handleAddInternal} className="space-y-2 bg-neutral-50 p-3 rounded-xl border border-neutral-200">
-                  <input
-                    type="text"
+              {showNewGoalInput && (
+                <form onSubmit={handleAddGoal} className="space-y-2 bg-neutral-50 p-3 rounded-xl border border-neutral-200">
+                  <select
                     required
-                    placeholder="Título da demanda interna..."
-                    value={newInternalTitle}
-                    onChange={(e) => setNewInternalTitle(e.target.value)}
+                    value={newGoalCliente}
+                    onChange={(e) => setNewGoalCliente(e.target.value === '' ? '' : Number(e.target.value))}
                     className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowNewInternal(false)}
-                      className="text-xs text-neutral-500 px-2 py-1"
-                    >
-                      Cancelar
-                    </button>
+                  >
+                    <option value="">Para qual cliente?</option>
+                    {visibleClients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nome_empresa}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Nova meta..."
+                      value={newGoalText}
+                      onChange={(e) => setNewGoalText(e.target.value)}
+                      className="flex-1 min-w-0 text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                    />
                     <button
                       type="submit"
-                      className="bg-[#1d1d1b] text-white px-3 py-1 rounded-lg text-xs font-bold uppercase"
+                      disabled={!newGoalText.trim() || newGoalCliente === ''}
+                      className="bg-[#1d1d1b] text-white px-3 py-1.5 rounded-lg text-xs font-bold uppercase disabled:opacity-40"
                     >
-                      Criar
+                      Salvar
                     </button>
                   </div>
                 </form>
               )}
 
-              <div className="space-y-2">
-                {relevantInternal.map((it) => (
-                  <div
-                    key={it.id}
-                    className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs flex flex-col gap-1.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-neutral-900">{it.titulo}</span>
-                      <select
-                        value={it.status}
-                        onChange={(e) =>
-                          updateInternalTaskStatus(
-                            it.id,
-                            e.target.value as 'pendente' | 'fazendo' | 'concluida'
-                          )
-                        }
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border-0 focus:ring-0 cursor-pointer ${
-                          it.status === 'concluida'
-                            ? 'bg-[#3e8e41] text-white'
-                            : it.status === 'fazendo'
-                            ? 'bg-[#0025ff] text-white'
-                            : 'bg-neutral-300 text-neutral-800'
-                        }`}
-                      >
-                        <option value="pendente">Pendente</option>
-                        <option value="fazendo">Fazendo</option>
-                        <option value="concluida">Concluída</option>
-                      </select>
+              <div className="space-y-4 max-h-96 overflow-y-auto pr-1">
+                {metasFiltradas.length === 0 ? (
+                  <p className="text-xs text-neutral-400 italic">Nenhuma meta cadastrada.</p>
+                ) : role === 'cliente' ? (
+                  <div className="space-y-2">{metasFiltradas.map(renderMeta)}</div>
+                ) : (
+                  gruposMetas.map((grupo) => (
+                    <div key={grupo.clienteId ?? 'sem'} className="space-y-2">
+                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                        <span className="truncate">{grupo.nome}</span>
+                        <span className="shrink-0">
+                          {grupo.metas.filter((g) => g.feito).length}/{grupo.metas.length}
+                        </span>
+                      </div>
+                      {grupo.metas.map(renderMeta)}
                     </div>
-                    {it.descricao && (
-                      <p className="text-[11px] text-neutral-500">{it.descricao}</p>
-                    )}
-                    {it.prazo && (
-                      <span className="text-[10px] text-neutral-400">Prazo: {it.prazo}</span>
-                    )}
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
+          </BlocoRecolhivel>
+
+          {/* Demandas Internas (Admin & Equipe only) */}
+          {role !== 'cliente' && (
+            <BlocoRecolhivel
+              id="internas"
+              icone={<Layers className="w-4 h-4 text-[#0025ff] shrink-0" />}
+              titulo="Demandas Internas"
+              subtitulo="Tarefas operacionais exclusivas da agência"
+              contador={relevantInternal.filter((it) => it.status !== 'concluida').length}
+              acoes={
+                <button
+                  type="button"
+                  onClick={() => setShowNewInternal(!showNewInternal)}
+                  title="Nova demanda interna"
+                  className="p-1 rounded-full text-neutral-600 hover:text-black hover:bg-neutral-100"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              }
+            >
+              <div className="space-y-3">
+                {showNewInternal && (
+                  <form onSubmit={handleAddInternal} className="space-y-2 bg-neutral-50 p-3 rounded-xl border border-neutral-200">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Título da demanda interna..."
+                      value={newInternalTitle}
+                      onChange={(e) => setNewInternalTitle(e.target.value)}
+                      className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowNewInternal(false)}
+                        className="text-xs text-neutral-500 px-2 py-1"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        className="bg-[#1d1d1b] text-white px-3 py-1 rounded-lg text-xs font-bold uppercase"
+                      >
+                        Criar
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                  {relevantInternal.length === 0 && (
+                    <p className="text-xs text-neutral-400 italic">Nenhuma demanda interna.</p>
+                  )}
+                  {relevantInternal.map((it) => (
+                    <div
+                      key={it.id}
+                      className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs flex flex-col gap-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-neutral-900">{it.titulo}</span>
+                        <select
+                          value={it.status}
+                          onChange={(e) =>
+                            updateInternalTaskStatus(
+                              it.id,
+                              e.target.value as 'pendente' | 'fazendo' | 'concluida'
+                            )
+                          }
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border-0 focus:ring-0 cursor-pointer shrink-0 ${
+                            it.status === 'concluida'
+                              ? 'bg-[#3e8e41] text-white'
+                              : it.status === 'fazendo'
+                              ? 'bg-[#0025ff] text-white'
+                              : 'bg-neutral-300 text-neutral-800'
+                          }`}
+                        >
+                          <option value="pendente">Pendente</option>
+                          <option value="fazendo">Fazendo</option>
+                          <option value="concluida">Concluída</option>
+                        </select>
+                      </div>
+                      {it.descricao && (
+                        <p className="text-[11px] text-neutral-500">{it.descricao}</p>
+                      )}
+                      {it.prazo && (
+                        <span className="text-[10px] text-neutral-400">Prazo: {it.prazo}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </BlocoRecolhivel>
           )}
 
           {/* Atividades Recentes & Log de Auditoria */}
-          <div className="bg-white p-6 rounded-3xl border border-neutral-200 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-display text-lg text-neutral-900 tracking-tight flex items-center gap-2">
-                  <History className="w-5 h-5 text-[#ba327f]" />
-                  Log de Auditoria
-                </h3>
-                <p className="text-[11px] text-neutral-400">
-                  Rastreabilidade de aprovações, status e uploads
-                </p>
-              </div>
-              <button
-                onClick={() => onNavigateTab('auditoria')}
-                className="text-xs font-bold text-[#0025ff] hover:underline"
-              >
-                Ver tudo →
-              </button>
-            </div>
-
+          <BlocoRecolhivel
+            id="auditoria"
+            icone={<History className="w-4 h-4 text-[#ba327f] shrink-0" />}
+            titulo="Log de Auditoria"
+            subtitulo="Rastreabilidade de aprovações, status e uploads"
+            acoes={linkVerTodos('auditoria', 'Ver tudo')}
+          >
             <div className="space-y-2.5">
               {auditLogs.slice(0, 4).map((log) => (
                 <div
@@ -713,7 +732,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <p className="text-xs text-neutral-400 text-center py-3">Nenhum evento registrado ainda.</p>
               )}
             </div>
-          </div>
+          </BlocoRecolhivel>
         </div>
       </div>
     </div>

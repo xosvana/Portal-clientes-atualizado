@@ -30,9 +30,10 @@ const AppContent: React.FC = () => {
   const [briefingClientId, setBriefingClientId] = useState<number>(currentClient?.id || 1);
   const [calendarClientFilter, setCalendarClientFilter] = useState<number | null>(null);
   // Lista de navegação no computador: aberta ou recolhida (lembrada neste navegador).
+  // Prefixo "portal_": as chaves "vic_" são de versões antigas e o AppContext as apaga ao abrir.
   const [menuAberto, setMenuAberto] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('vic_menu_aberto') === '1';
+      return localStorage.getItem('portal_menu_aberto') === '1';
     } catch {
       return false;
     }
@@ -40,7 +41,7 @@ const AppContent: React.FC = () => {
   const alternarMenu = (aberto: boolean) => {
     setMenuAberto(aberto);
     try {
-      localStorage.setItem('vic_menu_aberto', aberto ? '1' : '0');
+      localStorage.setItem('portal_menu_aberto', aberto ? '1' : '0');
     } catch {
       // sem localStorage: vale só nesta visita
     }
