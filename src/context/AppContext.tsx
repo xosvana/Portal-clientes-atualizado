@@ -27,11 +27,13 @@ import {
   createLoginAccount,
   authErrorMessage,
   BOOTSTRAP_ADMIN_USER,
+  MIN_SENHA,
 } from '../firebase';
 import {
   collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   deleteDoc,
   onSnapshot,
@@ -43,7 +45,14 @@ import {
   QueryConstraint,
   DocumentReference,
 } from 'firebase/firestore';
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
+  updatePassword,
+} from 'firebase/auth';
 
 // Error Handler conforming to Firebase Skill guidelines
 enum OperationType {
@@ -163,6 +172,16 @@ interface AppContextType {
   createClient: (client: Omit<Client, 'id'>, senha: string) => Promise<Client>;
   updateTeamMemberClients: (memberId: number, clientIds: number[]) => Promise<void>;
   createTeamMember: (data: Omit<TeamMember, 'id'>, senha: string) => Promise<TeamMember>;
+  updateClientInfo: (
+    clientId: number,
+    data: Partial<Pick<Client, 'nome_empresa' | 'plano' | 'briefing_tipo' | 'contato'>>
+  ) => Promise<void>;
+  setClientAtivo: (clientId: number, ativo: boolean) => Promise<void>;
+  deleteClient: (clientId: number) => Promise<void>;
+  updateTeamMemberInfo: (memberId: number, data: Partial<Pick<TeamMember, 'nome' | 'cargo'>>) => Promise<void>;
+  setTeamMemberAtivo: (memberId: number, ativo: boolean) => Promise<void>;
+  deleteTeamMember: (memberId: number) => Promise<void>;
+  changeOwnPassword: (senhaAtual: string, novaSenha: string) => Promise<LoginResult>;
   markNotificationAsRead: (id: string) => Promise<void>;
   markAllNotificationsAsRead: () => Promise<void>;
   clearNotifications: () => Promise<void>;
@@ -1232,6 +1251,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...clientData,
       usuario,
       id: newId,
+      uid,
     };
 
     const clientRef = doc(db, 'clients', String(newId));
@@ -1262,6 +1282,112 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newClient;
   };
 
+  // ---------- Edição de cadastros (só administração) ----------
+
+  // Uid da conta de login de um cliente ou colaborador (cadastros antigos podem não ter o campo).
+  const findUid = async (field: 'cliente_id' | 'equipe_id', id: number, known?: string) => {
+    if (known) return known;
+    const snap = await getDocs(query(collection(db, 'users'), where(field, '==', id)));
+    return snap.empty ? undefined : snap.docs[0].id;
+  };
+
+  const updateClientInfo = async (
+    clientId: number,
+    data: Partial<Pick<Client, 'nome_empresa' | 'plano' | 'briefing_tipo' | 'contato'>>
+  ) => {
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) return;
+    await setDoc(doc(db, 'clients', String(clientId)), data, { merge: true });
+    if (data.nome_empresa) {
+      const uid = await findUid('cliente_id', clientId, client.uid);
+      if (uid) await setDoc(doc(db, 'users', uid), { nome: data.nome_empresa }, { merge: true });
+    }
+  };
+
+  // Desativar bloqueia o login na hora (as regras do banco checam "ativo" no perfil).
+  const setClientAtivo = async (clientId: number, ativo: boolean) => {
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) return;
+    await setDoc(doc(db, 'clients', String(clientId)), { ativo }, { merge: true });
+    const uid = await findUid('cliente_id', clientId, client.uid);
+    if (uid) await setDoc(doc(db, 'users', uid), { ativo }, { merge: true });
+  };
+
+  // Exclui o cliente e tudo dele. O log de auditoria fica, como histórico.
+  const deleteClient = async (clientId: number) => {
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) return;
+    const porCliente: Array<[string, string]> = [
+      ['tasks', 'cliente_id'],
+      ['requests', 'cliente_id'],
+      ['jornada', 'cliente_id'],
+      ['jornada_arquivos', 'cliente_id'],
+      ['comentarios_internos', 'cliente_id'],
+      ['goals', 'cliente_id'],
+      ['notifications', 'targetClientId'],
+    ];
+    for (const [name, field] of porCliente) {
+      const snap = await getDocs(query(collection(db, name), where(field, '==', clientId)));
+      for (const d of snap.docs) await deleteDoc(d.ref);
+    }
+    const uid = await findUid('cliente_id', clientId, client.uid);
+    if (uid) await deleteDoc(doc(db, 'users', uid));
+    await deleteDoc(doc(db, 'clients', String(clientId)));
+    // Tira o cliente das carteiras da equipe.
+    for (const m of team.filter((t) => t.clientes_ids.includes(clientId))) {
+      await updateTeamMemberClients(m.id, m.clientes_ids.filter((id) => id !== clientId));
+    }
+    logAuditAction({
+      clientId,
+      clientName: client.nome_empresa,
+      action: 'workflow_change',
+      actionLabel: 'Cliente Excluído',
+      description: `Cliente "${client.nome_empresa}" (@${client.usuario}) excluído com todas as demandas e a jornada.`,
+      actorName: activeStaffName,
+      actorRole: role,
+    });
+  };
+
+  const updateTeamMemberInfo = async (memberId: number, data: Partial<Pick<TeamMember, 'nome' | 'cargo'>>) => {
+    const member = team.find((t) => t.id === memberId);
+    if (!member) return;
+    await setDoc(doc(db, 'team', String(memberId)), data, { merge: true });
+    const uid = await findUid('equipe_id', memberId, member.uid);
+    if (uid) await setDoc(doc(db, 'users', uid), data, { merge: true });
+  };
+
+  const setTeamMemberAtivo = async (memberId: number, ativo: boolean) => {
+    const member = team.find((t) => t.id === memberId);
+    if (!member) return;
+    await setDoc(doc(db, 'team', String(memberId)), { ativo }, { merge: true });
+    const uid = await findUid('equipe_id', memberId, member.uid);
+    if (uid) await setDoc(doc(db, 'users', uid), { ativo }, { merge: true });
+  };
+
+  const deleteTeamMember = async (memberId: number) => {
+    const member = team.find((t) => t.id === memberId);
+    if (!member) return;
+    const uid = await findUid('equipe_id', memberId, member.uid);
+    if (uid) await deleteDoc(doc(db, 'users', uid));
+    await deleteDoc(doc(db, 'team', String(memberId)));
+  };
+
+  // Troca da própria senha: confirma a senha atual antes (exigência do Firebase).
+  const changeOwnPassword = async (senhaAtual: string, novaSenha: string): Promise<LoginResult> => {
+    const user = auth.currentUser;
+    if (!user?.email) return { ok: false, message: 'Sessão expirada. Entre de novo.' };
+    if (novaSenha.length < MIN_SENHA) {
+      return { ok: false, message: `A nova senha precisa ter pelo menos ${MIN_SENHA} caracteres.` };
+    }
+    try {
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, senhaAtual));
+      await updatePassword(user, novaSenha);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: authErrorMessage(err) };
+    }
+  };
+
   const updateTeamMemberClients = async (memberId: number, clientIds: number[]) => {
     const memberRef = doc(db, 'team', String(memberId));
     await setDoc(memberRef, { clientes_ids: clientIds }, { merge: true }).catch((err) =>
@@ -1285,6 +1411,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...data,
       usuario,
       id: newId,
+      uid,
     };
 
     const memberRef = doc(db, 'team', String(newId));
@@ -1437,6 +1564,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createClient,
         updateTeamMemberClients,
         createTeamMember,
+        updateClientInfo,
+        setClientAtivo,
+        deleteClient,
+        updateTeamMemberInfo,
+        setTeamMemberAtivo,
+        deleteTeamMember,
+        changeOwnPassword,
         markNotificationAsRead,
         markAllNotificationsAsRead,
         clearNotifications,

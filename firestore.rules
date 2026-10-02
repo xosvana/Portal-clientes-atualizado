@@ -198,7 +198,7 @@ service cloud.firestore {
 
     // ---------- Notificações ----------
     match /notifications/{notifId} {
-      allow read: if (isAdmin() && 'admin' in resource.data.targetRoles)
+      allow read: if isAdmin()
         || (isEquipe() && 'equipe' in resource.data.targetRoles && staffFor(resource.data.get('targetClientId', null)))
         || (ownsClient(resource.data.get('targetClientId', null)) && 'cliente' in resource.data.targetRoles);
       allow create: if isAdmin()

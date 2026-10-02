@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { ShieldCheck, UserPlus, Users, Briefcase, Check, X, Plus } from 'lucide-react';
+import { ShieldCheck, UserPlus, Users, Briefcase, Check, X, Plus, Pencil } from 'lucide-react';
 import { NovaSenhaField, ErroCadastro, validarNovoAcesso } from '../components/NovaSenhaField';
+import { EditarMembroModal } from '../components/EditarMembroModal';
+import { TeamMember } from '../types';
 
 export const TeamView: React.FC = () => {
   const { team, clients, updateTeamMemberClients, createTeamMember, role } = useApp();
@@ -11,6 +13,7 @@ export const TeamView: React.FC = () => {
   const [newCargo, setNewCargo] = useState('');
   const [newClientesIds, setNewClientesIds] = useState<number[]>([]);
   const [editingMemberId, setEditingMemberId] = useState<number | null>(null);
+  const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
   const [newSenha, setNewSenha] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -108,9 +111,27 @@ export const TeamView: React.FC = () => {
                   <div className="w-10 h-10 rounded-full bg-[#1d1d1b] text-[#cfd53f] flex items-center justify-center font-display text-sm">
                     {member.nome.slice(0, 2).toUpperCase()}
                   </div>
-                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                    Ativo
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {member.ativo === false ? (
+                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-neutral-200 text-neutral-700">
+                        Desativado
+                      </span>
+                    ) : (
+                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                        Ativo
+                      </span>
+                    )}
+                    {role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingMember(member)}
+                        className="p-1.5 rounded-lg bg-neutral-100 hover:bg-[#cfd53f] text-neutral-800 transition-colors"
+                        title="Editar, desativar ou excluir"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div>
@@ -124,7 +145,7 @@ export const TeamView: React.FC = () => {
                     <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
                       Clientes Vinculados ({assignedClients.length})
                     </span>
-                    {role === 'admin' && member.id !== 1 && (
+                    {role === 'admin' && (
                       <button
                         type="button"
                         onClick={() =>
@@ -179,7 +200,7 @@ export const TeamView: React.FC = () => {
                 </div>
               </div>
 
-              {role === 'admin' && member.id !== 1 && (
+              {role === 'admin' && (
                 <div className="pt-2 text-[11px] text-neutral-400">
                   Acesso isolado aos cards e demandas dos clientes vinculados acima.
                 </div>
@@ -188,6 +209,8 @@ export const TeamView: React.FC = () => {
           );
         })}
       </div>
+
+      {editingMember && <EditarMembroModal member={editingMember} onClose={() => setEditingMember(null)} />}
 
       {/* Add Team Member Modal */}
       {isModalOpen && (

@@ -684,7 +684,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                         onChange={(e) => setIsCommentPublic(e.target.checked)}
                         className="rounded text-[#cfd53f]"
                       />
-                      <span>Visível para o cliente (desmarque para nota interna privada)</span>
+                      <span>Visível para o cliente (sem marcar, vira nota interna da agência)</span>
                     </label>
                   </div>
                 </form>

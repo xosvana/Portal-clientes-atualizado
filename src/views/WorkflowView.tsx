@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { WorkflowBar } from '../components/WorkflowBar';
 import { NovaSenhaField, ErroCadastro, validarNovoAcesso } from '../components/NovaSenhaField';
+import { EditarClienteModal } from '../components/EditarClienteModal';
 import { Client } from '../types';
 import {
   Users,
   Search,
   Plus,
   ArrowUpRight,
+  Pencil,
   Sparkles,
   Shield,
   CheckCircle2,
@@ -24,6 +26,7 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPlan, setSelectedPlan] = useState<string>('all');
   const [isNewClientModalOpen, setIsNewClientModalOpen] = useState(false);
+  const [editingClient, setEditingClient] = useState<Client | null>(null);
 
   // New Client Form State
   const [newNomeEmpresa, setNewNomeEmpresa] = useState('');
@@ -184,6 +187,11 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks 
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-100 text-neutral-700">
                       Plano {client.plano}
                     </span>
+                    {client.ativo === false && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-800 text-white">
+                        Acesso desativado
+                      </span>
+                    )}
                     {!client.liberado && (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#ba327f] text-white">
                         Em Onboarding
@@ -215,6 +223,15 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks 
                     </span>
                   </div>
 
+                  {role === 'admin' && (
+                    <button
+                      onClick={() => setEditingClient(client)}
+                      className="p-2 rounded-xl bg-neutral-100 hover:bg-[#cfd53f] text-neutral-800 transition-colors"
+                      title="Editar, desativar ou excluir o cliente"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     onClick={() => onSelectClientTasks(client.id)}
                     className="p-2 rounded-xl bg-neutral-100 hover:bg-[#cfd53f] text-neutral-800 transition-colors"
@@ -231,6 +248,8 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks 
           );
         })}
       </div>
+
+      {editingClient && <EditarClienteModal client={editingClient} onClose={() => setEditingClient(null)} />}
 
       {/* New Client Modal */}
       {isNewClientModalOpen && (

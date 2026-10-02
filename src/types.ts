@@ -10,6 +10,7 @@ export interface Client {
   briefing_tipo?: 'posicionamento' | 'redes';
   liberado: boolean;
   contato?: string;
+  uid?: string; // conta de login do cliente (Firebase Authentication)
 }
 
 export type TaskFormat = 'story' | 'post' | 'carrossel' | 'video' | 'campanha' | 'captacao' | 'midia_offline';
@@ -137,6 +138,7 @@ export interface TeamMember {
   cargo: string;
   ativo: boolean;
   clientes_ids: number[];
+  uid?: string; // conta de login (Firebase Authentication)
 }
 
 export interface InternalTask {

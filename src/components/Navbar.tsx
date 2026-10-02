@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { UserRole, Task } from '../types';
 import { GlobalSearch } from './GlobalSearch';
+import { MinhaContaModal } from './MinhaContaModal';
 import {
+  KeyRound,
   Calendar as CalendarIcon,
   CheckCircle2,
   Users,
@@ -57,6 +59,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     currentClient,
   } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
 
   // Count pending items
   const pendingRequestsCount = tasks.filter(
@@ -241,6 +244,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             )}
 
+            {/* Minha conta (troca de senha) */}
+            <button
+              type="button"
+              onClick={() => setIsAccountOpen(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold text-neutral-300 hover:text-white bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 transition-all shrink-0"
+              title="Minha conta: trocar senha"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-[#cfd53f]" />
+              <span className="hidden lg:inline text-[11px] font-bold">Minha conta</span>
+            </button>
+
             {/* Logout Button */}
             <button
               type="button"
@@ -335,6 +349,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
+                  setIsAccountOpen(true);
+                }}
+                className="flex items-center gap-2 text-neutral-400 hover:text-white transition-colors"
+              >
+                <KeyRound className="w-4 h-4 text-[#cfd53f]" />
+                <span>Minha conta / trocar senha</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
                   logout();
                 }}
                 className="flex items-center gap-1.5 text-rose-400 hover:text-rose-300 font-bold transition-colors ml-auto"
@@ -346,6 +372,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         )}
       </div>
+      {isAccountOpen && <MinhaContaModal onClose={() => setIsAccountOpen(false)} />}
     </header>
   );
 };
