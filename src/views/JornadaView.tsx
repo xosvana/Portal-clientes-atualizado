@@ -1374,7 +1374,7 @@ export const JornadaView: React.FC = () => {
               <div className="bg-neutral-50 p-3.5 rounded-2xl border border-neutral-200">
                 <FileUploader
                   label="Upload de Arquivo (PDF, Imagem, Relatório)"
-                  helperText="Até 2.5MB sincronizado no banco de dados"
+                  helperText="imagens ou PDF até 500 KB (maior: cole o link do Drive)"
                   buttonText="Carregar Arquivo do Dispositivo"
                   onFileUploaded={(file) => {
                     setNewFileName(file.nome);

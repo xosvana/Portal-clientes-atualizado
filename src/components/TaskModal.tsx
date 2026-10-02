@@ -590,7 +590,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 <div className="pt-2 border-t border-neutral-100">
                   <FileUploader
                     label="Enviar Novo Arquivo / Documento"
-                    helperText="PDF, imagens ou planilhas até 2.5MB"
+                    helperText="imagens ou PDF/planilhas até 500 KB (maior: link do Drive)"
                     buttonText="Selecionar Arquivo para Anexar"
                     onFileUploaded={(uploaded) => {
                       addTaskAttachment(task.id, {

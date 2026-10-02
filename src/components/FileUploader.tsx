@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Upload, X, FileText, Image as ImageIcon, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
-import { readFileAsDataURL, UploadedFileResult } from '../utils/fileUpload';
+import { readFileAsDataURL, UploadedFileResult, LINK_DRIVE_DICA } from '../utils/fileUpload';
 
 interface FileUploaderProps {
   onFileUploaded: (file: UploadedFileResult) => void;
@@ -15,9 +15,9 @@ interface FileUploaderProps {
 export const FileUploader: React.FC<FileUploaderProps> = ({
   onFileUploaded,
   accept = 'image/*,application/pdf,.doc,.docx,.xls,.xlsx',
-  maxSizeMB = 2.5,
+  maxSizeMB = 25,
   label = 'Enviar Arquivo ou Imagem',
-  helperText = 'PNG, JPG, PDF ou docs até 2.5MB',
+  helperText = 'imagens (comprimidas automaticamente) ou PDF/docs até 500 KB. Maior que isso: link do Drive.',
   buttonText = 'Selecionar do Computador',
   compact = false,
 }) => {
@@ -31,8 +31,9 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
     setError(null);
     setSuccessName(null);
 
+    // Proteção contra arquivos enormes antes mesmo de tentar comprimir.
     if (file.size > maxSizeMB * 1024 * 1024) {
-      setError(`O arquivo é muito grande (${(file.size / 1024 / 1024).toFixed(1)}MB). Limite de ${maxSizeMB}MB.`);
+      setError(`O arquivo tem ${(file.size / 1024 / 1024).toFixed(1)} MB, grande demais para o portal. ${LINK_DRIVE_DICA}`);
       return;
     }
 

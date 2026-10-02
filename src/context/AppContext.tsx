@@ -22,6 +22,7 @@ import {
   STATUS_META,
 } from '../types';
 import { newClientJornadaSteps } from '../mockData';
+import { LINK_DRIVE_DICA } from '../utils/fileUpload';
 import {
   db,
   auth,
@@ -205,6 +206,10 @@ interface AppContextType {
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
+
+// Cada documento do Firestore aceita ~1 MiB; deixamos folga para metadados e comentários.
+const LIMITE_DOCUMENTO = 950_000;
+const cabeNoDocumento = (obj: unknown) => JSON.stringify(obj ?? {}).length <= LIMITE_DOCUMENTO;
 
 // Data/hora legível gravada nos comentários (ex.: "02/10, 14:30").
 const agora = () =>
@@ -881,6 +886,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateTask = async (taskId: number, updates: Partial<Task>) => {
+    const antes = rawTasks.find((t) => t.id === taskId);
+    if (!cabeNoDocumento({ ...antes, ...updates })) {
+      alert(`As lâminas e anexos desta demanda passaram do limite de tamanho. Use imagens menores ou links. ${LINK_DRIVE_DICA}`);
+      return;
+    }
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, ...updates } : t))
     );
@@ -1098,6 +1108,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addTaskAttachment = async (taskId: number, file: UploadedAttachment) => {
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
+    const raw = rawTasks.find((t) => t.id === taskId);
+    if (!cabeNoDocumento({ ...raw, arquivos: [...(raw?.arquivos || []), file] })) {
+      alert(`Esta demanda já está no limite de tamanho (lâminas + anexos). ${LINK_DRIVE_DICA}`);
+      return;
+    }
 
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, arquivos: [...(t.arquivos || []), file] } : t))
