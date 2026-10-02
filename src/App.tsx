@@ -211,6 +211,9 @@ export const App: React.FC = () => {
   // Link público de uma demanda: abre sem login e sem carregar o portal.
   const publico = window.location.pathname.match(/^\/d\/([a-zA-Z0-9]+)\/?$/);
   if (publico) return <DemandaPublica token={publico[1]} />;
+  // Links antigos do portal PHP: /d.php?t=código
+  const tokenAntigo = window.location.pathname === '/d.php' ? new URLSearchParams(window.location.search).get('t') : null;
+  if (tokenAntigo) return <DemandaPublica token={tokenAntigo} />;
 
   return (
     <AppProvider>

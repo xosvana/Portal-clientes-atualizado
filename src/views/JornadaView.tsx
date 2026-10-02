@@ -418,7 +418,7 @@ export const JornadaView: React.FC = () => {
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-neutral-400">@{client.usuario}</span>
                             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-100 text-neutral-800">
-                              Plano {client.plano}
+                              {client.plano ? `Plano ${client.plano}` : 'Sem plano'}
                             </span>
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold text-neutral-500 bg-neutral-50">
                               Briefing: {client.briefing_tipo === 'posicionamento' ? 'Posicionamento' : 'Redes'}
@@ -582,7 +582,7 @@ export const JornadaView: React.FC = () => {
                     @{activeDetailClient.usuario}
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-100 text-neutral-800">
-                    Plano {activeDetailClient.plano}
+                    {activeDetailClient.plano ? `Plano ${activeDetailClient.plano}` : 'Sem plano'}
                   </span>
                   {!activeDetailClient.liberado ? (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#ba327f] text-white">
@@ -911,7 +911,7 @@ export const JornadaView: React.FC = () => {
                                   <div className="flex items-center gap-2.5 truncate pr-2">
                                     <FileText className="w-4 h-4 text-[#0025ff] shrink-0" />
                                     <a
-                                      href={arq.url}
+                                      href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined}
                                       target="_blank"
                                       rel="noreferrer"
                                       className="truncate font-semibold text-neutral-900 hover:text-[#0025ff] hover:underline"
@@ -946,7 +946,7 @@ export const JornadaView: React.FC = () => {
                                     )}
 
                                     <a
-                                      href={arq.url}
+                                      href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined}
                                       target="_blank"
                                       rel="noreferrer"
                                       className="p-1 rounded-lg text-neutral-400 hover:text-neutral-800"
@@ -1033,7 +1033,7 @@ export const JornadaView: React.FC = () => {
                 <div className="bg-white p-8 rounded-3xl border border-neutral-200 text-center space-y-3">
                   <Sparkles className="w-8 h-8 text-neutral-300 mx-auto" />
                   <h4 className="font-display text-lg text-neutral-900 uppercase">
-                    Sessão de Branding Não Aplicável ao Plano {activeDetailClient.plano.toUpperCase()}
+                    Sessão de Branding Não Aplicável ao Plano {(activeDetailClient.plano || 'sem plano').toUpperCase()}
                   </h4>
                   <p className="text-xs text-neutral-500 max-w-md mx-auto">
                     Conforme o modelo de contratação da VIC Brands, as entregas sequenciais de Branding (Plano de Ação, Essência, Naming e Ativação) fazem parte exclusivamente dos planos <strong>Rocket</strong> e <strong>Personalizado</strong>.
@@ -1142,7 +1142,7 @@ export const JornadaView: React.FC = () => {
                                     <div className="flex items-center gap-2.5 truncate pr-2">
                                       <FileText className="w-4 h-4 text-[#0025ff] shrink-0" />
                                       <a
-                                        href={arq.url}
+                                        href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="truncate font-semibold text-neutral-900 hover:text-[#0025ff] hover:underline"
@@ -1172,7 +1172,7 @@ export const JornadaView: React.FC = () => {
                                       )}
 
                                       <a
-                                        href={arq.url}
+                                        href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="p-1 rounded-lg text-neutral-400 hover:text-neutral-800"
@@ -1290,7 +1290,7 @@ export const JornadaView: React.FC = () => {
                             </div>
                             <div className="truncate">
                               <a
-                                href={doc.url}
+                                href={doc.url} download={doc.url?.startsWith('data:') ? doc.nome : undefined}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="font-bold text-sm text-neutral-900 hover:text-[#0025ff] hover:underline truncate block"
@@ -1320,7 +1320,7 @@ export const JornadaView: React.FC = () => {
                             )}
 
                             <a
-                              href={doc.url}
+                              href={doc.url} download={doc.url?.startsWith('data:') ? doc.nome : undefined}
                               target="_blank"
                               rel="noreferrer"
                               className="p-2 rounded-xl bg-white border border-neutral-200 hover:bg-neutral-200 text-neutral-700 transition-colors"
@@ -1527,7 +1527,9 @@ export const JornadaView: React.FC = () => {
                     <option value="start">Start</option>
                     <option value="thunder">Thunder</option>
                     <option value="rocket">Rocket</option>
+                    <option value="branding">Branding</option>
                     <option value="personalizado">Personalizado</option>
+                    <option value="">Sem plano</option>
                   </select>
                 </div>
 

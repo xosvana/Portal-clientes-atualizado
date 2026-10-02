@@ -77,7 +77,9 @@ export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client, 
                 <option value="start">Start</option>
                 <option value="thunder">Thunder</option>
                 <option value="rocket">Rocket</option>
+                <option value="branding">Branding</option>
                 <option value="personalizado">Personalizado</option>
+                <option value="">Sem plano</option>
               </select>
             </div>
             <div>

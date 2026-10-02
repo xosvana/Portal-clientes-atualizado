@@ -437,7 +437,7 @@ export const generateJornadaStepsForClient = (
         arquivos: [],
       }
     );
-  } else if (plano === 'personalizado') {
+  } else if (plano === 'personalizado' || plano === 'branding') {
     steps.push(
       {
         id: Number(`${clientId}31`),

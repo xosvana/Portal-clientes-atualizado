@@ -55,7 +55,7 @@ export const normalizeUsuario = (usuario: string) =>
 export const usuarioToEmail = (usuario: string) =>
   `${normalizeUsuario(usuario)}@${LOGIN_EMAIL_DOMAIN}`;
 
-export const isValidUsuario = (usuario: string) => /^[a-z0-9._-]{3,40}$/.test(normalizeUsuario(usuario));
+export const isValidUsuario = (usuario: string) => /^[a-z0-9._-]{2,40}$/.test(normalizeUsuario(usuario));
 
 export const MIN_SENHA = 8;
 

@@ -230,7 +230,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
                                   {c.nome_empresa}
                                 </h4>
                                 <span className="text-[11px] text-neutral-500">
-                                  @{c.usuario} · Plano {c.plano}
+                                  @{c.usuario} · {c.plano ? `Plano ${c.plano}` : 'Sem plano'}
                                 </span>
                               </div>
                             </div>

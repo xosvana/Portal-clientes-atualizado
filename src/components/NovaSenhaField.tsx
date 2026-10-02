@@ -31,7 +31,7 @@ export const NovaSenhaField: React.FC<NovaSenhaFieldProps> = ({ value, onChange 
 /** Valida usuário e senha antes de criar a conta. Retorna a mensagem de erro, ou null. */
 export const validarNovoAcesso = (usuario: string, senha: string): string | null => {
   if (!isValidUsuario(usuario)) {
-    return 'Usuário inválido: use de 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado.';
+    return 'Usuário inválido: use de 2 a 40 letras minúsculas, números, ponto, hífen ou sublinhado.';
   }
   if (senha.length < MIN_SENHA) {
     return `A senha precisa ter pelo menos ${MIN_SENHA} caracteres.`;

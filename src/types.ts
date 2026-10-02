@@ -6,7 +6,7 @@ export interface Client {
   usuario: string;
   ativo: boolean;
   etapa_workflow: 'planejamento' | 'calendario' | 'aprovacao_copy' | 'captacao' | 'desenvolvimento' | 'aprovacao_final' | 'programacao';
-  plano: 'start' | 'thunder' | 'rocket' | 'personalizado';
+  plano: 'start' | 'thunder' | 'rocket' | 'branding' | 'personalizado' | ''; // '' = sem plano
   briefing_tipo?: 'posicionamento' | 'redes';
   liberado: boolean;
   contato?: string;

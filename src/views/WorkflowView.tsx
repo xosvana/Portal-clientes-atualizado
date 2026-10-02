@@ -152,7 +152,9 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks 
             <option value="start">Start</option>
             <option value="thunder">Thunder</option>
             <option value="rocket">Rocket</option>
+            <option value="branding">Branding</option>
             <option value="personalizado">Personalizado</option>
+            <option value="">Sem plano</option>
           </select>
           <span className="text-xs text-neutral-400 font-medium ml-2">
             ({filteredClients.length} clientes)
@@ -185,7 +187,7 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks 
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-neutral-400">@{client.usuario}</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-100 text-neutral-700">
-                      Plano {client.plano}
+                      {client.plano ? `Plano ${client.plano}` : 'Sem plano'}
                     </span>
                     {client.ativo === false && (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-800 text-white">
@@ -311,7 +313,9 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks 
                     <option value="start">Start</option>
                     <option value="thunder">Thunder</option>
                     <option value="rocket">Rocket</option>
+                    <option value="branding">Branding</option>
                     <option value="personalizado">Personalizado</option>
+                    <option value="">Sem plano</option>
                   </select>
                 </div>
 

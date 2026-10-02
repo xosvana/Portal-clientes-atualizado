@@ -34,8 +34,18 @@ export const BriefingRespostas: React.FC<BriefingRespostasProps> = ({ tipo, resp
               return (
                 <div key={q.key} className="p-3 bg-neutral-50 rounded-xl">
                   <dt className="font-bold text-neutral-700 text-[11px]">{q.label}</dt>
-                  <dd className="text-neutral-600 mt-1 leading-relaxed whitespace-pre-line">
-                    {Array.isArray(v) ? v.join(' · ') : String(v)}
+                  <dd className="text-neutral-600 mt-1 leading-relaxed whitespace-pre-line break-words">
+                    {typeof v === 'string' && v.startsWith('data:image') ? (
+                      <img src={v} alt={q.label} className="max-h-40 rounded-lg border border-neutral-200 bg-white" />
+                    ) : typeof v === 'string' && /^https?:\/\//.test(v) ? (
+                      <a href={v} target="_blank" rel="noreferrer" className="text-[#0025ff] hover:underline">
+                        Abrir link
+                      </a>
+                    ) : Array.isArray(v) ? (
+                      v.join(' · ')
+                    ) : (
+                      String(v)
+                    )}
                   </dd>
                 </div>
               );
