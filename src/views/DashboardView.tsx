@@ -97,6 +97,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return t.data < todayStr && t.status !== 'programado' && t.status !== 'concluido';
   });
 
+  // "Aguardando você": o cliente vê o que ele precisa aprovar; a agência e a equipe veem só o que
+  // depende delas (correções pedidas pelo cliente e pedidos novos na triagem), nunca o que espera o cliente.
+  const aguardandoVoce =
+    role === 'cliente'
+      ? pendingApprovals
+      : [
+          ...relevantTasks.filter((t) => t.status === 'correcao_copy' || t.status === 'correcao_design'),
+          ...pendingRequests,
+        ];
+
   const nextUpcoming = relevantTasks
     .filter((t) => t.status !== 'concluido')
     .slice(0, 5);
@@ -356,9 +366,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             id="aguardando"
             icone={<Rocket className="w-4 h-4 text-[#ba327f] shrink-0" />}
             titulo="Aguardando Você"
-            subtitulo="Materiais que precisam de validação ou triagem da equipe."
-            contador={pendingApprovals.length + (isBriefingPending ? 1 : 0)}
-            acoes={linkVerTodos('aprovacao', 'Ver todos')}
+            subtitulo={
+              role === 'cliente'
+                ? 'Materiais que aguardam a sua aprovação.'
+                : 'Correções pedidas pelos clientes e pedidos novos para triagem.'
+            }
+            contador={aguardandoVoce.length + (isBriefingPending ? 1 : 0)}
+            acoes={role === 'cliente' ? linkVerTodos('aprovacao', 'Ver todos') : linkVerTodos('kanban', 'Kanban')}
           >
             {/* Briefing Alert if pending for client */}
             {isBriefingPending && (
@@ -392,21 +406,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             )}
 
-            {pendingApprovals.length === 0 && !isBriefingPending ? (
+            {aguardandoVoce.length === 0 && !isBriefingPending ? (
               <div className="text-center py-8 bg-neutral-50 rounded-2xl border border-dashed border-neutral-200">
                 <CheckCircle2 className="w-8 h-8 text-[#3e8e41] mx-auto mb-2" />
                 <p className="text-sm font-semibold text-neutral-700">
-                  Nenhum material pendente de aprovação!
+                  {role === 'cliente' ? 'Nenhum material pendente de aprovação!' : 'Nada pendente com a agência!'}
                 </p>
                 <p className="text-xs text-neutral-400 mt-1">
-                  Todos os conteúdos do ciclo atual foram revisados.
+                  {role === 'cliente'
+                    ? 'Todos os conteúdos do ciclo atual foram revisados.'
+                    : 'Nenhuma correção pedida e nenhum pedido novo na triagem.'}
                 </p>
               </div>
             ) : (
               <div className="space-y-3 max-h-[480px] overflow-y-auto pr-1">
-                {pendingApprovals.map((task) => {
+                {aguardandoVoce.map((task) => {
                   const client = clients.find((c) => c.id === task.cliente_id);
-                  const statusInfo = STATUS_META[task.status];
+                  const statusInfo = STATUS_META[task.status] || STATUS_META.tarefa;
                   return (
                     <div
                       key={task.id}
@@ -442,11 +458,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            onNavigateTab('aprovacao');
+                            if (role === 'cliente') onNavigateTab('aprovacao');
+                            else onSelectTask(task);
                           }}
                           className="bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-colors"
                         >
-                          Revisar
+                          {role === 'cliente' ? 'Revisar' : 'Abrir'}
                         </button>
                       </div>
                     </div>
