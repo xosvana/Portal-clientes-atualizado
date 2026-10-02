@@ -29,6 +29,22 @@ const AppContent: React.FC = () => {
   const [isBriefingModalOpen, setIsBriefingModalOpen] = useState(false);
   const [briefingClientId, setBriefingClientId] = useState<number>(currentClient?.id || 1);
   const [calendarClientFilter, setCalendarClientFilter] = useState<number | null>(null);
+  // Lista de navegação no computador: aberta ou recolhida (lembrada neste navegador).
+  const [menuAberto, setMenuAberto] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('vic_menu_aberto') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const alternarMenu = (aberto: boolean) => {
+    setMenuAberto(aberto);
+    try {
+      localStorage.setItem('vic_menu_aberto', aberto ? '1' : '0');
+    } catch {
+      // sem localStorage: vale só nesta visita
+    }
+  };
 
   useEffect(() => {
     if (role === 'cliente' && currentClient && !currentClient.liberado) {
@@ -86,8 +102,14 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#efefef] text-[#1d1d1b] flex flex-col font-sans w-full max-w-full overflow-x-hidden lg:pl-60">
+    <div
+      className={`min-h-screen bg-[#efefef] text-[#1d1d1b] flex flex-col font-sans w-full max-w-full overflow-x-hidden transition-[padding] duration-200 ${
+        menuAberto ? 'lg:pl-60' : ''
+      }`}
+    >
       <Navbar
+        menuAberto={menuAberto}
+        onAlternarMenu={alternarMenu}
         currentTab={currentTab}
         setCurrentTab={setCurrentTab}
         onOpenNewTask={handleOpenNewTask}

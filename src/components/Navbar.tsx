@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 
 interface NavbarProps {
+  menuAberto: boolean;
+  onAlternarMenu: (aberto: boolean) => void;
   currentTab: string;
   setCurrentTab: (tab: string) => void;
   onOpenNewTask: () => void;
@@ -36,6 +38,8 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
+  menuAberto,
+  onAlternarMenu,
   currentTab,
   setCurrentTab,
   onOpenNewTask,
@@ -209,10 +213,12 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      {/* Coluna de navegação: fixa à esquerda no computador */}
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-60 flex-col bg-[#1d1d1b] text-white border-r border-neutral-800">
-        {listaNavegacao}
-      </aside>
+      {/* Computador: a lista abre pelo ☰ e fica aberta até ser recolhida */}
+      {menuAberto && (
+        <aside className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-60 flex-col bg-[#1d1d1b] text-white border-r border-neutral-800">
+          {listaNavegacao}
+        </aside>
+      )}
 
       {/* No celular, a mesma lista abre por cima, pelo botão ☰ */}
       {mobileMenuOpen && (
@@ -225,13 +231,19 @@ export const Navbar: React.FC<NavbarProps> = ({
       <header className="sticky top-0 z-30 bg-[#1d1d1b] text-white border-b border-neutral-800 shadow-md w-full">
         <div className="flex items-center justify-between h-16 gap-2 sm:gap-3 px-2 sm:px-4 lg:px-6">
           <div className="flex items-center gap-2 min-w-0">
-            {/* ☰ só no celular */}
+            {/* ☰ abre/recolhe a lista (no celular, abre por cima da tela) */}
             <button
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors shrink-0"
-              aria-label="Abrir menu"
+              onClick={() => {
+                if (window.matchMedia('(min-width: 1024px)').matches) onAlternarMenu(!menuAberto);
+                else setMobileMenuOpen(true);
+              }}
+              className="p-2 rounded-xl text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors shrink-0"
+              aria-label={menuAberto ? 'Recolher menu' : 'Abrir menu'}
+              aria-expanded={menuAberto}
+              title={menuAberto ? 'Recolher menu' : 'Abrir menu'}
             >
-              <Menu className="w-5 h-5" />
+              <Menu className={`w-5 h-5 ${menuAberto ? 'lg:hidden' : ''}`} />
+              {menuAberto && <X className="w-5 h-5 hidden lg:block" />}
             </button>
             <GlobalSearch onSelectTask={onSelectTask} onNavigateTab={setCurrentTab} onSelectClient={onSelectClient} />
           </div>
@@ -251,28 +263,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </button>
 
-            {/* Ação rápida */}
-            {role === 'cliente' ? (
-              <button
-                onClick={onOpenNewRequest}
-                className="flex items-center gap-1 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider shrink-0"
-              >
-                <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Nova Solicitação</span>
-                <span className="sm:hidden">Pedir</span>
-              </button>
-            ) : role === 'admin' ? (
-              <button
-                onClick={onOpenNewTask}
-                className="flex items-center gap-1 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider shrink-0"
-              >
-                <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Demanda</span>
-                <span className="sm:hidden">Criar</span>
-              </button>
-            ) : null}
-
-            {/* Quem está logado / cliente em foco */}
+            {/* Quem está logado */}
             {role === 'cliente' ? (
               <div
                 className="hidden sm:flex items-center gap-1.5 bg-neutral-900 border border-neutral-700/80 rounded-full px-3 py-1.5 text-xs text-[#cfd53f] font-bold max-w-[200px] shrink-0"
@@ -289,25 +280,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
                 <span className="truncate">{currentUser?.nome || 'Equipe VIC'}</span>
               </div>
-            ) : (
-              <div className="hidden sm:flex items-center bg-neutral-900 border border-neutral-700 rounded-full px-2 py-1 text-xs max-w-[190px] shrink-0">
-                <select
-                  value={`cliente_${activeClientId}`}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val.startsWith('cliente_')) setActiveClientId(parseInt(val.replace('cliente_', ''), 10));
-                  }}
-                  className="bg-transparent text-white font-medium text-xs focus:outline-none cursor-pointer w-full truncate pr-1"
-                  title="Cliente em foco no painel"
-                >
-                  {clients.map((c) => (
-                    <option key={c.id} value={`cliente_${c.id}`} className="bg-[#1d1d1b] text-white">
-                      {c.nome_empresa}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            ) : null}
 
             {/* Logo no canto direito */}
             <button
