@@ -41,9 +41,14 @@ export interface TaskComment {
   id: string;
   autor_tipo: 'admin' | 'equipe' | 'cliente';
   autor_nome: string;
+  autor_uid?: string;
   texto: string;
   criado_em: string;
+  ts?: number; // momento da criação (ms), usado para ordenar
   publico: boolean;
+  // Só nos comentários internos, que ficam na coleção separada "comentarios_internos".
+  taskId?: number;
+  cliente_id?: number;
 }
 
 export interface UploadedAttachment {
@@ -186,13 +191,17 @@ export interface AppNotification {
   actionTab?: string;
 }
 
+// Cada arquivo da jornada é um documento em "jornada_arquivos" (o cliente só recebe os públicos).
 export interface JornadaArquivo {
   id?: string;
+  stepId?: number;
+  cliente_id?: number;
   nome: string;
   url: string;
   publico: boolean;
   tipo?: 'link' | 'arquivo';
   criado_em?: string;
+  ts?: number;
 }
 
 export interface JornadaStep {

@@ -83,6 +83,23 @@ beforeEach(async () => {
 
     await setDoc(doc(db, 'notifications/n1'), { id: 'n1', title: 'Para cliente 1', targetRoles: ['cliente', 'admin'], targetClientId: 1 });
     await setDoc(doc(db, 'notifications/n2'), { id: 'n2', title: 'Interna', targetRoles: ['admin', 'equipe'], targetClientId: 1 });
+    await setDoc(doc(db, 'notifications/n3'), { id: 'n3', title: 'Interna TORC', targetRoles: ['admin', 'equipe'], targetClientId: 2 });
+
+    // Bia (equipe 2) cuida só do cliente 1.
+    await setDoc(doc(db, 'team/2'), { id: 2, nome: 'Bia', clientes_ids: [1] });
+
+    await setDoc(doc(db, 'comentarios_internos/ci1'), { id: 'ci1', taskId: 101, cliente_id: 1, publico: false, autor_uid: 'u-equipe', texto: 'interno' });
+    await setDoc(doc(db, 'comentarios_internos/ci2'), { id: 'ci2', taskId: 201, cliente_id: 2, publico: false, autor_uid: 'u-admin', texto: 'interno TORC' });
+
+    await setDoc(doc(db, 'jornada_arquivos/f1'), { id: 'f1', stepId: 101, cliente_id: 1, publico: true, nome: 'Manual.pdf' });
+    await setDoc(doc(db, 'jornada_arquivos/f2'), { id: 'f2', stepId: 101, cliente_id: 1, publico: false, nome: 'Custos internos.pdf' });
+
+    await setDoc(doc(db, 'internal_tasks/it1'), { id: 1, equipe_id: 2, titulo: 'Da Bia', status: 'pendente' });
+    await setDoc(doc(db, 'internal_tasks/it2'), { id: 2, equipe_id: 3, titulo: 'De outra pessoa', status: 'pendente' });
+
+    await setDoc(doc(db, 'goals/g1'), { id: 1, cliente_id: 1, texto: 'Meta do cliente 1', feito: false });
+    await setDoc(doc(db, 'goals/g2'), { id: 2, equipe_id: 2, texto: 'Meta da Bia', feito: false });
+    await setDoc(doc(db, 'goals/g3'), { id: 3, cliente_id: 2, texto: 'Meta da TORC', feito: false });
   });
 });
 
@@ -201,18 +218,74 @@ describe('cliente', () => {
 });
 
 describe('equipe', () => {
-  it('lê demandas de todos os clientes e muda status/Drive', async () => {
+  it('lê e trabalha só nos clientes vinculados', async () => {
     const db = as('u-equipe');
-    await assertSucceeds(getDocs(collection(db, 'tasks')));
-    await assertSucceeds(updateDoc(doc(db, 'tasks/201'), { status: 'aprovacao_final', link_drive: 'https://drive' }));
+    await assertSucceeds(getDoc(doc(db, 'clients/1')));
+    await assertSucceeds(getDocs(query(collection(db, 'tasks'), where('cliente_id', 'in', [1]))));
+    await assertSucceeds(updateDoc(doc(db, 'tasks/101'), { status: 'design', link_drive: 'https://drive' }));
+    await assertFails(getDoc(doc(db, 'clients/2')));
+    await assertFails(getDoc(doc(db, 'tasks/201')));
+    await assertFails(getDocs(collection(db, 'tasks')));
+    await assertFails(getDocs(query(collection(db, 'tasks'), where('cliente_id', 'in', [1, 2]))));
+    await assertFails(updateDoc(doc(db, 'tasks/201'), { status: 'aprovacao_final' }));
   });
   it('não muda conteúdo, não exclui, não mexe em clientes nem cria contas', async () => {
     const db = as('u-equipe');
-    await assertFails(updateDoc(doc(db, 'tasks/201'), { nome: 'Outro nome' }));
-    await assertFails(deleteDoc(doc(db, 'tasks/201')));
+    await assertFails(updateDoc(doc(db, 'tasks/101'), { nome: 'Outro nome' }));
+    await assertFails(deleteDoc(doc(db, 'tasks/101')));
     await assertFails(updateDoc(doc(db, 'clients/1'), { etapa_workflow: 'captacao' }));
     await assertFails(setDoc(doc(db, 'users/novo'), { role: 'admin' }));
     await assertFails(updateDoc(doc(db, 'users/u-equipe'), { role: 'admin' }));
+  });
+  it('comentário na demanda tem que ser público; o interno vai para a coleção separada', async () => {
+    const db = as('u-equipe');
+    await assertSucceeds(updateDoc(doc(db, 'tasks/101'), { comentarios: arrayUnion(comentario('equipe', true)) }));
+    await assertFails(updateDoc(doc(db, 'tasks/101'), { comentarios: arrayUnion(comentario('equipe', false)) }));
+    await assertSucceeds(
+      setDoc(doc(db, 'comentarios_internos/novo'), { taskId: 101, cliente_id: 1, publico: false, autor_uid: 'u-equipe', texto: 'x' })
+    );
+    await assertFails(
+      setDoc(doc(db, 'comentarios_internos/outro'), { taskId: 201, cliente_id: 2, publico: false, autor_uid: 'u-equipe', texto: 'x' })
+    );
+    await assertSucceeds(getDoc(doc(db, 'comentarios_internos/ci1')));
+    await assertFails(getDoc(doc(db, 'comentarios_internos/ci2')));
+    await assertSucceeds(deleteDoc(doc(db, 'comentarios_internos/ci1')));
+  });
+  it('vê só as próprias demandas internas e metas', async () => {
+    const db = as('u-equipe');
+    await assertSucceeds(getDoc(doc(db, 'internal_tasks/it1')));
+    await assertFails(getDoc(doc(db, 'internal_tasks/it2')));
+    await assertSucceeds(updateDoc(doc(db, 'internal_tasks/it1'), { status: 'fazendo' }));
+    await assertFails(updateDoc(doc(db, 'internal_tasks/it1'), { titulo: 'Mudei' }));
+    await assertSucceeds(getDoc(doc(db, 'goals/g1')));
+    await assertSucceeds(getDoc(doc(db, 'goals/g2')));
+    await assertFails(getDoc(doc(db, 'goals/g3')));
+    await assertSucceeds(updateDoc(doc(db, 'goals/g2'), { feito: true }));
+    await assertFails(setDoc(doc(db, 'goals/nova'), { id: 9, equipe_id: 2, texto: 'x' }));
+  });
+  it('notificações só dos clientes vinculados', async () => {
+    const db = as('u-equipe');
+    await assertSucceeds(getDoc(doc(db, 'notifications/n2')));
+    await assertFails(getDoc(doc(db, 'notifications/n3')));
+  });
+});
+
+describe('itens internos nunca chegam ao cliente', () => {
+  it('cliente não lê comentários internos', async () => {
+    const db = as('u-c1');
+    await assertFails(getDoc(doc(db, 'comentarios_internos/ci1')));
+    await assertFails(getDocs(query(collection(db, 'comentarios_internos'), where('cliente_id', '==', 1))));
+    await assertFails(setDoc(doc(db, 'comentarios_internos/x'), { taskId: 101, cliente_id: 1, publico: false, autor_uid: 'u-c1' }));
+  });
+  it('cliente só lê arquivos públicos da jornada', async () => {
+    const db = as('u-c1');
+    await assertSucceeds(getDoc(doc(db, 'jornada_arquivos/f1')));
+    await assertFails(getDoc(doc(db, 'jornada_arquivos/f2')));
+    await assertSucceeds(
+      getDocs(query(collection(db, 'jornada_arquivos'), where('cliente_id', '==', 1), where('publico', '==', true)))
+    );
+    await assertFails(getDocs(query(collection(db, 'jornada_arquivos'), where('cliente_id', '==', 1))));
+    await assertFails(updateDoc(doc(db, 'jornada_arquivos/f2'), { publico: true }));
   });
 });
 

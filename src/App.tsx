@@ -155,12 +155,16 @@ const AppContent: React.FC = () => {
       </main>
 
       {/* Task Inspection / Creation Modal */}
-      <TaskModal
-        task={selectedTask}
-        isOpen={isTaskModalOpen}
-        onClose={() => setIsTaskModalOpen(false)}
-        isNew={isNewTask}
-      />
+      {/* Montado a cada abertura (key) para o formulário sempre começar com os dados da demanda certa */}
+      {isTaskModalOpen && (
+        <TaskModal
+          key={isNewTask ? 'nova' : `demanda-${selectedTask?.id}`}
+          task={selectedTask}
+          isOpen={isTaskModalOpen}
+          onClose={() => setIsTaskModalOpen(false)}
+          isNew={isNewTask}
+        />
+      )}
 
       {/* Notifications Drawer */}
       <NotificationDrawer

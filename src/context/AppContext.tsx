@@ -15,6 +15,7 @@ import {
   ClientRequest,
   AuditLogEntry,
   TaskComment,
+  JornadaArquivo,
   STATUS_META,
 } from '../types';
 import { newClientJornadaSteps } from '../mockData';
@@ -39,6 +40,7 @@ import {
   arrayUnion,
   arrayRemove,
   Query,
+  QueryConstraint,
   DocumentReference,
 } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
@@ -192,6 +194,45 @@ function listen<T>(
   );
 }
 
+const byIdAsc = (a: { id: number }, b: { id: number }) => a.id - b.id;
+const byIdDesc = (a: { id: number }, b: { id: number }) => b.id - a.id;
+
+// Assina "campo in [ids]" em blocos de 30 (limite do Firestore) e junta os resultados.
+function listenInChunks<T>(
+  name: string,
+  field: string,
+  ids: number[],
+  setter: (list: T[]) => void,
+  sort?: (a: T, b: T) => number,
+  extra: QueryConstraint[] = []
+): Array<() => void> {
+  if (ids.length === 0) {
+    setter([]);
+    return [];
+  }
+  const chunks: number[][] = [];
+  for (let i = 0; i < ids.length; i += 30) chunks.push(ids.slice(i, i + 30));
+  const parts: T[][] = chunks.map(() => []);
+  const emit = () => {
+    const all = parts.flat();
+    if (sort) all.sort(sort);
+    setter(all);
+  };
+  return chunks.map((chunk, i) =>
+    listen<T>(query(collection(db, name), where(field, 'in', chunk), ...extra), name, (list) => {
+      parts[i] = list;
+      emit();
+    })
+  );
+}
+
+// Ordem dos comentários/arquivos: pelo momento de criação; os antigos (sem ts) mantêm a ordem gravada.
+const byTs = <T extends { ts?: number }>(list: T[]) =>
+  list
+    .map((item, i) => ({ item, i }))
+    .sort((a, b) => (a.item.ts ?? a.i) - (b.item.ts ?? b.i))
+    .map(({ item }) => item);
+
 // Assina um documento só (ex.: o cadastro do próprio cliente).
 function listenDoc<T>(ref: DocumentReference, path: string, setter: (list: T[]) => void) {
   return onSnapshot(
@@ -213,26 +254,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Data States (sincronizados com o Firestore; nada fica salvo no navegador)
   const [clients, setClients] = useState<Client[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [rawTasks, setTasks] = useState<Task[]>([]);
+  const [internalComments, setInternalComments] = useState<TaskComment[]>([]);
   const [requests, setRequests] = useState<ClientRequest[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [internalTasks, setInternalTasks] = useState<InternalTask[]>([]);
-  const [goals, setGoals] = useState<ChecklistGoal[]>([]);
-  const [jornada, setJornada] = useState<JornadaStep[]>([]);
+  const [clientGoals, setGoals] = useState<ChecklistGoal[]>([]);
+  const [goalsEquipe, setGoalsEquipe] = useState<ChecklistGoal[]>([]);
+  const [rawJornada, setJornada] = useState<JornadaStep[]>([]);
+  const [jornadaArquivos, setJornadaArquivos] = useState<JornadaArquivo[]>([]);
   const [rawNotifications, setRawNotifications] = useState<AppNotification[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
   const resetData = () => {
     setClients([]);
     setTasks([]);
+    setInternalComments([]);
     setRequests([]);
     setTeam([]);
     setInternalTasks([]);
     setGoals([]);
+    setGoalsEquipe([]);
     setJornada([]);
+    setJornadaArquivos([]);
     setRawNotifications([]);
     setAuditLogs([]);
   };
+
+  // Demandas com os comentários públicos (no próprio documento) + os internos (coleção à parte, só agência).
+  const tasks = useMemo(() => {
+    if (internalComments.length === 0) return rawTasks;
+    const porTarefa = new Map<number, TaskComment[]>();
+    internalComments.forEach((c) => {
+      if (c.taskId == null) return;
+      porTarefa.set(c.taskId, [...(porTarefa.get(c.taskId) || []), c]);
+    });
+    return rawTasks.map((t) =>
+      porTarefa.has(t.id) ? { ...t, comentarios: byTs([...(t.comentarios || []), ...porTarefa.get(t.id)!]) } : t
+    );
+  }, [rawTasks, internalComments]);
+
+  // Etapas da jornada com os arquivos de cada uma (coleção "jornada_arquivos").
+  const jornada = useMemo(() => {
+    const porEtapa = new Map<number, JornadaArquivo[]>();
+    jornadaArquivos.forEach((a) => {
+      if (a.stepId == null) return;
+      porEtapa.set(a.stepId, [...(porEtapa.get(a.stepId) || []), a]);
+    });
+    return rawJornada.map((s) => ({ ...s, arquivos: byTs(porEtapa.get(s.id) || []) }));
+  }, [rawJornada, jornadaArquivos]);
+
+  const goals = useMemo(() => {
+    const seen = new Set<number>();
+    return [...clientGoals, ...goalsEquipe]
+      .filter((g) => (seen.has(g.id) ? false : (seen.add(g.id), true)))
+      .sort(byIdDesc);
+  }, [clientGoals, goalsEquipe]);
 
   // Sessão: ao entrar/sair, carrega o perfil do usuário logado.
   useEffect(() => {
@@ -289,24 +366,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   // Assinaturas em tempo real, de acordo com o papel.
-  // O cliente só pede ao banco o que é dele (as regras do Firestore recusam o resto).
-  const profileKey = currentUser ? `${currentUser.id}:${currentUser.role}:${currentUser.cliente_id ?? ''}` : '';
+  // Cada papel só pede ao banco o que pode ver (as regras do Firestore recusam o resto):
+  // cliente → só o que é dele; equipe → só os clientes vinculados; admin → tudo.
+  const profileKey = currentUser ? `${currentUser.id}:${currentUser.role}:${currentUser.cliente_id ?? ''}:${currentUser.equipe_id ?? ''}` : '';
+
+  // 1) Dados que não dependem da lista de clientes.
   useEffect(() => {
     if (!currentUser) return;
-    const byIdAsc = (a: { id: number }, b: { id: number }) => a.id - b.id;
-    const byIdDesc = (a: { id: number }, b: { id: number }) => b.id - a.id;
     const unsubs: Array<() => void> = [];
+    unsubs.push(listen<TeamMember>(collection(db, 'team'), 'team', setTeam, byIdAsc));
 
     if (currentUser.role === 'cliente') {
       const cid = currentUser.cliente_id ?? -1;
-      const mine = (name: string, field = 'cliente_id') => query(collection(db, name), where(field, '==', cid));
+      const mine = (name: string) => query(collection(db, name), where('cliente_id', '==', cid));
 
       unsubs.push(listenDoc<Client>(doc(db, 'clients', String(cid)), 'clients', setClients));
       unsubs.push(listen<Task>(mine('tasks'), 'tasks', setTasks, byIdDesc));
       unsubs.push(listen<ClientRequest>(mine('requests'), 'requests', setRequests, byIdDesc));
-      unsubs.push(listen<TeamMember>(collection(db, 'team'), 'team', setTeam, byIdAsc));
       unsubs.push(listen<ChecklistGoal>(mine('goals'), 'goals', setGoals, byIdDesc));
       unsubs.push(listen<JornadaStep>(mine('jornada'), 'jornada', setJornada, byIdAsc));
+      unsubs.push(
+        listen<JornadaArquivo>(
+          query(collection(db, 'jornada_arquivos'), where('cliente_id', '==', cid), where('publico', '==', true)),
+          'jornada_arquivos',
+          setJornadaArquivos
+        )
+      );
       unsubs.push(
         listen<AppNotification>(
           query(
@@ -318,25 +403,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setRawNotifications
         )
       );
-    } else {
-      unsubs.push(listen<Client>(collection(db, 'clients'), 'clients', setClients, byIdAsc));
-      unsubs.push(listen<Task>(collection(db, 'tasks'), 'tasks', setTasks, byIdDesc));
-      unsubs.push(listen<ClientRequest>(collection(db, 'requests'), 'requests', setRequests, byIdDesc));
-      unsubs.push(listen<TeamMember>(collection(db, 'team'), 'team', setTeam, byIdAsc));
+    } else if (currentUser.role === 'admin') {
       unsubs.push(listen<InternalTask>(collection(db, 'internal_tasks'), 'internal_tasks', setInternalTasks, byIdDesc));
       unsubs.push(listen<ChecklistGoal>(collection(db, 'goals'), 'goals', setGoals, byIdDesc));
-      unsubs.push(listen<JornadaStep>(collection(db, 'jornada'), 'jornada', setJornada, byIdAsc));
+    } else {
+      // Equipe: as próprias demandas internas e as metas atribuídas a ela.
+      const eid = currentUser.equipe_id ?? -1;
       unsubs.push(
-        listen<AppNotification>(
-          query(collection(db, 'notifications'), where('targetRoles', 'array-contains', currentUser.role)),
-          'notifications',
-          setRawNotifications
+        listen<InternalTask>(
+          query(collection(db, 'internal_tasks'), where('equipe_id', '==', eid)),
+          'internal_tasks',
+          setInternalTasks,
+          byIdDesc
         )
       );
       unsubs.push(
-        listen<AuditLogEntry>(collection(db, 'audit_logs'), 'audit_logs', setAuditLogs, (a, b) =>
-          b.timestamp.localeCompare(a.timestamp)
-        )
+        listen<ChecklistGoal>(query(collection(db, 'goals'), where('equipe_id', '==', eid)), 'goals', setGoalsEquipe, byIdDesc)
       );
     }
 
@@ -346,6 +428,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileKey]);
+
+  // Clientes vinculados à pessoa da equipe logada (vem do cadastro em "team").
+  const equipeClientIds = useMemo(() => {
+    if (currentUser?.role !== 'equipe') return [] as number[];
+    const me = team.find((t) => t.id === currentUser.equipe_id);
+    return [...(me?.clientes_ids || [])].sort((a, b) => a - b);
+  }, [team, currentUser]);
+  const staffScopeKey =
+    currentUser?.role === 'admin' ? `admin:${currentUser.id}` : currentUser?.role === 'equipe' ? `equipe:${equipeClientIds.join(',')}` : '';
+
+  // 2) Dados por cliente para a agência (admin: tudo; equipe: só os clientes vinculados).
+  useEffect(() => {
+    if (!currentUser || currentUser.role === 'cliente') return;
+    const unsubs: Array<() => void> = [];
+    const isAdminScope = currentUser.role === 'admin';
+
+    // Admin assina a coleção inteira; equipe assina em blocos de até 30 clientes ("in").
+    const byClient = <T,>(
+      name: string,
+      field: string,
+      setter: (list: T[]) => void,
+      sort?: (a: T, b: T) => number,
+      extra: QueryConstraint[] = []
+    ) => {
+      if (isAdminScope) {
+        unsubs.push(listen<T>(query(collection(db, name), ...extra), name, setter, sort));
+      } else {
+        unsubs.push(...listenInChunks<T>(name, field, equipeClientIds, setter, sort, extra));
+      }
+    };
+
+    byClient<Client>('clients', 'id', setClients, byIdAsc);
+    byClient<Task>('tasks', 'cliente_id', setTasks, byIdDesc);
+    byClient<ClientRequest>('requests', 'cliente_id', setRequests, byIdDesc);
+    byClient<JornadaStep>('jornada', 'cliente_id', setJornada, byIdAsc);
+    byClient<JornadaArquivo>('jornada_arquivos', 'cliente_id', setJornadaArquivos);
+    byClient<TaskComment>('comentarios_internos', 'cliente_id', setInternalComments);
+    byClient<AppNotification>('notifications', 'targetClientId', setRawNotifications, undefined, [
+      where('targetRoles', 'array-contains', currentUser.role),
+    ]);
+    byClient<AuditLogEntry>('audit_logs', 'clientId', setAuditLogs, (a, b) => b.timestamp.localeCompare(a.timestamp));
+    if (!isAdminScope) byClient<ChecklistGoal>('goals', 'cliente_id', setGoals, byIdDesc);
+
+    return () => unsubs.forEach((u) => u());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staffScopeKey]);
 
   const setActiveClientId = (id: number) => {
     if (role === 'cliente') {
@@ -546,7 +674,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             autor_tipo: role,
             autor_nome: activeStaffName,
             texto: `Aprovação confirmada: "${feedback}"`,
-            criado_em: agora(),
+            criado_em: agora(), ts: Date.now(), autor_uid: currentUser?.id,
             publico: true,
           }
         : null;
@@ -604,7 +732,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       autor_tipo: role,
       autor_nome: activeStaffName,
       texto: `Solicitação de ajustes: ${feedback}`,
-      criado_em: agora(),
+      criado_em: agora(), ts: Date.now(), autor_uid: currentUser?.id,
       publico: true,
     };
 
@@ -741,7 +869,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           autor_tipo: 'cliente',
           autor_nome: client?.nome_empresa || 'Cliente',
           texto: `Nova solicitação enviada. Prazo desejado: ${data.previsao_entrega || 'A definir'}`,
-          criado_em: agora(),
+          criado_em: agora(), ts: Date.now(), autor_uid: currentUser?.id,
           publico: true,
         },
       ],
@@ -816,13 +944,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       autor_nome: activeStaffName,
       texto,
       criado_em: agora(),
+      ts: Date.now(),
+      autor_uid: currentUser?.id,
       publico: isPublic,
     };
 
-    const taskRef = doc(db, 'tasks', String(taskId));
-    await setDoc(taskRef, { comentarios: arrayUnion(newComment) }, { merge: true }).catch((err) =>
-      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
-    );
+    if (isPublic) {
+      const taskRef = doc(db, 'tasks', String(taskId));
+      await setDoc(taskRef, { comentarios: arrayUnion(newComment) }, { merge: true }).catch((err) =>
+        handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+      );
+    } else {
+      // Comentário interno fica fora do documento da demanda: o cliente nunca o recebe.
+      await setDoc(doc(db, 'comentarios_internos', newComment.id), {
+        ...newComment,
+        taskId,
+        cliente_id: targetTask.cliente_id,
+      }).catch((err) => handleFirestoreError(err, OperationType.CREATE, 'comentarios_internos'));
+    }
 
     const client = clients.find((c) => c.id === targetTask.cliente_id);
     addNotification({
@@ -939,6 +1078,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const newTask: InternalTask = {
       id: newId,
       ...data,
+      // Quem é da equipe só cria demandas internas para si mesmo.
+      equipe_id: role === 'equipe' ? currentUser?.equipe_id : data.equipe_id,
       status: 'pendente',
       autor_nome: activeStaffName,
       criado_em: new Date().toISOString().split('T')[0],
@@ -990,15 +1131,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const step = jornada.find((j) => j.id === stepId);
     if (!step) return;
 
-    const newFile = {
+    const newFile: JornadaArquivo = {
       ...file,
       id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      stepId,
+      cliente_id: step.cliente_id,
       criado_em: new Date().toISOString().split('T')[0],
+      ts: Date.now(),
     };
 
-    const jRef = doc(db, 'jornada', String(stepId));
-    await setDoc(jRef, { arquivos: arrayUnion(newFile) }, { merge: true }).catch((err) =>
-      handleFirestoreError(err, OperationType.UPDATE, 'jornada')
+    await setDoc(doc(db, 'jornada_arquivos', newFile.id!), newFile).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'jornada_arquivos')
     );
 
     const client = clients.find((c) => c.id === step.cliente_id);
@@ -1017,10 +1160,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const step = jornada.find((j) => j.id === stepId);
     if (!step) return;
 
-    const updatedFiles = (step.arquivos || []).filter((_, idx) => idx !== fileIndex);
-    const jRef = doc(db, 'jornada', String(stepId));
-    await setDoc(jRef, { arquivos: updatedFiles }, { merge: true }).catch((err) =>
-      handleFirestoreError(err, OperationType.UPDATE, 'jornada')
+    // A tela informa a posição na lista da etapa; cada arquivo é um documento próprio.
+    const file = (step.arquivos || [])[fileIndex];
+    if (!file?.id) return;
+    await deleteDoc(doc(db, 'jornada_arquivos', file.id)).catch((err) =>
+      handleFirestoreError(err, OperationType.DELETE, 'jornada_arquivos')
     );
   };
 
@@ -1028,12 +1172,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const step = jornada.find((j) => j.id === stepId);
     if (!step) return;
 
-    const updatedFiles = (step.arquivos || []).map((f, idx) =>
-      idx === fileIndex ? { ...f, publico: !f.publico } : f
-    );
-    const jRef = doc(db, 'jornada', String(stepId));
-    await setDoc(jRef, { arquivos: updatedFiles }, { merge: true }).catch((err) =>
-      handleFirestoreError(err, OperationType.UPDATE, 'jornada')
+    const file = (step.arquivos || [])[fileIndex];
+    if (!file?.id) return;
+    await setDoc(doc(db, 'jornada_arquivos', file.id), { publico: !file.publico }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'jornada_arquivos')
     );
   };
 

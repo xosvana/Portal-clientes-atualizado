@@ -29,9 +29,10 @@ interface TaskModalProps {
   isNew?: boolean;
 }
 
-export const TaskModal: React.FC<TaskModalProps> = ({ task, isOpen, onClose, isNew = false }) => {
+export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, onClose, isNew = false }) => {
   const {
     role,
+    tasks,
     clients,
     activeStaffName,
     createTask,
@@ -48,6 +49,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, isOpen, onClose, isN
     canViewInternalComments,
     currentTeamMember,
   } = useApp();
+
+  // Versão sempre atualizada da demanda (comentários e anexos chegam em tempo real).
+  const task = (taskProp && tasks.find((t) => t.id === taskProp.id)) || taskProp;
 
   const [clientId, setClientId] = useState<number>(task?.cliente_id || clients[0]?.id || 1);
   const [nome, setNome] = useState(task?.nome || '');

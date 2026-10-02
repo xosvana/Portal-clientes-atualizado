@@ -2,7 +2,8 @@
   "firestore": [
     {
       "database": "ai-studio-portalclientes-006632bb-544c-4d00-8b37-c43e75f0fb43",
-      "rules": "firestore.rules"
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
     }
   ],
   "hosting": {

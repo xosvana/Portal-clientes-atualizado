@@ -10,8 +10,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "dev:emulador": "firebase emulators:exec --only firestore,auth --project demo-portal-vic \"vite --port 3000 --mode emulador\"",
     "test:rules": "firebase emulators:exec --only firestore --project demo-portal-vic \"vitest run tests\"",
-    "deploy:rules": "firebase deploy --only firestore:rules",
-    "deploy": "npm run lint && npm run build && firebase deploy --only firestore:rules,hosting"
+    "deploy:rules": "firebase deploy --only firestore",
+    "deploy": "npm run lint && npm run build && firebase deploy --only firestore,hosting"
   },
   "dependencies": {
     "firebase": "^12.19.0",

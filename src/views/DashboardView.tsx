@@ -119,7 +119,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const handleAddGoal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newGoalText.trim()) return;
-    createGoal(newGoalText, undefined, role === 'cliente' ? activeClientId : undefined);
+    // Metas são criadas pela administração para o cliente selecionado no painel.
+    createGoal(newGoalText, undefined, activeClientId);
     setNewGoalText('');
     setShowNewGoalInput(false);
   };
@@ -508,7 +509,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {role === 'cliente' ? 'Metas alinhadas com a VIC' : 'Metas e marcos estratégicos'}
                 </p>
               </div>
-              {role !== 'cliente' && (
+              {role === 'admin' && (
                 <button
                   onClick={() => setShowNewGoalInput(!showNewGoalInput)}
                   className="p-1 rounded-full text-neutral-600 hover:text-black hover:bg-neutral-100"

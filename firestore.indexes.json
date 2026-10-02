@@ -1,0 +1,21 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "notifications",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "targetRoles", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "targetClientId", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "jornada_arquivos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "cliente_id", "order": "ASCENDING" },
+        { "fieldPath": "publico", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

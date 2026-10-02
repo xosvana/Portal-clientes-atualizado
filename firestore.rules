@@ -2,7 +2,9 @@ rules_version = '2';
 
 // Regras de acesso do Portal VIC Brands.
 // Papéis vêm do perfil em /users/{uid} (role: admin | equipe | cliente).
-// O cliente só enxerga e altera o que tem o próprio cliente_id.
+// - Admin: tudo.
+// - Equipe: só os clientes vinculados a ela em /team/{equipe_id}.clientes_ids.
+// - Cliente: só o que tem o próprio cliente_id (e nunca o que é interno da agência).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -23,14 +25,28 @@ service cloud.firestore {
 
     function isAdmin() { return isActive() && me().role == 'admin'; }
 
+    function isEquipe() { return isActive() && me().role == 'equipe'; }
+
     function isStaff() { return isActive() && me().role in ['admin', 'equipe']; }
 
     function isClient() { return isActive() && me().role == 'cliente'; }
 
     function myClientId() { return me().cliente_id; }
 
-    // Cliente dono do documento (cliente_id do documento == cliente do usuário).
+    function myEquipeId() { return me().get('equipe_id', -1); }
+
+    function equipeClients() {
+      return get(/databases/$(database)/documents/team/$(string(myEquipeId()))).data.get('clientes_ids', []);
+    }
+
+    // Cliente dono do documento.
     function ownsClient(cid) { return isClient() && cid == myClientId(); }
+
+    // Agência com acesso a este cliente (admin sempre; equipe só se vinculada).
+    function staffFor(cid) { return isAdmin() || (isEquipe() && cid in equipeClients()); }
+
+    // Qualquer um com acesso a este cliente.
+    function canSeeClient(cid) { return staffFor(cid) || ownsClient(cid); }
 
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
 
@@ -62,7 +78,7 @@ service cloud.firestore {
 
     // ---------- Clientes ----------
     match /clients/{clientId} {
-      allow read: if isStaff() || ownsClient(resource.data.id);
+      allow read: if canSeeClient(resource.data.id);
       allow write: if isAdmin();
     }
 
@@ -73,8 +89,9 @@ service cloud.firestore {
     }
 
     // ---------- Demandas ----------
+    // Comentários dentro da demanda são sempre públicos; os internos ficam em /comentarios_internos.
     match /tasks/{taskId} {
-      allow read: if isStaff() || ownsClient(resource.data.cliente_id);
+      allow read: if canSeeClient(resource.data.cliente_id);
 
       allow create: if isAdmin()
         || (ownsClient(request.resource.data.cliente_id)
@@ -83,13 +100,15 @@ service cloud.firestore {
             && clientIsReleased(request.resource.data.cliente_id));
 
       allow update: if isAdmin()
-        // Equipe: só status, Drive, anexos e comentários (não muda cliente nem conteúdo).
-        || (isStaff() && changed().hasOnly(['status', 'link_drive', 'arquivos', 'comentarios']))
-        // Cliente: aprovar / pedir ajustes nas etapas de aprovação, e comentar em público.
+        // Equipe (do cliente): só status, Drive, anexos e comentários públicos.
+        || (staffFor(resource.data.cliente_id)
+            && changed().hasOnly(['status', 'link_drive', 'arquivos', 'comentarios'])
+            && publicCommentOk(['admin', 'equipe']))
+        // Cliente: aprovar / pedir ajustes nas etapas de aprovação, e comentar.
         || (ownsClient(resource.data.cliente_id)
             && changed().hasOnly(['status', 'comentarios'])
             && clientStatusChangeOk()
-            && clientCommentOk());
+            && publicCommentOk(['cliente']));
 
       allow delete: if isAdmin();
     }
@@ -102,41 +121,64 @@ service cloud.firestore {
         || (before == 'aprovacao_final' && after in ['programar', 'correcao_design']);
     }
 
-    function clientCommentOk() {
+    // Se mexeu nos comentários: acrescentou exatamente um, público, de um autor permitido.
+    function publicCommentOk(autores) {
       return !('comentarios' in changed())
         || (appendsOne('comentarios')
-            && lastItem('comentarios').autor_tipo == 'cliente'
+            && lastItem('comentarios').autor_tipo in autores
             && lastItem('comentarios').publico == true);
+    }
+
+    // ---------- Comentários internos (nunca chegam ao cliente) ----------
+    match /comentarios_internos/{commentId} {
+      allow read: if staffFor(resource.data.cliente_id);
+      allow create: if staffFor(request.resource.data.cliente_id)
+        && request.resource.data.publico == false
+        && request.resource.data.autor_uid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isAdmin()
+        || (staffFor(resource.data.cliente_id) && resource.data.autor_uid == request.auth.uid);
     }
 
     // ---------- Solicitações dos clientes ----------
     match /requests/{requestId} {
-      allow read: if isStaff() || ownsClient(resource.data.cliente_id);
-      allow create: if isStaff()
+      allow read: if canSeeClient(resource.data.cliente_id);
+      allow create: if staffFor(request.resource.data.cliente_id)
         || (ownsClient(request.resource.data.cliente_id)
             && request.resource.data.status == 'tarefa'
             && clientIsReleased(request.resource.data.cliente_id));
-      allow update: if isStaff();
+      allow update: if staffFor(resource.data.cliente_id);
       allow delete: if isAdmin();
     }
 
     // ---------- Demandas internas da equipe ----------
     match /internal_tasks/{internalTaskId} {
-      allow read, create, update: if isStaff();
+      allow read: if isAdmin() || (isEquipe() && resource.data.get('equipe_id', -2) == myEquipeId());
+      allow create: if isAdmin()
+        || (isEquipe() && request.resource.data.get('equipe_id', -2) == myEquipeId());
+      allow update: if isAdmin()
+        || (isEquipe() && resource.data.get('equipe_id', -2) == myEquipeId()
+            && changed().hasOnly(['status', 'concluido_em']));
       allow delete: if isAdmin();
     }
 
     // ---------- Metas ----------
     match /goals/{goalId} {
-      allow read: if isStaff() || ownsClient(resource.data.get('cliente_id', null));
-      allow create, update: if isStaff();
-      allow delete: if isAdmin();
+      allow read: if isAdmin()
+        || canSeeClient(resource.data.get('cliente_id', null))
+        || (isEquipe() && resource.data.get('equipe_id', -2) == myEquipeId());
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || ((staffFor(resource.data.get('cliente_id', null))
+             || (isEquipe() && resource.data.get('equipe_id', -2) == myEquipeId()))
+            && changed().hasOnly(['feito', 'feito_em']));
     }
 
     // ---------- Jornada / onboarding ----------
     match /jornada/{stepId} {
-      allow read: if isStaff() || ownsClient(resource.data.cliente_id);
-      allow create, update: if isStaff()
+      allow read: if canSeeClient(resource.data.cliente_id);
+      allow create: if isAdmin();
+      allow update: if staffFor(resource.data.cliente_id)
         // Cliente só preenche o briefing, e só até enviar (depois fica travado).
         || (ownsClient(resource.data.cliente_id)
             && resource.data.passo == 'briefing'
@@ -146,22 +188,33 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Arquivos da jornada: o cliente só lê os marcados como públicos.
+    match /jornada_arquivos/{fileId} {
+      allow read: if staffFor(resource.data.cliente_id)
+        || (ownsClient(resource.data.cliente_id) && resource.data.publico == true);
+      allow create, update: if staffFor(request.resource.data.cliente_id);
+      allow delete: if staffFor(resource.data.cliente_id);
+    }
+
     // ---------- Notificações ----------
     match /notifications/{notifId} {
-      allow read: if isStaff()
-        || (ownsClient(resource.data.targetClientId) && 'cliente' in resource.data.targetRoles);
-      allow create: if isStaff() || ownsClient(request.resource.data.targetClientId);
+      allow read: if (isAdmin() && 'admin' in resource.data.targetRoles)
+        || (isEquipe() && 'equipe' in resource.data.targetRoles && staffFor(resource.data.get('targetClientId', null)))
+        || (ownsClient(resource.data.get('targetClientId', null)) && 'cliente' in resource.data.targetRoles);
+      allow create: if isAdmin()
+        || staffFor(request.resource.data.get('targetClientId', null))
+        || ownsClient(request.resource.data.get('targetClientId', null));
       // Cada pessoa só marca como lida / dispensa para si mesma.
-      allow update: if (isStaff()
-          || (ownsClient(resource.data.targetClientId) && 'cliente' in resource.data.targetRoles))
+      allow update: if (canSeeClient(resource.data.get('targetClientId', null))
+          || (isAdmin() && 'admin' in resource.data.targetRoles))
         && changed().hasOnly(['readBy', 'dismissedBy']);
       allow delete: if isAdmin();
     }
 
     // ---------- Log de auditoria (só cresce) ----------
     match /audit_logs/{logId} {
-      allow read: if isStaff();
-      allow create: if (isStaff() || ownsClient(request.resource.data.get('clientId', null)))
+      allow read: if isAdmin() || staffFor(resource.data.get('clientId', null));
+      allow create: if (isAdmin() || canSeeClient(request.resource.data.get('clientId', null)))
         && request.resource.data.actorRole == me().role;
       allow update, delete: if false;
     }
