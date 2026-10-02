@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { formatarData } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { Task, Client, FORMAT_LABELS, STATUS_META } from '../types';
 import {
@@ -297,7 +298,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
                                   {statusInfo.label}
                                 </span>
                                 <span className="text-[11px] text-neutral-400 font-medium">
-                                  {t.data}
+                                  {formatarData(t.data)}
                                 </span>
                                 <ArrowRight className="w-3.5 h-3.5 text-neutral-400 group-hover:text-black transition-colors" />
                               </div>

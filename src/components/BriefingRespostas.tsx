@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatarData } from '../utils/datas';
 import { getBriefingSections, isAnswered } from '../data/briefingQuestions';
 
 interface BriefingRespostasProps {
@@ -44,7 +45,7 @@ export const BriefingRespostas: React.FC<BriefingRespostasProps> = ({ tipo, resp
                     ) : Array.isArray(v) ? (
                       v.join(' · ')
                     ) : (
-                      String(v)
+                      formatarData(String(v))
                     )}
                   </dd>
                 </div>

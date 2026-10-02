@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatarData } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { Task, FORMAT_LABELS } from '../types';
 import {
@@ -94,7 +95,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
           </div>
           <span className="text-xs font-semibold text-neutral-500 flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-neutral-400" />
-            Publicação: {task.data}
+            Publicação: {formatarData(task.data)}
           </span>
         </div>
 
@@ -367,7 +368,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
                 className="p-3 bg-white rounded-2xl border border-neutral-200 hover:border-neutral-300 text-xs transition-colors cursor-pointer space-y-1"
               >
                 <div className="flex items-center justify-between text-[10px]">
-                  <span className="font-bold text-neutral-400">{t.data}</span>
+                  <span className="font-bold text-neutral-400">{formatarData(t.data)}</span>
                   <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.2 rounded">
                     {t.status}
                   </span>

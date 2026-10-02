@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { formatarData } from '../utils/datas';
 import { MessageSquare, FileSpreadsheet, StickyNote, Rss } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Task, FORMAT_LABELS } from '../types';
@@ -178,7 +179,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectTask, onNavigateTab 
                       )}
                       <span>{i.titulo}</span>
                       <span>· {i.autor}</span>
-                      <span>· {i.quando}</span>
+                      <span>· {formatarData(i.quando)}</span>
                     </span>
                     {i.texto && (
                       <span className="block text-sm text-neutral-800 mt-1 whitespace-pre-line line-clamp-3">{i.texto}</span>

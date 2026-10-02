@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatarData } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { AcoesDemanda } from './AcoesDemanda';
 import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META } from '../types';
@@ -653,7 +654,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                           )}
                         </span>
                         <span className="flex items-center gap-1 text-[10px] text-neutral-400">
-                          {comm.criado_em}
+                          {formatarData(comm.criado_em)}
                           {task &&
                             (role === 'admin' ||
                               (!comm.publico && !!comm.autor_uid && comm.autor_uid === currentUser?.id)) && (

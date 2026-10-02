@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatarData } from '../utils/datas';
 import { BarChart3, ExternalLink, Trash2, Plus } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
@@ -137,7 +138,7 @@ export const RelatoriosView: React.FC = () => {
                       </span>
                     )}
                     <span className="block text-sm font-bold text-neutral-900 truncate">{r.titulo}</span>
-                    <span className="text-[11px] text-neutral-400">Publicado em {r.criado_em}</span>
+                    <span className="text-[11px] text-neutral-400">Publicado em {formatarData(r.criado_em)}</span>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <a

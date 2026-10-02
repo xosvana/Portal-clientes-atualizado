@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatarData } from '../utils/datas';
 import { MessageSquare, Send, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { JornadaStep } from '../types';
@@ -41,7 +42,7 @@ export const ComentariosEtapa: React.FC<{ step: JornadaStep }> = ({ step }) => {
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-neutral-800">
                     {c.autor_nome}
-                    <span className="font-normal text-neutral-400"> · {c.criado_em}</span>
+                    <span className="font-normal text-neutral-400"> · {formatarData(c.criado_em)}</span>
                   </span>
                   {podeExcluir && (
                     <button

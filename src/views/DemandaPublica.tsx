@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { formatarData } from '../utils/datas';
 import { doc, getDoc } from 'firebase/firestore';
 import { ExternalLink, FileText } from 'lucide-react';
 import { db } from '../firebase';
@@ -56,7 +57,7 @@ export const DemandaPublica: React.FC<{ token: string }> = ({ token }) => {
               <h1 className="font-display text-2xl sm:text-3xl uppercase tracking-tight leading-tight">{dados.nome}</h1>
               {dados.data && (
                 <p className="text-xs text-neutral-500">
-                  Publicação prevista: {new Date(`${dados.data}T12:00:00`).toLocaleDateString('pt-BR')}
+                  Publicação prevista: {formatarData(dados.data)}
                 </p>
               )}
             </div>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatarData } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { NotasPainel } from '../components/NotasPainel';
 import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
@@ -453,7 +454,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                         <span className="text-xs font-semibold text-neutral-600 bg-white px-2.5 py-1 rounded-lg border border-neutral-200">
-                          Data: {task.data}
+                          Data: {formatarData(task.data)}
                         </span>
                         <button
                           onClick={(e) => {
@@ -516,7 +517,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       >
                         {statusInfo.label}
                       </span>
-                      <span className="text-xs text-neutral-500 font-medium">{task.data}</span>
+                      <span className="text-xs text-neutral-500 font-medium">{formatarData(task.data)}</span>
                     </div>
                   </div>
                 );
@@ -705,7 +706,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <p className="text-[11px] text-neutral-500">{it.descricao}</p>
                       )}
                       {it.prazo && (
-                        <span className="text-[10px] text-neutral-400">Prazo: {it.prazo}</span>
+                        <span className="text-[10px] text-neutral-400">Prazo: {formatarData(it.prazo)}</span>
                       )}
                     </div>
                   ))}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatarData } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { TaskFormat, Task, FORMAT_LABELS, STATUS_META, UploadedAttachment } from '../types';
 import { FileUploader } from '../components/FileUploader';
@@ -322,7 +323,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({ onSelectTask }) => {
                   <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
                     {req.previsao_entrega && (
                       <span className="text-[11px] text-neutral-500 font-medium">
-                        Prazo pedido: <strong>{req.previsao_entrega}</strong>
+                        Prazo pedido: <strong>{formatarData(req.previsao_entrega)}</strong>
                       </span>
                     )}
 

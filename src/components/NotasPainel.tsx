@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatarData } from '../utils/datas';
 import { StickyNote, Send, Trash2, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BlocoRecolhivel } from './BlocoRecolhivel';
@@ -65,7 +66,7 @@ export const NotasPainel: React.FC = () => {
             <li key={n.id} className="p-3 rounded-2xl bg-neutral-50 border border-neutral-200 text-xs">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-neutral-500">
-                  <strong className="text-neutral-800">{n.autor_nome}</strong> · {n.criado_em}
+                  <strong className="text-neutral-800">{n.autor_nome}</strong> · {formatarData(n.criado_em)}
                   {isAdmin && <> · para {destinatarios(n.cliente_ids, n.equipe_ids) || '—'}</>}
                 </span>
                 {isAdmin && (

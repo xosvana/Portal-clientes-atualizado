@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatarData } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { Task, TaskStatus, FORMAT_LABELS, STATUS_META, TaskFormat } from '../types';
 import {
@@ -441,7 +442,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                                   isOverdue ? 'text-red-600 font-bold' : 'text-neutral-500'
                                 }`}
                               >
-                                {t.data}
+                                {formatarData(t.data)}
                               </span>
                               {isOverdue && (
                                 <span className="px-1.5 py-0.2 rounded bg-red-100 text-red-700 font-black text-[9px]">

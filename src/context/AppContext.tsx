@@ -23,6 +23,7 @@ import {
 } from '../types';
 import { newClientJornadaSteps } from '../mockData';
 import { LINK_DRIVE_DICA } from '../utils/fileUpload';
+import { agoraTexto, formatarData } from '../utils/datas';
 import {
   db,
   auth,
@@ -211,9 +212,8 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 const LIMITE_DOCUMENTO = 950_000;
 const cabeNoDocumento = (obj: unknown) => JSON.stringify(obj ?? {}).length <= LIMITE_DOCUMENTO;
 
-// Data/hora legível gravada nos comentários (ex.: "02/10, 14:30").
-const agora = () =>
-  new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+// Data/hora legível gravada nos comentários (ex.: "02/10/2026, 14:30").
+const agora = agoraTexto;
 
 // Assina uma coleção (ou consulta) e entrega a lista ordenada ao estado.
 function listen<T>(
@@ -996,7 +996,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           id: `c_${Date.now()}`,
           autor_tipo: 'cliente',
           autor_nome: client?.nome_empresa || 'Cliente',
-          texto: `Nova solicitação enviada. Prazo desejado: ${data.previsao_entrega || 'A definir'}`,
+          texto: `Nova solicitação enviada. Prazo desejado: ${formatarData(data.previsao_entrega) || 'A definir'}`,
           criado_em: agora(), ts: Date.now(), autor_uid: currentUser?.id,
           publico: true,
         },
@@ -1049,7 +1049,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       clientName: client?.nome_empresa,
       action: 'request_create',
       actionLabel: 'Nova Solicitação Enviada',
-      description: `${client?.nome_empresa || 'Cliente'} enviou a solicitação "${data.nome}" (${data.formato}). Prazo desejado: ${data.previsao_entrega || 'A definir'}.`,
+      description: `${client?.nome_empresa || 'Cliente'} enviou a solicitação "${data.nome}" (${data.formato}). Prazo desejado: ${formatarData(data.previsao_entrega) || 'A definir'}.`,
       actorName: activeStaffName,
       actorRole: role,
       taskId: newId,
