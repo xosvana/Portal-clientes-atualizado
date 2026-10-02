@@ -1,0 +1,240 @@
+/**
+ * Testes das regras do Firestore (firestore.rules).
+ * Rodam contra o emulador local: `npm run test:rules`.
+ */
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  RulesTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import {
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+
+let env: RulesTestEnvironment;
+
+const BOOTSTRAP_EMAIL = 'admin@portal.agenciavic.com.br';
+
+const comentario = (autor_tipo: string, publico: boolean) => ({
+  id: `c_${Math.random()}`,
+  autor_tipo,
+  autor_nome: 'Teste',
+  texto: 'Oi',
+  criado_em: '2026-10-02',
+  publico,
+});
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-portal-vic',
+    firestore: {
+      rules: readFileSync(process.env.RULES_FILE ?? 'firestore.rules', 'utf8'),
+      host: '127.0.0.1',
+      port: 8080,
+    },
+  });
+});
+
+afterAll(async () => {
+  await env.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users/u-admin'), { usuario: 'admin', nome: 'Admin', role: 'admin', ativo: true });
+    await setDoc(doc(db, 'users/u-admin-off'), { usuario: 'velho', nome: 'Ex', role: 'admin', ativo: false });
+    await setDoc(doc(db, 'users/u-equipe'), { usuario: 'bia', nome: 'Bia', role: 'equipe', equipe_id: 2, ativo: true });
+    await setDoc(doc(db, 'users/u-c1'), { usuario: 'ribeirao', nome: 'Ribeirão', role: 'cliente', cliente_id: 1, ativo: true });
+    await setDoc(doc(db, 'users/u-c2'), { usuario: 'torc', nome: 'TORC', role: 'cliente', cliente_id: 2, ativo: true });
+    await setDoc(doc(db, 'users/u-c3'), { usuario: 'aura', nome: 'Aura', role: 'cliente', cliente_id: 3, ativo: true });
+
+    await setDoc(doc(db, 'clients/1'), { id: 1, nome_empresa: 'Ribeirão', liberado: true });
+    await setDoc(doc(db, 'clients/2'), { id: 2, nome_empresa: 'TORC', liberado: true });
+    await setDoc(doc(db, 'clients/3'), { id: 3, nome_empresa: 'Aura', liberado: false });
+
+    await setDoc(doc(db, 'tasks/101'), {
+      id: 101, cliente_id: 1, nome: 'Post 1', status: 'aprovacao_copy', origem: 'admin',
+      comentarios: [comentario('admin', false)],
+    });
+    await setDoc(doc(db, 'tasks/102'), {
+      id: 102, cliente_id: 1, nome: 'Post 2', status: 'aprovacao_final', origem: 'admin', comentarios: [],
+    });
+    await setDoc(doc(db, 'tasks/201'), {
+      id: 201, cliente_id: 2, nome: 'Post TORC', status: 'design', origem: 'admin', comentarios: [],
+    });
+
+    await setDoc(doc(db, 'jornada/101'), { id: 101, cliente_id: 1, passo: 'briefing', status: 'andamento' });
+    await setDoc(doc(db, 'jornada/102'), { id: 102, cliente_id: 1, passo: 'reuniao', status: 'pendente' });
+    await setDoc(doc(db, 'jornada/103'), { id: 103, cliente_id: 1, passo: 'briefing', status: 'concluido' });
+
+    await setDoc(doc(db, 'notifications/n1'), { id: 'n1', title: 'Para cliente 1', targetRoles: ['cliente', 'admin'], targetClientId: 1 });
+    await setDoc(doc(db, 'notifications/n2'), { id: 'n2', title: 'Interna', targetRoles: ['admin', 'equipe'], targetClientId: 1 });
+  });
+});
+
+const as = (uid: string, email?: string) =>
+  env.authenticatedContext(uid, email ? { email } : {}).firestore();
+const anon = () => env.unauthenticatedContext().firestore();
+
+describe('visitante sem login', () => {
+  it('não lê nada', async () => {
+    await assertFails(getDoc(doc(anon(), 'clients/1')));
+    await assertFails(getDoc(doc(anon(), 'tasks/101')));
+    await assertFails(getDoc(doc(anon(), 'users/u-admin')));
+    await assertFails(getDocs(collection(anon(), 'tasks')));
+  });
+  it('não escreve nada', async () => {
+    await assertFails(setDoc(doc(anon(), 'clients/9'), { id: 9 }));
+    await assertFails(setDoc(doc(anon(), 'users/x'), { role: 'admin' }));
+  });
+});
+
+describe('login sem perfil', () => {
+  it('conta autenticada sem perfil não lê dados', async () => {
+    await assertFails(getDoc(doc(as('u-sem-perfil'), 'tasks/101')));
+  });
+  it('não consegue se promover a admin', async () => {
+    await assertFails(setDoc(doc(as('u-x', 'qualquer@portal.agenciavic.com.br'), 'users/u-x'), { role: 'admin' }));
+  });
+  it('conta de primeiro acesso cria o próprio perfil de admin', async () => {
+    await assertSucceeds(setDoc(doc(as('u-boot', BOOTSTRAP_EMAIL), 'users/u-boot'), { role: 'admin', usuario: 'admin', nome: 'Admin', ativo: true }));
+  });
+  it('conta de primeiro acesso não cria perfil de outra pessoa', async () => {
+    await assertFails(setDoc(doc(as('u-boot', BOOTSTRAP_EMAIL), 'users/outro'), { role: 'admin' }));
+  });
+});
+
+describe('cliente', () => {
+  it('lê o próprio cliente, perfil e demandas', async () => {
+    const db = as('u-c1');
+    await assertSucceeds(getDoc(doc(db, 'clients/1')));
+    await assertSucceeds(getDoc(doc(db, 'users/u-c1')));
+    await assertSucceeds(getDoc(doc(db, 'tasks/101')));
+    await assertSucceeds(getDocs(query(collection(db, 'tasks'), where('cliente_id', '==', 1))));
+  });
+  it('não lê dados de outro cliente', async () => {
+    const db = as('u-c1');
+    await assertFails(getDoc(doc(db, 'clients/2')));
+    await assertFails(getDoc(doc(db, 'tasks/201')));
+    await assertFails(getDoc(doc(db, 'users/u-c2')));
+    await assertFails(getDocs(collection(db, 'tasks')));
+    await assertFails(getDocs(query(collection(db, 'tasks'), where('cliente_id', '==', 2))));
+    await assertFails(getDocs(collection(db, 'users')));
+  });
+  it('não altera o próprio cadastro (ex.: se liberar)', async () => {
+    await assertFails(updateDoc(doc(as('u-c3'), 'clients/3'), { liberado: true }));
+  });
+  it('aprova copy (vai para design) e final (vai para programar)', async () => {
+    const db = as('u-c1');
+    await assertSucceeds(updateDoc(doc(db, 'tasks/101'), { status: 'design' }));
+    await assertSucceeds(updateDoc(doc(db, 'tasks/102'), { status: 'programar' }));
+  });
+  it('pede ajustes com comentário público', async () => {
+    await assertSucceeds(
+      updateDoc(doc(as('u-c1'), 'tasks/101'), {
+        status: 'correcao_copy',
+        comentarios: arrayUnion(comentario('cliente', true)),
+      })
+    );
+  });
+  it('não pula etapas nem mexe no conteúdo', async () => {
+    const db = as('u-c1');
+    await assertFails(updateDoc(doc(db, 'tasks/101'), { status: 'programado' }));
+    await assertFails(updateDoc(doc(db, 'tasks/101'), { nome: 'Mudei' }));
+    await assertFails(updateDoc(doc(db, 'tasks/201'), { status: 'programar' }));
+  });
+  it('não grava comentário interno, nem se passa pela agência, nem apaga comentários', async () => {
+    const db = as('u-c1');
+    await assertFails(updateDoc(doc(db, 'tasks/101'), { comentarios: arrayUnion(comentario('cliente', false)) }));
+    await assertFails(updateDoc(doc(db, 'tasks/101'), { comentarios: arrayUnion(comentario('admin', true)) }));
+    await assertFails(updateDoc(doc(db, 'tasks/101'), { comentarios: [] }));
+  });
+  it('faz solicitação só para si e só se estiver liberado', async () => {
+    const pedido = (cliente_id: number, id: number) => ({
+      id, cliente_id, nome: 'Pedido', status: 'tarefa', origem: 'cliente', comentarios: [],
+    });
+    await assertSucceeds(setDoc(doc(as('u-c1'), 'tasks/900'), pedido(1, 900)));
+    await assertSucceeds(setDoc(doc(as('u-c1'), 'requests/900'), pedido(1, 900)));
+    await assertFails(setDoc(doc(as('u-c1'), 'tasks/901'), pedido(2, 901)));
+    await assertFails(setDoc(doc(as('u-c1'), 'tasks/902'), { ...pedido(1, 902), status: 'programado' }));
+    await assertFails(setDoc(doc(as('u-c3'), 'tasks/903'), pedido(3, 903)));
+  });
+  it('não exclui demanda', async () => {
+    await assertFails(deleteDoc(doc(as('u-c1'), 'tasks/101')));
+  });
+  it('preenche o briefing até enviar; depois fica travado', async () => {
+    const db = as('u-c1');
+    await assertSucceeds(updateDoc(doc(db, 'jornada/101'), { briefing_respostas: { a: '1' }, briefing_rascunho: true, status: 'andamento' }));
+    await assertSucceeds(updateDoc(doc(db, 'jornada/101'), { briefing_respostas: { a: '2' }, briefing_rascunho: false, status: 'concluido' }));
+    await assertFails(updateDoc(doc(db, 'jornada/103'), { briefing_respostas: { a: 'x' }, status: 'andamento' }));
+    await assertFails(updateDoc(doc(db, 'jornada/102'), { status: 'concluido' }));
+  });
+  it('vê só as notificações dele e só marca como lida', async () => {
+    const db = as('u-c1');
+    await assertSucceeds(getDoc(doc(db, 'notifications/n1')));
+    await assertFails(getDoc(doc(db, 'notifications/n2')));
+    await assertSucceeds(updateDoc(doc(db, 'notifications/n1'), { readBy: arrayUnion('u-c1') }));
+    await assertFails(updateDoc(doc(db, 'notifications/n1'), { title: 'Alterado' }));
+    await assertFails(deleteDoc(doc(db, 'notifications/n1')));
+  });
+  it('registra auditoria só como cliente e não lê o log', async () => {
+    const db = as('u-c1');
+    await assertSucceeds(setDoc(doc(db, 'audit_logs/l1'), { clientId: 1, actorRole: 'cliente', action: 'approval' }));
+    await assertFails(setDoc(doc(db, 'audit_logs/l2'), { clientId: 1, actorRole: 'admin', action: 'approval' }));
+    await assertFails(setDoc(doc(db, 'audit_logs/l3'), { clientId: 2, actorRole: 'cliente', action: 'approval' }));
+    await assertFails(getDoc(doc(db, 'audit_logs/l1')));
+  });
+});
+
+describe('equipe', () => {
+  it('lê demandas de todos os clientes e muda status/Drive', async () => {
+    const db = as('u-equipe');
+    await assertSucceeds(getDocs(collection(db, 'tasks')));
+    await assertSucceeds(updateDoc(doc(db, 'tasks/201'), { status: 'aprovacao_final', link_drive: 'https://drive' }));
+  });
+  it('não muda conteúdo, não exclui, não mexe em clientes nem cria contas', async () => {
+    const db = as('u-equipe');
+    await assertFails(updateDoc(doc(db, 'tasks/201'), { nome: 'Outro nome' }));
+    await assertFails(deleteDoc(doc(db, 'tasks/201')));
+    await assertFails(updateDoc(doc(db, 'clients/1'), { etapa_workflow: 'captacao' }));
+    await assertFails(setDoc(doc(db, 'users/novo'), { role: 'admin' }));
+    await assertFails(updateDoc(doc(db, 'users/u-equipe'), { role: 'admin' }));
+  });
+});
+
+describe('admin', () => {
+  it('faz tudo', async () => {
+    const db = as('u-admin');
+    await assertSucceeds(setDoc(doc(db, 'users/novo'), { role: 'cliente', cliente_id: 2 }));
+    await assertSucceeds(updateDoc(doc(db, 'clients/3'), { liberado: true }));
+    await assertSucceeds(updateDoc(doc(db, 'tasks/201'), { nome: 'Renomeado' }));
+    await assertSucceeds(deleteDoc(doc(db, 'tasks/201')));
+  });
+  it('admin desativado perde o acesso', async () => {
+    await assertFails(getDoc(doc(as('u-admin-off'), 'tasks/101')));
+  });
+  it('ninguém altera o log de auditoria', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'audit_logs/l9'), { actorRole: 'admin' });
+    });
+    await assertFails(updateDoc(doc(as('u-admin'), 'audit_logs/l9'), { actorRole: 'x' }));
+    await assertFails(deleteDoc(doc(as('u-admin'), 'audit_logs/l9')));
+  });
+  it('coleções desconhecidas ficam fechadas', async () => {
+    await assertFails(setDoc(doc(as('u-admin'), 'test/connection'), { ok: true }));
+  });
+});

@@ -1,0 +1,174 @@
+rules_version = '2';
+
+// Regras de acesso do Portal VIC Brands.
+// Papéis vêm do perfil em /users/{uid} (role: admin | equipe | cliente).
+// O cliente só enxerga e altera o que tem o próprio cliente_id.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Funções auxiliares ----------
+
+    // Conta criada manualmente no console do Firebase para o primeiro acesso.
+    function bootstrapEmail() { return 'admin@portal.agenciavic.com.br'; }
+
+    function signedIn() { return request.auth != null; }
+
+    function profilePath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+
+    function hasProfile() { return signedIn() && exists(profilePath()); }
+
+    function me() { return get(profilePath()).data; }
+
+    function isActive() { return hasProfile() && me().get('ativo', true) == true; }
+
+    function isAdmin() { return isActive() && me().role == 'admin'; }
+
+    function isStaff() { return isActive() && me().role in ['admin', 'equipe']; }
+
+    function isClient() { return isActive() && me().role == 'cliente'; }
+
+    function myClientId() { return me().cliente_id; }
+
+    // Cliente dono do documento (cliente_id do documento == cliente do usuário).
+    function ownsClient(cid) { return isClient() && cid == myClientId(); }
+
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    function clientIsReleased(cid) {
+      return get(/databases/$(database)/documents/clients/$(string(cid))).data.liberado == true;
+    }
+
+    // A lista nova mantém a antiga intacta e acrescenta exatamente um item.
+    function appendsOne(field) {
+      let before = resource.data.get(field, []);
+      let after = request.resource.data.get(field, []);
+      return after.size() == before.size() + 1 && after[0:before.size()] == before;
+    }
+
+    function lastItem(field) {
+      let after = request.resource.data.get(field, []);
+      return after[after.size() - 1];
+    }
+
+    // ---------- Perfis de usuário ----------
+    match /users/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isStaff();
+      allow create: if isAdmin()
+        || (signedIn() && request.auth.uid == uid
+            && request.auth.token.email == bootstrapEmail()
+            && request.resource.data.role == 'admin');
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- Clientes ----------
+    match /clients/{clientId} {
+      allow read: if isStaff() || ownsClient(resource.data.id);
+      allow write: if isAdmin();
+    }
+
+    // ---------- Equipe ----------
+    match /team/{memberId} {
+      allow read: if isActive();
+      allow write: if isAdmin();
+    }
+
+    // ---------- Demandas ----------
+    match /tasks/{taskId} {
+      allow read: if isStaff() || ownsClient(resource.data.cliente_id);
+
+      allow create: if isAdmin()
+        || (ownsClient(request.resource.data.cliente_id)
+            && request.resource.data.status == 'tarefa'
+            && request.resource.data.origem == 'cliente'
+            && clientIsReleased(request.resource.data.cliente_id));
+
+      allow update: if isAdmin()
+        // Equipe: só status, Drive, anexos e comentários (não muda cliente nem conteúdo).
+        || (isStaff() && changed().hasOnly(['status', 'link_drive', 'arquivos', 'comentarios']))
+        // Cliente: aprovar / pedir ajustes nas etapas de aprovação, e comentar em público.
+        || (ownsClient(resource.data.cliente_id)
+            && changed().hasOnly(['status', 'comentarios'])
+            && clientStatusChangeOk()
+            && clientCommentOk());
+
+      allow delete: if isAdmin();
+    }
+
+    function clientStatusChangeOk() {
+      let before = resource.data.status;
+      let after = request.resource.data.status;
+      return after == before
+        || (before == 'aprovacao_copy' && after in ['design', 'correcao_copy'])
+        || (before == 'aprovacao_final' && after in ['programar', 'correcao_design']);
+    }
+
+    function clientCommentOk() {
+      return !('comentarios' in changed())
+        || (appendsOne('comentarios')
+            && lastItem('comentarios').autor_tipo == 'cliente'
+            && lastItem('comentarios').publico == true);
+    }
+
+    // ---------- Solicitações dos clientes ----------
+    match /requests/{requestId} {
+      allow read: if isStaff() || ownsClient(resource.data.cliente_id);
+      allow create: if isStaff()
+        || (ownsClient(request.resource.data.cliente_id)
+            && request.resource.data.status == 'tarefa'
+            && clientIsReleased(request.resource.data.cliente_id));
+      allow update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Demandas internas da equipe ----------
+    match /internal_tasks/{internalTaskId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Metas ----------
+    match /goals/{goalId} {
+      allow read: if isStaff() || ownsClient(resource.data.get('cliente_id', null));
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Jornada / onboarding ----------
+    match /jornada/{stepId} {
+      allow read: if isStaff() || ownsClient(resource.data.cliente_id);
+      allow create, update: if isStaff()
+        // Cliente só preenche o briefing, e só até enviar (depois fica travado).
+        || (ownsClient(resource.data.cliente_id)
+            && resource.data.passo == 'briefing'
+            && resource.data.status != 'concluido'
+            && changed().hasOnly(['briefing_respostas', 'briefing_rascunho', 'status'])
+            && request.resource.data.status in ['andamento', 'concluido']);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Notificações ----------
+    match /notifications/{notifId} {
+      allow read: if isStaff()
+        || (ownsClient(resource.data.targetClientId) && 'cliente' in resource.data.targetRoles);
+      allow create: if isStaff() || ownsClient(request.resource.data.targetClientId);
+      // Cada pessoa só marca como lida / dispensa para si mesma.
+      allow update: if (isStaff()
+          || (ownsClient(resource.data.targetClientId) && 'cliente' in resource.data.targetRoles))
+        && changed().hasOnly(['readBy', 'dismissedBy']);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Log de auditoria (só cresce) ----------
+    match /audit_logs/{logId} {
+      allow read: if isStaff();
+      allow create: if (isStaff() || ownsClient(request.resource.data.get('clientId', null)))
+        && request.resource.data.actorRole == me().role;
+      allow update, delete: if false;
+    }
+
+    // Todo o resto fica fechado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,205 @@
+import React, { useState, useEffect } from 'react';
+import { AppProvider, useApp } from './context/AppContext';
+import { Navbar } from './components/Navbar';
+import { NotificationDrawer } from './components/NotificationDrawer';
+import { TaskModal } from './components/TaskModal';
+import { KanbanBoard } from './components/KanbanBoard';
+import { DashboardView } from './views/DashboardView';
+import { WorkflowView } from './views/WorkflowView';
+import { CalendarView } from './views/CalendarView';
+import { ApprovalView } from './views/ApprovalView';
+import { RequestsView } from './views/RequestsView';
+import { JornadaView } from './views/JornadaView';
+import { TeamView } from './views/TeamView';
+import { AuditLogView } from './views/AuditLogView';
+import { BriefingModal } from './components/BriefingModal';
+import { LoginView } from './views/LoginView';
+import { Task } from './types';
+
+const AppContent: React.FC = () => {
+  const { role, currentClient, tasks, isAuthenticated, authReady } = useApp();
+  const [currentTab, setCurrentTab] = useState('dashboard');
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+  const [isNewTask, setIsNewTask] = useState(false);
+  const [isNotificationDrawerOpen, setIsNotificationDrawerOpen] = useState(false);
+  const [isBriefingModalOpen, setIsBriefingModalOpen] = useState(false);
+  const [briefingClientId, setBriefingClientId] = useState<number>(currentClient?.id || 1);
+  const [calendarClientFilter, setCalendarClientFilter] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (role === 'cliente' && currentClient && !currentClient.liberado) {
+      if (currentTab !== 'jornada') {
+        setCurrentTab('jornada');
+      }
+    }
+  }, [role, currentClient, currentTab]);
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#1d1d1b] text-neutral-400 flex items-center justify-center text-sm">
+        Carregando o portal...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginView onLoginSuccess={() => setCurrentTab('dashboard')} />;
+  }
+
+  const handleOpenBriefing = (clientId?: number) => {
+    setBriefingClientId(clientId || currentClient?.id || 1);
+    setIsBriefingModalOpen(true);
+  };
+
+  const handleOpenTask = (task: Task) => {
+    setSelectedTask(task);
+    setIsNewTask(false);
+    setIsTaskModalOpen(true);
+  };
+
+  const handleOpenTaskById = (taskId: number) => {
+    const found = tasks.find((t) => t.id === taskId);
+    if (found) {
+      setSelectedTask(found);
+      setIsNewTask(false);
+      setIsTaskModalOpen(true);
+    }
+  };
+
+  const handleOpenNewTask = () => {
+    setSelectedTask(null);
+    setIsNewTask(true);
+    setIsTaskModalOpen(true);
+  };
+
+  const handleOpenNewRequest = () => {
+    setCurrentTab('solicitacoes');
+  };
+
+  const handleSelectClientTasks = (clientId: number) => {
+    setCalendarClientFilter(clientId);
+    setCurrentTab('calendario');
+  };
+
+  return (
+    <div className="min-h-screen bg-[#efefef] text-[#1d1d1b] flex flex-col font-sans w-full max-w-full overflow-x-hidden">
+      <Navbar
+        currentTab={currentTab}
+        setCurrentTab={setCurrentTab}
+        onOpenNewTask={handleOpenNewTask}
+        onOpenNewRequest={handleOpenNewRequest}
+        onOpenNotifications={() => setIsNotificationDrawerOpen(true)}
+        onSelectTask={handleOpenTask}
+        onSelectClient={handleSelectClientTasks}
+        onOpenBriefing={handleOpenBriefing}
+      />
+
+      <main className="flex-1 max-w-[1700px] w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 overflow-x-hidden">
+        {currentTab === 'dashboard' && (
+          <DashboardView
+            onSelectTask={handleOpenTask}
+            onNavigateTab={setCurrentTab}
+            onOpenNewTask={handleOpenNewTask}
+            onOpenNewRequest={handleOpenNewRequest}
+          />
+        )}
+
+        {currentTab === 'clientes' && (
+          <WorkflowView onSelectClientTasks={handleSelectClientTasks} />
+        )}
+
+        {currentTab === 'kanban' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-2xl font-display text-neutral-900 tracking-tight uppercase">
+                  Quadro Kanban de Conteúdos
+                </h1>
+                <p className="text-xs text-neutral-500">
+                  Gerenciamento em esteira por etapas: Triagem, Redação, Design, Aprovações e Programação.
+                </p>
+              </div>
+            </div>
+            <KanbanBoard
+              onSelectTask={handleOpenTask}
+              onOpenNewTask={handleOpenNewTask}
+              preselectedClientId={calendarClientFilter}
+            />
+          </div>
+        )}
+
+        {currentTab === 'calendario' && (
+          <CalendarView
+            onSelectTask={handleOpenTask}
+            onOpenNewTask={handleOpenNewTask}
+            preselectedClientId={calendarClientFilter}
+          />
+        )}
+
+        {currentTab === 'aprovacao' && (
+          <ApprovalView onSelectTask={handleOpenTask} />
+        )}
+
+        {currentTab === 'solicitacoes' && (
+          <RequestsView onSelectTask={handleOpenTask} />
+        )}
+
+        {currentTab === 'jornada' && <JornadaView />}
+
+        {currentTab === 'equipe' && <TeamView />}
+
+        {currentTab === 'auditoria' && (
+          <AuditLogView preselectedClientId={calendarClientFilter} />
+        )}
+      </main>
+
+      {/* Task Inspection / Creation Modal */}
+      <TaskModal
+        task={selectedTask}
+        isOpen={isTaskModalOpen}
+        onClose={() => setIsTaskModalOpen(false)}
+        isNew={isNewTask}
+      />
+
+      {/* Notifications Drawer */}
+      <NotificationDrawer
+        isOpen={isNotificationDrawerOpen}
+        onClose={() => setIsNotificationDrawerOpen(false)}
+        onNavigateTab={setCurrentTab}
+        onOpenTaskById={handleOpenTaskById}
+      />
+
+      {/* Briefing Modal */}
+      <BriefingModal
+        isOpen={isBriefingModalOpen}
+        onClose={() => setIsBriefingModalOpen(false)}
+        clientId={briefingClientId}
+      />
+
+      {/* Footer */}
+      <footer className="mt-auto bg-[#1d1d1b] text-neutral-400 py-6 border-t border-neutral-800 text-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="font-display text-white">vic.</span>
+            <span>· Portal do Cliente & Central Operacional VIC Brands</span>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <span>v2.5</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <AppProvider>
+      <AppContent />
+    </AppProvider>
+  );
+};
+
+export default App;

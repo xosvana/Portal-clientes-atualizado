@@ -1,0 +1,1315 @@
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import {
+  UserRole,
+  Client,
+  Task,
+  TaskStatus,
+  TaskFormat,
+  TeamMember,
+  InternalTask,
+  ChecklistGoal,
+  JornadaStep,
+  AppNotification,
+  UserAccount,
+  UploadedAttachment,
+  ClientRequest,
+  AuditLogEntry,
+  TaskComment,
+  STATUS_META,
+} from '../types';
+import { newClientJornadaSteps } from '../mockData';
+import {
+  db,
+  auth,
+  usuarioToEmail,
+  normalizeUsuario,
+  createLoginAccount,
+  authErrorMessage,
+  BOOTSTRAP_ADMIN_USER,
+} from '../firebase';
+import {
+  collection,
+  doc,
+  getDoc,
+  setDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  where,
+  arrayUnion,
+  arrayRemove,
+  Query,
+  DocumentReference,
+} from 'firebase/firestore';
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+
+// Error Handler conforming to Firebase Skill guidelines
+enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+  };
+}
+
+function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: auth.currentUser?.uid ?? null,
+      email: auth.currentUser?.email ?? null,
+    },
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+}
+
+export interface LoginResult {
+  ok: boolean;
+  message?: string;
+}
+
+interface AppContextType {
+  authReady: boolean;
+  isAuthenticated: boolean;
+  currentUser: UserAccount | null;
+  login: (usuario: string, senha: string) => Promise<LoginResult>;
+  logout: () => Promise<void>;
+  role: UserRole;
+  activeClientId: number;
+  setActiveClientId: (id: number) => void;
+  activeTeamMemberId: number;
+  setActiveTeamMemberId: (id: number) => void;
+  currentTeamMember: TeamMember | undefined;
+  clients: Client[];
+  visibleClients: Client[];
+  tasks: Task[];
+  visibleTasks: Task[];
+  requests: ClientRequest[];
+  visibleRequests: ClientRequest[];
+  team: TeamMember[];
+  internalTasks: InternalTask[];
+  goals: ChecklistGoal[];
+  jornada: JornadaStep[];
+  notifications: AppNotification[];
+  unreadNotificationsCount: number;
+  userNotifications: AppNotification[];
+  auditLogs: AuditLogEntry[];
+  logAuditAction: (data: Omit<AuditLogEntry, 'id' | 'timestamp'>) => Promise<void>;
+  currentClient: Client | undefined;
+  activeStaffName: string;
+  canCreateTask: boolean;
+  canDeleteTask: boolean;
+  canEditFullTask: boolean;
+  canEditTaskStatusAndDrive: boolean;
+  canViewInternalComments: boolean;
+  canEditWorkflow: boolean;
+  updateWorkflowStage: (clientId: number, stage: Client['etapa_workflow']) => Promise<void>;
+  updateTaskStatus: (taskId: number, newStatus: TaskStatus) => Promise<void>;
+  updateTaskDate: (taskId: number, newDate: string) => Promise<void>;
+  approveTask: (taskId: number, feedback?: string) => Promise<void>;
+  rejectTask: (taskId: number, feedback: string) => Promise<void>;
+  createTask: (task: Omit<Task, 'id' | 'criado_em'>) => Promise<Task>;
+  updateTask: (taskId: number, updates: Partial<Task>) => Promise<void>;
+  deleteTask: (taskId: number) => Promise<void>;
+  createClientRequest: (data: {
+    clientId: number;
+    nome: string;
+    formato: TaskFormat;
+    descricao: string;
+    previsao_entrega?: string;
+    arquivo?: UploadedAttachment;
+  }) => Promise<Task | undefined>;
+  addComment: (taskId: number, texto: string, isPublic?: boolean) => Promise<void>;
+  addTaskAttachment: (taskId: number, file: UploadedAttachment) => Promise<void>;
+  removeTaskAttachment: (taskId: number, attachmentId: string) => Promise<void>;
+  toggleGoal: (goalId: number) => Promise<void>;
+  createGoal: (texto: string, descricao?: string, clientId?: number) => Promise<void>;
+  updateInternalTaskStatus: (id: number, status: 'pendente' | 'fazendo' | 'concluida') => Promise<void>;
+  createInternalTask: (data: {
+    equipe_id?: number;
+    cliente_id?: number;
+    titulo: string;
+    descricao?: string;
+    prazo?: string;
+  }) => Promise<void>;
+  updateJornadaStatus: (stepId: number, status: 'pendente' | 'andamento' | 'concluido') => Promise<void>;
+  toggleClientLiberado: (clientId: number) => Promise<void>;
+  addJornadaFile: (
+    stepId: number,
+    file: { nome: string; url: string; publico: boolean; tipo?: 'link' | 'arquivo' }
+  ) => Promise<void>;
+  deleteJornadaFile: (stepId: number, fileIndex: number) => Promise<void>;
+  toggleJornadaFilePublic: (stepId: number, fileIndex: number) => Promise<void>;
+  updateJornadaBriefing: (
+    stepId: number,
+    respostas: Record<string, any>,
+    isFinalSubmit?: boolean
+  ) => Promise<void>;
+  createClient: (client: Omit<Client, 'id'>, senha: string) => Promise<Client>;
+  updateTeamMemberClients: (memberId: number, clientIds: number[]) => Promise<void>;
+  createTeamMember: (data: Omit<TeamMember, 'id'>, senha: string) => Promise<TeamMember>;
+  markNotificationAsRead: (id: string) => Promise<void>;
+  markAllNotificationsAsRead: () => Promise<void>;
+  clearNotifications: () => Promise<void>;
+  addNotification: (notif: Omit<AppNotification, 'id' | 'createdAt' | 'read'>) => Promise<void>;
+}
+
+const AppContext = createContext<AppContextType | undefined>(undefined);
+
+// Data/hora legível gravada nos comentários (ex.: "02/10, 14:30").
+const agora = () =>
+  new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+// Assina uma coleção (ou consulta) e entrega a lista ordenada ao estado.
+function listen<T>(
+  source: Query,
+  path: string,
+  setter: (list: T[]) => void,
+  sort?: (a: T, b: T) => number
+) {
+  return onSnapshot(
+    source,
+    (snapshot) => {
+      const list: T[] = [];
+      snapshot.forEach((d) => list.push(d.data() as T));
+      if (sort) list.sort(sort);
+      setter(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+// Assina um documento só (ex.: o cadastro do próprio cliente).
+function listenDoc<T>(ref: DocumentReference, path: string, setter: (list: T[]) => void) {
+  return onSnapshot(
+    ref,
+    (snap) => setter(snap.exists() ? [snap.data() as T] : []),
+    (error) => handleFirestoreError(error, OperationType.GET, path)
+  );
+}
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // Authentication State (Firebase Authentication + perfil em /users/{uid})
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const isAuthenticated = !!currentUser;
+  const role: UserRole = currentUser?.role ?? 'cliente';
+
+  const [activeClientId, setActiveClientIdState] = useState<number>(1);
+  const [activeTeamMemberId, setActiveTeamMemberIdState] = useState<number>(0);
+
+  // Data States (sincronizados com o Firestore; nada fica salvo no navegador)
+  const [clients, setClients] = useState<Client[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [requests, setRequests] = useState<ClientRequest[]>([]);
+  const [team, setTeam] = useState<TeamMember[]>([]);
+  const [internalTasks, setInternalTasks] = useState<InternalTask[]>([]);
+  const [goals, setGoals] = useState<ChecklistGoal[]>([]);
+  const [jornada, setJornada] = useState<JornadaStep[]>([]);
+  const [rawNotifications, setRawNotifications] = useState<AppNotification[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+
+  const resetData = () => {
+    setClients([]);
+    setTasks([]);
+    setRequests([]);
+    setTeam([]);
+    setInternalTasks([]);
+    setGoals([]);
+    setJornada([]);
+    setRawNotifications([]);
+    setAuditLogs([]);
+  };
+
+  // Sessão: ao entrar/sair, carrega o perfil do usuário logado.
+  useEffect(() => {
+    // Remove restos da versão antiga, que guardava sessão e dados no navegador.
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith('vic_'))
+        .forEach((k) => localStorage.removeItem(k));
+    } catch {
+      // navegador sem localStorage: nada a limpar
+    }
+
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        setCurrentUser(null);
+        resetData();
+        setAuthReady(true);
+        return;
+      }
+      try {
+        const ref = doc(db, 'users', fbUser.uid);
+        let snap = await getDoc(ref);
+
+        // Primeiro acesso: a conta "admin" criada no console ganha o perfil de administradora.
+        if (!snap.exists() && fbUser.email === usuarioToEmail(BOOTSTRAP_ADMIN_USER)) {
+          await setDoc(ref, {
+            id: fbUser.uid,
+            usuario: BOOTSTRAP_ADMIN_USER,
+            nome: 'Agência VIC (Admin)',
+            role: 'admin',
+            ativo: true,
+          } satisfies UserAccount);
+          snap = await getDoc(ref);
+        }
+
+        const profile = snap.exists() ? ({ ...(snap.data() as UserAccount), id: fbUser.uid }) : null;
+        if (!profile || profile.ativo === false) {
+          await signOut(auth);
+          setCurrentUser(null);
+        } else {
+          setCurrentUser(profile);
+          if (profile.role === 'cliente' && profile.cliente_id) setActiveClientIdState(profile.cliente_id);
+          if (profile.role === 'equipe' && profile.equipe_id) setActiveTeamMemberIdState(profile.equipe_id);
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.GET, 'users');
+        await signOut(auth);
+        setCurrentUser(null);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Assinaturas em tempo real, de acordo com o papel.
+  // O cliente só pede ao banco o que é dele (as regras do Firestore recusam o resto).
+  const profileKey = currentUser ? `${currentUser.id}:${currentUser.role}:${currentUser.cliente_id ?? ''}` : '';
+  useEffect(() => {
+    if (!currentUser) return;
+    const byIdAsc = (a: { id: number }, b: { id: number }) => a.id - b.id;
+    const byIdDesc = (a: { id: number }, b: { id: number }) => b.id - a.id;
+    const unsubs: Array<() => void> = [];
+
+    if (currentUser.role === 'cliente') {
+      const cid = currentUser.cliente_id ?? -1;
+      const mine = (name: string, field = 'cliente_id') => query(collection(db, name), where(field, '==', cid));
+
+      unsubs.push(listenDoc<Client>(doc(db, 'clients', String(cid)), 'clients', setClients));
+      unsubs.push(listen<Task>(mine('tasks'), 'tasks', setTasks, byIdDesc));
+      unsubs.push(listen<ClientRequest>(mine('requests'), 'requests', setRequests, byIdDesc));
+      unsubs.push(listen<TeamMember>(collection(db, 'team'), 'team', setTeam, byIdAsc));
+      unsubs.push(listen<ChecklistGoal>(mine('goals'), 'goals', setGoals, byIdDesc));
+      unsubs.push(listen<JornadaStep>(mine('jornada'), 'jornada', setJornada, byIdAsc));
+      unsubs.push(
+        listen<AppNotification>(
+          query(
+            collection(db, 'notifications'),
+            where('targetClientId', '==', cid),
+            where('targetRoles', 'array-contains', 'cliente')
+          ),
+          'notifications',
+          setRawNotifications
+        )
+      );
+    } else {
+      unsubs.push(listen<Client>(collection(db, 'clients'), 'clients', setClients, byIdAsc));
+      unsubs.push(listen<Task>(collection(db, 'tasks'), 'tasks', setTasks, byIdDesc));
+      unsubs.push(listen<ClientRequest>(collection(db, 'requests'), 'requests', setRequests, byIdDesc));
+      unsubs.push(listen<TeamMember>(collection(db, 'team'), 'team', setTeam, byIdAsc));
+      unsubs.push(listen<InternalTask>(collection(db, 'internal_tasks'), 'internal_tasks', setInternalTasks, byIdDesc));
+      unsubs.push(listen<ChecklistGoal>(collection(db, 'goals'), 'goals', setGoals, byIdDesc));
+      unsubs.push(listen<JornadaStep>(collection(db, 'jornada'), 'jornada', setJornada, byIdAsc));
+      unsubs.push(
+        listen<AppNotification>(
+          query(collection(db, 'notifications'), where('targetRoles', 'array-contains', currentUser.role)),
+          'notifications',
+          setRawNotifications
+        )
+      );
+      unsubs.push(
+        listen<AuditLogEntry>(collection(db, 'audit_logs'), 'audit_logs', setAuditLogs, (a, b) =>
+          b.timestamp.localeCompare(a.timestamp)
+        )
+      );
+    }
+
+    return () => {
+      unsubs.forEach((u) => u());
+      resetData();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileKey]);
+
+  const setActiveClientId = (id: number) => {
+    if (role === 'cliente') {
+      // Security constraint: Client cannot access another client's data
+      return;
+    }
+    setActiveClientIdState(id);
+  };
+
+  const setActiveTeamMemberId = (id: number) => {
+    if (role !== 'admin') return;
+    setActiveTeamMemberIdState(id);
+  };
+
+  // Login com Firebase Authentication (usuário vira e-mail interno).
+  const login = async (usuarioInput: string, senhaInput: string): Promise<LoginResult> => {
+    const usuario = normalizeUsuario(usuarioInput);
+    if (!usuario || !senhaInput) {
+      return { ok: false, message: 'Informe usuário e senha.' };
+    }
+    try {
+      const cred = await signInWithEmailAndPassword(auth, usuarioToEmail(usuario), senhaInput);
+      // Confere se a conta tem perfil ativo antes de liberar a entrada.
+      const snap = await getDoc(doc(db, 'users', cred.user.uid));
+      if (!snap.exists() && usuario !== BOOTSTRAP_ADMIN_USER) {
+        await signOut(auth);
+        return { ok: false, message: 'Conta sem perfil no portal. Fale com a VIC Brands.' };
+      }
+      if (snap.exists() && (snap.data() as UserAccount).ativo === false) {
+        await signOut(auth);
+        return { ok: false, message: 'Este acesso foi desativado. Fale com a VIC Brands.' };
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: authErrorMessage(err) };
+    }
+  };
+
+  const logout = async () => {
+    await signOut(auth);
+  };
+
+  // Client Isolation: visibleClients and visibleTasks
+  const currentTeamMember = team.find((t) => t.id === activeTeamMemberId);
+
+  const visibleClients = useMemo(() => {
+    if (role === 'cliente') {
+      const targetId = currentUser?.cliente_id || activeClientId;
+      return clients.filter((c) => c.id === targetId);
+    }
+    if (role === 'equipe' && currentTeamMember) {
+      return clients.filter((c) => currentTeamMember.clientes_ids.includes(c.id));
+    }
+    return clients;
+  }, [role, clients, activeClientId, currentTeamMember, currentUser]);
+
+  const visibleTasks = useMemo(() => {
+    if (role === 'cliente') {
+      const targetId = currentUser?.cliente_id || activeClientId;
+      // Banco de Ideias é interno da agência: o cliente não vê.
+      return tasks.filter((t) => t.cliente_id === targetId && t.status !== 'banco_de_ideias');
+    }
+    if (role === 'equipe' && currentTeamMember) {
+      return tasks.filter((t) => currentTeamMember.clientes_ids.includes(t.cliente_id));
+    }
+    return tasks;
+  }, [role, tasks, activeClientId, currentTeamMember, currentUser]);
+
+  const visibleRequests = useMemo(() => {
+    if (role === 'cliente') {
+      const targetId = currentUser?.cliente_id || activeClientId;
+      return requests.filter((r) => r.cliente_id === targetId);
+    }
+    if (role === 'equipe' && currentTeamMember) {
+      return requests.filter((r) => currentTeamMember.clientes_ids.includes(r.cliente_id));
+    }
+    return requests;
+  }, [role, requests, activeClientId, currentTeamMember, currentUser]);
+
+  const currentClient = clients.find((c) => c.id === activeClientId);
+
+  const activeStaffName = useMemo(() => {
+    if (currentUser?.nome) return currentUser.nome;
+    if (role === 'admin') return 'Agência VIC (Admin)';
+    if (role === 'equipe') return currentTeamMember ? currentTeamMember.nome : 'Equipe VIC';
+    return currentClient ? currentClient.nome_empresa : 'Cliente';
+  }, [role, currentTeamMember, currentClient, currentUser]);
+
+  // Role capabilities
+  const canCreateTask = role === 'admin';
+  const canDeleteTask = role === 'admin';
+  const canEditFullTask = role === 'admin';
+  const canEditTaskStatusAndDrive = role === 'admin' || role === 'equipe';
+  const canViewInternalComments = role === 'admin' || role === 'equipe';
+  const canEditWorkflow = role === 'admin';
+
+  // Simplified Audit Log Dispatcher (persisted to Firestore)
+  const logAuditAction = async (data: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
+    const newId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    const newEntry: AuditLogEntry = {
+      ...data,
+      id: newId,
+      timestamp: new Date().toISOString(),
+    };
+
+    setAuditLogs((prev) => [newEntry, ...prev]);
+
+    const logRef = doc(db, 'audit_logs', newId);
+    await setDoc(logRef, newEntry).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'audit_logs')
+    );
+  };
+
+  // Real-time Firestore Mutations with Optimistic Updates & Audit Trail:
+  const updateWorkflowStage = async (clientId: number, stage: Client['etapa_workflow']) => {
+    setClients((prev) =>
+      prev.map((c) => (c.id === clientId ? { ...c, etapa_workflow: stage } : c))
+    );
+    const clientRef = doc(db, 'clients', String(clientId));
+    await setDoc(clientRef, { etapa_workflow: stage }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'clients')
+    );
+
+    const client = clients.find((c) => c.id === clientId);
+    logAuditAction({
+      clientId,
+      clientName: client?.nome_empresa,
+      action: 'workflow_change',
+      actionLabel: 'Avanço de Onboarding',
+      description: `Etapa da jornada avançada para "${stage}".`,
+      actorName: activeStaffName,
+      actorRole: role,
+    });
+  };
+
+  const updateTaskStatus = async (taskId: number, newStatus: TaskStatus) => {
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
+    );
+    const taskRef = doc(db, 'tasks', String(taskId));
+    await setDoc(taskRef, { status: newStatus }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+    );
+
+    const targetTask = tasks.find((t) => t.id === taskId);
+    if (targetTask) {
+      const client = clients.find((c) => c.id === targetTask.cliente_id);
+      const statusMeta = STATUS_META[newStatus];
+      addNotification({
+        taskId,
+        clientId: targetTask.cliente_id,
+        clientName: client?.nome_empresa,
+        title: 'Status de Demanda Atualizado',
+        message: `A demanda "${targetTask.nome}" avançou para ${statusMeta?.label || newStatus}.`,
+        type: 'task_updated',
+        targetRoles: ['admin', 'equipe', 'cliente'],
+        targetClientId: targetTask.cliente_id,
+        actionTab: 'calendario',
+      });
+
+      // Audit Log Entry
+      logAuditAction({
+        clientId: targetTask.cliente_id,
+        clientName: client?.nome_empresa,
+        action: 'status_change',
+        actionLabel: 'Mudança de Status',
+        description: `Demanda "${targetTask.nome}" avançou para o status "${statusMeta?.label || newStatus}".`,
+        actorName: activeStaffName,
+        actorRole: role,
+        taskId,
+        taskName: targetTask.nome,
+      });
+    }
+  };
+
+  const updateTaskDate = async (taskId: number, newDate: string) => {
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, data: newDate } : t))
+    );
+    const taskRef = doc(db, 'tasks', String(taskId));
+    await setDoc(taskRef, { data: newDate }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+    );
+  };
+
+  const approveTask = async (taskId: number, feedback?: string) => {
+    const targetTask = tasks.find((t) => t.id === taskId);
+    if (!targetTask) return;
+
+    // Copy aprovada segue para o design; peça final aprovada segue para programação.
+    const nextStatus: TaskStatus = targetTask.status === 'aprovacao_copy' ? 'design' : 'programar';
+    const nextLabel = STATUS_META[nextStatus].label;
+
+    const newComment: TaskComment | null =
+      feedback && feedback.trim()
+        ? {
+            id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            autor_tipo: role,
+            autor_nome: activeStaffName,
+            texto: `Aprovação confirmada: "${feedback}"`,
+            criado_em: agora(),
+            publico: true,
+          }
+        : null;
+
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, status: nextStatus, comentarios: newComment ? [...t.comentarios, newComment] : t.comentarios }
+          : t
+      )
+    );
+
+    const taskRef = doc(db, 'tasks', String(taskId));
+    await setDoc(
+      taskRef,
+      newComment ? { status: nextStatus, comentarios: arrayUnion(newComment) } : { status: nextStatus },
+      { merge: true }
+    ).catch((err) => handleFirestoreError(err, OperationType.UPDATE, 'tasks'));
+
+    const client = clients.find((c) => c.id === targetTask.cliente_id);
+    addNotification({
+      taskId,
+      clientId: targetTask.cliente_id,
+      clientName: client?.nome_empresa,
+      title: 'Demanda Aprovada pelo Cliente!',
+      message: `${client?.nome_empresa || 'Cliente'} aprovou o conteúdo de "${targetTask.nome}". Status alterado para ${nextLabel}.`,
+      type: 'approval_confirmed',
+      targetRoles: ['admin', 'equipe'],
+      targetClientId: targetTask.cliente_id,
+      actionTab: 'aprovacao',
+    });
+
+    // Audit Log Entry
+    logAuditAction({
+      clientId: targetTask.cliente_id,
+      clientName: client?.nome_empresa,
+      action: 'approval',
+      actionLabel: 'Aprovação de Conteúdo',
+      description: `${client?.nome_empresa || 'Cliente'} aprovou o conteúdo da demanda "${targetTask.nome}". Status alterado para ${nextLabel}.${feedback ? ` Feedback: "${feedback}"` : ''}`,
+      actorName: activeStaffName,
+      actorRole: role,
+      taskId,
+      taskName: targetTask.nome,
+    });
+  };
+
+  const rejectTask = async (taskId: number, feedback: string) => {
+    const targetTask = tasks.find((t) => t.id === taskId);
+    if (!targetTask) return;
+
+    const nextStatus: TaskStatus = targetTask.status === 'aprovacao_copy' ? 'correcao_copy' : 'correcao_design';
+
+    const newComment: TaskComment = {
+      id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      autor_tipo: role,
+      autor_nome: activeStaffName,
+      texto: `Solicitação de ajustes: ${feedback}`,
+      criado_em: agora(),
+      publico: true,
+    };
+
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, status: nextStatus, comentarios: [...t.comentarios, newComment] }
+          : t
+      )
+    );
+
+    const taskRef = doc(db, 'tasks', String(taskId));
+    await setDoc(
+      taskRef,
+      {
+        status: nextStatus,
+        comentarios: arrayUnion(newComment),
+      },
+      { merge: true }
+    ).catch((err) => handleFirestoreError(err, OperationType.UPDATE, 'tasks'));
+
+    const client = clients.find((c) => c.id === targetTask.cliente_id);
+    addNotification({
+      taskId,
+      clientId: targetTask.cliente_id,
+      clientName: client?.nome_empresa,
+      title: 'Ajustes Solicitados pelo Cliente',
+      message: `${client?.nome_empresa || 'Cliente'} solicitou ajustes em "${targetTask.nome}": "${feedback}"`,
+      type: 'adjustment_requested',
+      targetRoles: ['admin', 'equipe'],
+      targetClientId: targetTask.cliente_id,
+      actionTab: 'aprovacao',
+    });
+
+    // Audit Log Entry
+    logAuditAction({
+      clientId: targetTask.cliente_id,
+      clientName: client?.nome_empresa,
+      action: 'rejection',
+      actionLabel: 'Solicitação de Ajustes',
+      description: `${client?.nome_empresa || 'Cliente'} solicitou ajustes na demanda "${targetTask.nome}": "${feedback}"`,
+      actorName: activeStaffName,
+      actorRole: role,
+      taskId,
+      taskName: targetTask.nome,
+    });
+  };
+
+  const createTask = async (taskData: Omit<Task, 'id' | 'criado_em'>): Promise<Task> => {
+    const newId = Date.now();
+    const todayStr = new Date().toISOString().split('T')[0];
+    const newTask: Task = {
+      ...taskData,
+      id: newId,
+      criado_em: todayStr,
+      slides: taskData.slides || [],
+      comentarios: taskData.comentarios || [],
+      arquivos: taskData.arquivos || [],
+    };
+
+    setTasks((prev) => [newTask, ...prev]);
+
+    const taskRef = doc(db, 'tasks', String(newId));
+    await setDoc(taskRef, newTask).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'tasks')
+    );
+
+    const client = clients.find((c) => c.id === taskData.cliente_id);
+    addNotification({
+      taskId: newId,
+      clientId: taskData.cliente_id,
+      clientName: client?.nome_empresa,
+      title: 'Nova Demanda Cadastrada',
+      message: `A agência adicionou "${taskData.nome}" para ${client?.nome_empresa || 'o cliente'}.`,
+      type: 'task_updated',
+      targetRoles: ['admin', 'equipe', 'cliente'],
+      targetClientId: taskData.cliente_id,
+      actionTab: 'calendario',
+    });
+
+    return newTask;
+  };
+
+  const updateTask = async (taskId: number, updates: Partial<Task>) => {
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, ...updates } : t))
+    );
+    const taskRef = doc(db, 'tasks', String(taskId));
+    await setDoc(taskRef, updates, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+    );
+  };
+
+  const deleteTask = async (taskId: number) => {
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    const taskRef = doc(db, 'tasks', String(taskId));
+    await deleteDoc(taskRef).catch((err) =>
+      handleFirestoreError(err, OperationType.DELETE, 'tasks')
+    );
+  };
+
+  const createClientRequest = async (data: {
+    clientId: number;
+    nome: string;
+    formato: TaskFormat;
+    descricao: string;
+    previsao_entrega?: string;
+    arquivo?: UploadedAttachment;
+  }): Promise<Task | undefined> => {
+    const client = clients.find((c) => c.id === data.clientId);
+    if (client && !client.liberado) {
+      alert('Clientes em onboarding devem concluir o briefing e ter o acesso liberado para fazer pedidos.');
+      return;
+    }
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const newId = Date.now();
+    const newTask: Task = {
+      id: newId,
+      cliente_id: data.clientId,
+      nome: data.nome,
+      formato: data.formato,
+      status: 'tarefa',
+      origem: 'cliente',
+      data: todayStr,
+      descricao: data.descricao,
+      objetivo: `Solicitado pelo cliente: ${data.descricao}`,
+      previsao_entrega: data.previsao_entrega,
+      slides: [],
+      arquivos: data.arquivo ? [data.arquivo] : [],
+      comentarios: [
+        {
+          id: `c_${Date.now()}`,
+          autor_tipo: 'cliente',
+          autor_nome: client?.nome_empresa || 'Cliente',
+          texto: `Nova solicitação enviada. Prazo desejado: ${data.previsao_entrega || 'A definir'}`,
+          criado_em: agora(),
+          publico: true,
+        },
+      ],
+      criado_em: todayStr,
+    };
+
+    setTasks((prev) => [newTask, ...prev]);
+
+    const newRequest: ClientRequest = {
+      id: newId,
+      cliente_id: data.clientId,
+      nome: data.nome,
+      formato: data.formato,
+      descricao: data.descricao,
+      previsao_entrega: data.previsao_entrega,
+      status: 'tarefa',
+      data: todayStr,
+      arquivos: data.arquivo ? [data.arquivo] : [],
+      comentarios: newTask.comentarios,
+      criado_em: todayStr,
+    };
+
+    setRequests((prev) => [newRequest, ...prev]);
+
+    // Save to Firestore 'requests' collection
+    await setDoc(doc(db, 'requests', String(newId)), newRequest).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'requests')
+    );
+
+    const taskRef = doc(db, 'tasks', String(newId));
+    await setDoc(taskRef, newTask).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'tasks')
+    );
+
+    addNotification({
+      taskId: newId,
+      clientId: data.clientId,
+      clientName: client?.nome_empresa,
+      title: 'Nova Solicitação de Cliente',
+      message: `${client?.nome_empresa} enviou uma solicitação: "${data.nome}" (${data.formato}).`,
+      type: 'request_received',
+      targetRoles: ['admin', 'equipe'],
+      targetClientId: data.clientId,
+      actionTab: 'solicitacoes',
+    });
+
+    logAuditAction({
+      clientId: data.clientId,
+      clientName: client?.nome_empresa,
+      action: 'request_create',
+      actionLabel: 'Nova Solicitação Enviada',
+      description: `${client?.nome_empresa || 'Cliente'} enviou a solicitação "${data.nome}" (${data.formato}). Prazo desejado: ${data.previsao_entrega || 'A definir'}.`,
+      actorName: activeStaffName,
+      actorRole: role,
+      taskId: newId,
+      taskName: data.nome,
+    });
+
+    return newTask;
+  };
+
+  // Sem indicação explícita, o comentário da agência nasce interno; o do cliente é sempre público.
+  const addComment = async (taskId: number, texto: string, isPublic: boolean = false) => {
+    if (!texto.trim()) return;
+    const targetTask = tasks.find((t) => t.id === taskId);
+    if (!targetTask) return;
+    if (role === 'cliente') isPublic = true;
+
+    const newComment: TaskComment = {
+      id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      autor_tipo: role,
+      autor_nome: activeStaffName,
+      texto,
+      criado_em: agora(),
+      publico: isPublic,
+    };
+
+    const taskRef = doc(db, 'tasks', String(taskId));
+    await setDoc(taskRef, { comentarios: arrayUnion(newComment) }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+    );
+
+    const client = clients.find((c) => c.id === targetTask.cliente_id);
+    addNotification({
+      taskId,
+      clientId: targetTask.cliente_id,
+      clientName: client?.nome_empresa,
+      title: 'Novo Comentário em Demanda',
+      message: `${activeStaffName} comentou em "${targetTask.nome}": "${texto.slice(0, 60)}"`,
+      type: 'comment_added',
+      targetRoles: isPublic ? ['admin', 'equipe', 'cliente'] : ['admin', 'equipe'],
+      targetClientId: targetTask.cliente_id,
+      actionTab: 'calendario',
+    });
+  };
+
+  const addTaskAttachment = async (taskId: number, file: UploadedAttachment) => {
+    const targetTask = tasks.find((t) => t.id === taskId);
+    if (!targetTask) return;
+
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, arquivos: [...(t.arquivos || []), file] } : t))
+    );
+
+    const taskRef = doc(db, 'tasks', String(taskId));
+    await setDoc(taskRef, { arquivos: arrayUnion(file) }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+    );
+
+    const client = clients.find((c) => c.id === targetTask.cliente_id);
+    logAuditAction({
+      clientId: targetTask.cliente_id,
+      clientName: client?.nome_empresa,
+      action: 'file_upload',
+      actionLabel: 'Upload de Arquivo / Anexo',
+      description: `Arquivo anexo "${file.nome}" adicionado à demanda "${targetTask.nome}".`,
+      actorName: activeStaffName,
+      actorRole: role,
+      taskId,
+      taskName: targetTask.nome,
+    });
+  };
+
+  const removeTaskAttachment = async (taskId: number, attachmentId: string) => {
+    const targetTask = tasks.find((t) => t.id === taskId);
+    if (!targetTask) return;
+
+    const removed = (targetTask.arquivos || []).filter((a) => a.id === attachmentId);
+    if (removed.length === 0) return;
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId ? { ...t, arquivos: (t.arquivos || []).filter((a) => a.id !== attachmentId) } : t
+      )
+    );
+
+    const taskRef = doc(db, 'tasks', String(taskId));
+    await setDoc(taskRef, { arquivos: arrayRemove(...removed) }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+    );
+  };
+
+  const toggleGoal = async (goalId: number) => {
+    const targetGoal = goals.find((g) => g.id === goalId);
+    if (!targetGoal) return;
+
+    setGoals((prev) =>
+      prev.map((g) => (g.id === goalId ? { ...g, feito: !targetGoal.feito } : g))
+    );
+
+    const goalRef = doc(db, 'goals', String(goalId));
+    await setDoc(goalRef, { feito: !targetGoal.feito }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'goals')
+    );
+  };
+
+  const createGoal = async (texto: string, descricao?: string, clientId?: number) => {
+    const newId = Date.now();
+    const newGoal: ChecklistGoal = {
+      id: newId,
+      cliente_id: clientId,
+      texto,
+      descricao,
+      feito: false,
+      autor_nome: activeStaffName,
+      criado_em: new Date().toISOString().split('T')[0],
+    };
+
+    setGoals((prev) => [newGoal, ...prev]);
+
+    const goalRef = doc(db, 'goals', String(newId));
+    await setDoc(goalRef, newGoal).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'goals')
+    );
+  };
+
+  const updateInternalTaskStatus = async (id: number, status: 'pendente' | 'fazendo' | 'concluida') => {
+    setInternalTasks((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, status } : t))
+    );
+
+    const itRef = doc(db, 'internal_tasks', String(id));
+    await setDoc(itRef, { status }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'internal_tasks')
+    );
+  };
+
+  const createInternalTask = async (data: {
+    equipe_id?: number;
+    cliente_id?: number;
+    titulo: string;
+    descricao?: string;
+    prazo?: string;
+  }) => {
+    const newId = Date.now();
+    const newTask: InternalTask = {
+      id: newId,
+      ...data,
+      status: 'pendente',
+      autor_nome: activeStaffName,
+      criado_em: new Date().toISOString().split('T')[0],
+    };
+
+    setInternalTasks((prev) => [newTask, ...prev]);
+
+    const itRef = doc(db, 'internal_tasks', String(newId));
+    await setDoc(itRef, newTask).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'internal_tasks')
+    );
+  };
+
+  const updateJornadaStatus = async (stepId: number, status: 'pendente' | 'andamento' | 'concluido') => {
+    const jRef = doc(db, 'jornada', String(stepId));
+    await setDoc(jRef, { status }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'jornada')
+    );
+  };
+
+  const toggleClientLiberado = async (clientId: number) => {
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) return;
+
+    const nextLiberado = !client.liberado;
+    const clientRef = doc(db, 'clients', String(clientId));
+    await setDoc(clientRef, { liberado: nextLiberado }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'clients')
+    );
+
+    addNotification({
+      clientId,
+      clientName: client.nome_empresa,
+      title: nextLiberado ? 'Portal Liberado para o Cliente' : 'Cliente em Onboarding',
+      message: nextLiberado
+        ? `O acesso completo ao Portal foi liberado para ${client.nome_empresa}.`
+        : `O acesso de ${client.nome_empresa} foi retornado para o estágio de Jornada & Onboarding.`,
+      type: 'task_updated',
+      targetRoles: ['admin', 'equipe', 'cliente'],
+      targetClientId: clientId,
+      actionTab: 'jornada',
+    });
+  };
+
+  const addJornadaFile = async (
+    stepId: number,
+    file: { nome: string; url: string; publico: boolean; tipo?: 'link' | 'arquivo' }
+  ) => {
+    const step = jornada.find((j) => j.id === stepId);
+    if (!step) return;
+
+    const newFile = {
+      ...file,
+      id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      criado_em: new Date().toISOString().split('T')[0],
+    };
+
+    const jRef = doc(db, 'jornada', String(stepId));
+    await setDoc(jRef, { arquivos: arrayUnion(newFile) }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'jornada')
+    );
+
+    const client = clients.find((c) => c.id === step.cliente_id);
+    logAuditAction({
+      clientId: step.cliente_id,
+      clientName: client?.nome_empresa,
+      action: 'file_upload',
+      actionLabel: 'Upload de Arquivo na Jornada',
+      description: `Arquivo "${file.nome}" adicionado na etapa "${step.titulo}".`,
+      actorName: activeStaffName,
+      actorRole: role,
+    });
+  };
+
+  const deleteJornadaFile = async (stepId: number, fileIndex: number) => {
+    const step = jornada.find((j) => j.id === stepId);
+    if (!step) return;
+
+    const updatedFiles = (step.arquivos || []).filter((_, idx) => idx !== fileIndex);
+    const jRef = doc(db, 'jornada', String(stepId));
+    await setDoc(jRef, { arquivos: updatedFiles }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'jornada')
+    );
+  };
+
+  const toggleJornadaFilePublic = async (stepId: number, fileIndex: number) => {
+    const step = jornada.find((j) => j.id === stepId);
+    if (!step) return;
+
+    const updatedFiles = (step.arquivos || []).map((f, idx) =>
+      idx === fileIndex ? { ...f, publico: !f.publico } : f
+    );
+    const jRef = doc(db, 'jornada', String(stepId));
+    await setDoc(jRef, { arquivos: updatedFiles }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'jornada')
+    );
+  };
+
+  const updateJornadaBriefing = async (
+    stepId: number,
+    respostas: Record<string, any>,
+    isFinalSubmit: boolean = false
+  ) => {
+    const step = jornada.find((j) => j.id === stepId);
+    if (!step) return;
+
+    const nextStatus = isFinalSubmit ? 'concluido' : step.status === 'pendente' ? 'andamento' : step.status;
+    const jRef = doc(db, 'jornada', String(stepId));
+    await setDoc(
+      jRef,
+      {
+        briefing_respostas: respostas,
+        briefing_rascunho: !isFinalSubmit,
+        status: nextStatus,
+      },
+      { merge: true }
+    ).catch((err) => handleFirestoreError(err, OperationType.UPDATE, 'jornada'));
+
+    const client = clients.find((c) => c.id === step.cliente_id);
+    if (isFinalSubmit && client) {
+      addNotification({
+        clientId: client.id,
+        clientName: client.nome_empresa,
+        title: 'Briefing Estratégico Enviado',
+        message: `${client.nome_empresa} concluiu e enviou as respostas do Briefing.`,
+        type: 'request_received',
+        targetRoles: ['admin', 'equipe'],
+        targetClientId: client.id,
+        actionTab: 'briefing',
+      });
+    }
+  };
+
+  // Cria o cliente com login próprio. A conta de acesso é criada primeiro:
+  // se o usuário já existir, nada é gravado e o erro volta para a tela.
+  const createClient = async (clientData: Omit<Client, 'id'>, senha: string): Promise<Client> => {
+    if (role !== 'admin') throw new Error('Só a administração cadastra clientes.');
+    const usuario = normalizeUsuario(clientData.usuario);
+
+    let uid: string;
+    try {
+      uid = await createLoginAccount(usuario, senha);
+    } catch (err) {
+      throw new Error(authErrorMessage(err));
+    }
+
+    const newId = clients.length > 0 ? Math.max(...clients.map((c) => c.id)) + 1 : 1;
+    const newClient: Client = {
+      ...clientData,
+      usuario,
+      id: newId,
+    };
+
+    const clientRef = doc(db, 'clients', String(newId));
+    await setDoc(clientRef, newClient).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'clients')
+    );
+
+    const newUser: UserAccount = {
+      id: uid,
+      usuario,
+      nome: newClient.nome_empresa,
+      role: 'cliente',
+      cliente_id: newId,
+      ativo: true,
+    };
+    await setDoc(doc(db, 'users', uid), newUser).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'users')
+    );
+
+    // Auto generate jornada steps for this client
+    const steps = newClientJornadaSteps(newId, newClient.plano, newClient.briefing_tipo || 'redes');
+    for (const s of steps) {
+      await setDoc(doc(db, 'jornada', String(s.id)), s).catch((err) =>
+        handleFirestoreError(err, OperationType.CREATE, 'jornada')
+      );
+    }
+
+    return newClient;
+  };
+
+  const updateTeamMemberClients = async (memberId: number, clientIds: number[]) => {
+    const memberRef = doc(db, 'team', String(memberId));
+    await setDoc(memberRef, { clientes_ids: clientIds }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'team')
+    );
+  };
+
+  const createTeamMember = async (data: Omit<TeamMember, 'id'>, senha: string): Promise<TeamMember> => {
+    if (role !== 'admin') throw new Error('Só a administração cadastra a equipe.');
+    const usuario = normalizeUsuario(data.usuario);
+
+    let uid: string;
+    try {
+      uid = await createLoginAccount(usuario, senha);
+    } catch (err) {
+      throw new Error(authErrorMessage(err));
+    }
+
+    const newId = team.length > 0 ? Math.max(...team.map((t) => t.id)) + 1 : 1;
+    const newMember: TeamMember = {
+      ...data,
+      usuario,
+      id: newId,
+    };
+
+    const memberRef = doc(db, 'team', String(newId));
+    await setDoc(memberRef, newMember).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'team')
+    );
+
+    const newUser: UserAccount = {
+      id: uid,
+      usuario,
+      nome: newMember.nome,
+      role: 'equipe',
+      equipe_id: newId,
+      cargo: newMember.cargo,
+      ativo: true,
+    };
+    await setDoc(doc(db, 'users', uid), newUser).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'users')
+    );
+
+    return newMember;
+  };
+
+  const addNotification = async (notifData: Omit<AppNotification, 'id' | 'createdAt' | 'read'>) => {
+    const newId = `notif_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`;
+    const newNotif = {
+      ...notifData,
+      id: newId,
+      createdAt: agora(),
+      readBy: [] as string[],
+      dismissedBy: [] as string[],
+    };
+
+    const notifRef = doc(db, 'notifications', newId);
+    await setDoc(notifRef, newNotif).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'notifications')
+    );
+  };
+
+  // Lida e "limpar" valem só para quem clicou (readBy / dismissedBy guardam o uid).
+  const myUid = currentUser?.id ?? '';
+
+  const notifications = useMemo(
+    () =>
+      rawNotifications
+        .map((n) => ({ ...n, read: (n.readBy || []).includes(myUid) }))
+        .sort((a, b) => b.id.localeCompare(a.id)),
+    [rawNotifications, myUid]
+  );
+
+  // User notifications filtered by role & tenant
+  const userNotifications = useMemo(() => {
+    return notifications.filter((n) => {
+      if ((n.dismissedBy || []).includes(myUid)) return false;
+      if (role === 'cliente') {
+        return n.targetRoles.includes('cliente') && n.targetClientId === currentUser?.cliente_id;
+      }
+      return n.targetRoles.includes(role);
+    });
+  }, [notifications, role, currentUser, myUid]);
+
+  const unreadNotificationsCount = userNotifications.filter((n) => !n.read).length;
+
+  const markNotificationAsRead = async (id: string) => {
+    if (!myUid) return;
+    await setDoc(doc(db, 'notifications', id), { readBy: arrayUnion(myUid) }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'notifications')
+    );
+  };
+
+  const markAllNotificationsAsRead = async () => {
+    if (!myUid) return;
+    for (const n of userNotifications.filter((x) => !x.read)) {
+      await setDoc(doc(db, 'notifications', n.id), { readBy: arrayUnion(myUid) }, { merge: true }).catch((err) =>
+        handleFirestoreError(err, OperationType.UPDATE, 'notifications')
+      );
+    }
+  };
+
+  const clearNotifications = async () => {
+    if (!myUid) return;
+    for (const n of userNotifications) {
+      await setDoc(
+        doc(db, 'notifications', n.id),
+        { readBy: arrayUnion(myUid), dismissedBy: arrayUnion(myUid) },
+        { merge: true }
+      ).catch((err) => handleFirestoreError(err, OperationType.UPDATE, 'notifications'));
+    }
+  };
+
+  return (
+    <AppContext.Provider
+      value={{
+        authReady,
+        isAuthenticated,
+        currentUser,
+        login,
+        logout,
+        role,
+        activeClientId,
+        setActiveClientId,
+        activeTeamMemberId,
+        setActiveTeamMemberId,
+        currentTeamMember,
+        clients,
+        visibleClients,
+        tasks,
+        visibleTasks,
+        requests,
+        visibleRequests,
+        team,
+        internalTasks,
+        goals,
+        jornada,
+        notifications,
+        unreadNotificationsCount,
+        userNotifications,
+        auditLogs,
+        logAuditAction,
+        currentClient,
+        activeStaffName,
+        canCreateTask,
+        canDeleteTask,
+        canEditFullTask,
+        canEditTaskStatusAndDrive,
+        canViewInternalComments,
+        canEditWorkflow,
+        updateWorkflowStage,
+        updateTaskStatus,
+        updateTaskDate,
+        approveTask,
+        rejectTask,
+        createTask,
+        updateTask,
+        deleteTask,
+        createClientRequest,
+        addComment,
+        addTaskAttachment,
+        removeTaskAttachment,
+        toggleGoal,
+        createGoal,
+        updateInternalTaskStatus,
+        createInternalTask,
+        updateJornadaStatus,
+        toggleClientLiberado,
+        addJornadaFile,
+        deleteJornadaFile,
+        toggleJornadaFilePublic,
+        updateJornadaBriefing,
+        createClient,
+        updateTeamMemberClients,
+        createTeamMember,
+        markNotificationAsRead,
+        markAllNotificationsAsRead,
+        clearNotifications,
+        addNotification,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const useApp = () => {
+  const context = useContext(AppContext);
+  if (!context) {
+    throw new Error('useApp must be used within an AppProvider');
+  }
+  return context;
+};

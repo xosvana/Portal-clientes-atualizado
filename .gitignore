@@ -1,0 +1,14 @@
+# Node / Vite
+node_modules/
+dist/
+dist-ssr/
+*.local
+.dev.*
+
+# Firebase
+.firebase/
+*.log
+
+# Sistema
+.DS_Store
+Thumbs.db
