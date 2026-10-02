@@ -48,6 +48,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
     canEditTaskStatusAndDrive,
     canViewInternalComments,
     currentTeamMember,
+    currentUser,
+    deleteTaskComment,
   } = useApp();
 
   // Versão sempre atualizada da demanda (comentários e anexos chegam em tempo real).
@@ -646,8 +648,22 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                             </span>
                           )}
                         </span>
-                        <span className="text-[10px] text-neutral-400">
+                        <span className="flex items-center gap-1 text-[10px] text-neutral-400">
                           {comm.criado_em}
+                          {task &&
+                            (role === 'admin' ||
+                              (!comm.publico && !!comm.autor_uid && comm.autor_uid === currentUser?.id)) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (confirm('Excluir este comentário?')) deleteTaskComment(task.id, comm);
+                                }}
+                                className="p-0.5 rounded text-neutral-400 hover:text-rose-600"
+                                title="Excluir comentário"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
                         </span>
                       </div>
                       <p className="text-neutral-700 leading-snug">{comm.texto}</p>
@@ -656,8 +672,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 </div>
               )}
 
-              {/* Add Comment form (Staff only or from approval) */}
-              {!isClientRole && (
+              {/* Novo comentário: agência (pública ou interna) e cliente (sempre pública) */}
+              {
                 <form onSubmit={handleAddCommentSubmit} className="space-y-2 pt-2 border-t border-neutral-100">
                   <div className="flex gap-2">
                     <input
@@ -676,19 +692,21 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2 text-[11px] text-neutral-600">
-                    <label className="flex items-center gap-1 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isCommentPublic}
-                        onChange={(e) => setIsCommentPublic(e.target.checked)}
-                        className="rounded text-[#cfd53f]"
-                      />
-                      <span>Visível para o cliente (sem marcar, vira nota interna da agência)</span>
-                    </label>
-                  </div>
+                  {!isClientRole && (
+                    <div className="flex items-center gap-2 text-[11px] text-neutral-600">
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={isCommentPublic}
+                          onChange={(e) => setIsCommentPublic(e.target.checked)}
+                          className="rounded text-[#cfd53f]"
+                        />
+                        <span>Visível para o cliente (sem marcar, vira nota interna da agência)</span>
+                      </label>
+                    </div>
+                  )}
                 </form>
-              )}
+              }
             </div>
           )}
         </div>

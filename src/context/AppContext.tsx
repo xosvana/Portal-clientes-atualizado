@@ -182,6 +182,9 @@ interface AppContextType {
   setTeamMemberAtivo: (memberId: number, ativo: boolean) => Promise<void>;
   deleteTeamMember: (memberId: number) => Promise<void>;
   changeOwnPassword: (senhaAtual: string, novaSenha: string) => Promise<LoginResult>;
+  addJornadaComment: (stepId: number, texto: string) => Promise<void>;
+  deleteJornadaComment: (commentId: string) => Promise<void>;
+  deleteTaskComment: (taskId: number, comment: TaskComment) => Promise<void>;
   markNotificationAsRead: (id: string) => Promise<void>;
   markAllNotificationsAsRead: () => Promise<void>;
   clearNotifications: () => Promise<void>;
@@ -282,6 +285,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [goalsEquipe, setGoalsEquipe] = useState<ChecklistGoal[]>([]);
   const [rawJornada, setJornada] = useState<JornadaStep[]>([]);
   const [jornadaArquivos, setJornadaArquivos] = useState<JornadaArquivo[]>([]);
+  const [jornadaComentarios, setJornadaComentarios] = useState<TaskComment[]>([]);
   const [rawNotifications, setRawNotifications] = useState<AppNotification[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
@@ -296,6 +300,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setGoalsEquipe([]);
     setJornada([]);
     setJornadaArquivos([]);
+    setJornadaComentarios([]);
     setRawNotifications([]);
     setAuditLogs([]);
   };
@@ -313,15 +318,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   }, [rawTasks, internalComments]);
 
-  // Etapas da jornada com os arquivos de cada uma (coleção "jornada_arquivos").
+  // Etapas da jornada com os arquivos e os comentários de cada uma (coleções próprias).
   const jornada = useMemo(() => {
     const porEtapa = new Map<number, JornadaArquivo[]>();
     jornadaArquivos.forEach((a) => {
       if (a.stepId == null) return;
       porEtapa.set(a.stepId, [...(porEtapa.get(a.stepId) || []), a]);
     });
-    return rawJornada.map((s) => ({ ...s, arquivos: byTs(porEtapa.get(s.id) || []) }));
-  }, [rawJornada, jornadaArquivos]);
+    const comentariosPorEtapa = new Map<number, TaskComment[]>();
+    jornadaComentarios.forEach((c) => {
+      if (c.stepId == null) return;
+      comentariosPorEtapa.set(c.stepId, [...(comentariosPorEtapa.get(c.stepId) || []), c]);
+    });
+    return rawJornada.map((s) => ({
+      ...s,
+      arquivos: byTs(porEtapa.get(s.id) || []),
+      comentarios: byTs(comentariosPorEtapa.get(s.id) || []),
+    }));
+  }, [rawJornada, jornadaArquivos, jornadaComentarios]);
 
   const goals = useMemo(() => {
     const seen = new Set<number>();
@@ -411,6 +425,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setJornadaArquivos
         )
       );
+      unsubs.push(listen<TaskComment>(mine('jornada_comentarios'), 'jornada_comentarios', setJornadaComentarios));
       unsubs.push(
         listen<AppNotification>(
           query(
@@ -484,6 +499,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     byClient<JornadaStep>('jornada', 'cliente_id', setJornada, byIdAsc);
     byClient<JornadaArquivo>('jornada_arquivos', 'cliente_id', setJornadaArquivos);
     byClient<TaskComment>('comentarios_internos', 'cliente_id', setInternalComments);
+    byClient<TaskComment>('jornada_comentarios', 'cliente_id', setJornadaComentarios);
     byClient<AppNotification>('notifications', 'targetClientId', setRawNotifications, undefined, [
       where('targetRoles', 'array-contains', currentUser.role),
     ]);
@@ -1113,9 +1129,83 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateJornadaStatus = async (stepId: number, status: 'pendente' | 'andamento' | 'concluido') => {
+    const step = jornada.find((j) => j.id === stepId);
     const jRef = doc(db, 'jornada', String(stepId));
     await setDoc(jRef, { status }, { merge: true }).catch((err) =>
       handleFirestoreError(err, OperationType.UPDATE, 'jornada')
+    );
+
+    // Avanço automático: concluir uma etapa coloca a próxima pendente da mesma sessão em andamento.
+    if (status === 'concluido' && step && step.sessao !== 'docs') {
+      const proxima = jornada
+        .filter((j) => j.cliente_id === step.cliente_id && j.sessao === step.sessao && j.id > step.id)
+        .sort((a, b) => a.id - b.id)[0];
+      if (proxima && proxima.status === 'pendente') {
+        await setDoc(doc(db, 'jornada', String(proxima.id)), { status: 'andamento' }, { merge: true }).catch((err) =>
+          handleFirestoreError(err, OperationType.UPDATE, 'jornada')
+        );
+        addNotification({
+          clientId: step.cliente_id,
+          clientName: clients.find((c) => c.id === step.cliente_id)?.nome_empresa,
+          title: 'Jornada avançou',
+          message: `"${step.titulo}" foi concluída. Próxima etapa: "${proxima.titulo}".`,
+          type: 'task_updated',
+          targetRoles: ['admin', 'equipe', 'cliente'],
+          targetClientId: step.cliente_id,
+          actionTab: 'jornada',
+        });
+      }
+    }
+  };
+
+  // ---------- Comentários da jornada (agência e cliente conversam em cada etapa) ----------
+  const addJornadaComment = async (stepId: number, texto: string) => {
+    const step = jornada.find((j) => j.id === stepId);
+    if (!step || !texto.trim()) return;
+    const c: TaskComment = {
+      id: `jc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      autor_tipo: role,
+      autor_nome: activeStaffName,
+      autor_uid: currentUser?.id,
+      texto: texto.trim(),
+      criado_em: agora(),
+      ts: Date.now(),
+      publico: true,
+    };
+    await setDoc(doc(db, 'jornada_comentarios', c.id), { ...c, stepId, cliente_id: step.cliente_id }).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'jornada_comentarios')
+    );
+    addNotification({
+      clientId: step.cliente_id,
+      clientName: clients.find((cl) => cl.id === step.cliente_id)?.nome_empresa,
+      title: 'Novo comentário na jornada',
+      message: `${activeStaffName} comentou em "${step.titulo}": "${texto.slice(0, 60)}"`,
+      type: 'comment_added',
+      targetRoles: role === 'cliente' ? ['admin', 'equipe'] : ['admin', 'equipe', 'cliente'],
+      targetClientId: step.cliente_id,
+      actionTab: 'jornada',
+    });
+  };
+
+  const deleteJornadaComment = async (commentId: string) => {
+    await deleteDoc(doc(db, 'jornada_comentarios', commentId)).catch((err) =>
+      handleFirestoreError(err, OperationType.DELETE, 'jornada_comentarios')
+    );
+  };
+
+  // Excluir comentário de demanda: interno (coleção própria) ou público (dentro da demanda, só admin).
+  const deleteTaskComment = async (taskId: number, comment: TaskComment) => {
+    if (!comment.publico) {
+      await deleteDoc(doc(db, 'comentarios_internos', comment.id)).catch((err) =>
+        handleFirestoreError(err, OperationType.DELETE, 'comentarios_internos')
+      );
+      return;
+    }
+    const raw = rawTasks.find((t) => t.id === taskId);
+    const original = (raw?.comentarios || []).find((c) => c.id === comment.id);
+    if (!original) return;
+    await setDoc(doc(db, 'tasks', String(taskId)), { comentarios: arrayRemove(original) }, { merge: true }).catch(
+      (err) => handleFirestoreError(err, OperationType.UPDATE, 'tasks')
     );
   };
 
@@ -1571,6 +1661,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setTeamMemberAtivo,
         deleteTeamMember,
         changeOwnPassword,
+        addJornadaComment,
+        deleteJornadaComment,
+        deleteTaskComment,
         markNotificationAsRead,
         markAllNotificationsAsRead,
         clearNotifications,

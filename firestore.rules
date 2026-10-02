@@ -196,6 +196,17 @@ service cloud.firestore {
       allow delete: if staffFor(resource.data.cliente_id);
     }
 
+    // Comentários da jornada: agência e cliente conversam em cada etapa.
+    match /jornada_comentarios/{commentId} {
+      allow read: if canSeeClient(resource.data.cliente_id);
+      allow create: if canSeeClient(request.resource.data.cliente_id)
+        && request.resource.data.autor_uid == request.auth.uid
+        && request.resource.data.autor_tipo == me().role;
+      allow update: if false;
+      allow delete: if isAdmin()
+        || (canSeeClient(resource.data.cliente_id) && resource.data.autor_uid == request.auth.uid);
+    }
+
     // ---------- Notificações ----------
     match /notifications/{notifId} {
       allow read: if isAdmin()

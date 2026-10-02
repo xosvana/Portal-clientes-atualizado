@@ -47,8 +47,9 @@ export interface TaskComment {
   criado_em: string;
   ts?: number; // momento da criação (ms), usado para ordenar
   publico: boolean;
-  // Só nos comentários internos, que ficam na coleção separada "comentarios_internos".
+  // Nos comentários guardados em coleções próprias ("comentarios_internos", "jornada_comentarios").
   taskId?: number;
+  stepId?: number;
   cliente_id?: number;
 }
 
@@ -218,6 +219,7 @@ export interface JornadaStep {
   link?: string;
   briefing_respostas?: Record<string, any>;
   briefing_rascunho?: boolean;
+  comentarios?: TaskComment[]; // da coleção "jornada_comentarios" (montado no app)
 }
 
 export const WORKFLOW_STAGES = [

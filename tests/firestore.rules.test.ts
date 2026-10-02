@@ -270,6 +270,34 @@ describe('equipe', () => {
   });
 });
 
+describe('comentários da jornada', () => {
+  const novo = (uid: string, autor_tipo: string, cliente_id = 1) => ({
+    id: 'x', stepId: 101, cliente_id, autor_uid: uid, autor_tipo, texto: 'oi', publico: true,
+  });
+  it('cliente e equipe do cliente comentam; ninguém se passa por outro', async () => {
+    await assertSucceeds(setDoc(doc(as('u-c1'), 'jornada_comentarios/a'), novo('u-c1', 'cliente')));
+    await assertSucceeds(setDoc(doc(as('u-equipe'), 'jornada_comentarios/b'), novo('u-equipe', 'equipe')));
+    await assertFails(setDoc(doc(as('u-c1'), 'jornada_comentarios/c'), novo('u-equipe', 'equipe')));
+    await assertFails(setDoc(doc(as('u-c1'), 'jornada_comentarios/d'), novo('u-c1', 'admin')));
+    await assertFails(setDoc(doc(as('u-c2'), 'jornada_comentarios/e'), novo('u-c2', 'cliente', 1)));
+    await assertFails(setDoc(doc(as('u-equipe'), 'jornada_comentarios/f'), novo('u-equipe', 'equipe', 2)));
+  });
+  it('autor apaga o próprio; admin apaga qualquer um; outro cliente nem lê', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'jornada_comentarios/j1'), novo('u-c1', 'cliente'));
+      await setDoc(doc(ctx.firestore(), 'jornada_comentarios/j2'), novo('u-equipe', 'equipe'));
+    });
+    await assertFails(getDoc(doc(as('u-c2'), 'jornada_comentarios/j1')));
+    await assertFails(deleteDoc(doc(as('u-c1'), 'jornada_comentarios/j2')));
+    await assertSucceeds(deleteDoc(doc(as('u-c1'), 'jornada_comentarios/j1')));
+    await assertSucceeds(deleteDoc(doc(as('u-admin'), 'jornada_comentarios/j2')));
+  });
+  it('só o admin remove comentário público da demanda', async () => {
+    await assertFails(updateDoc(doc(as('u-equipe'), 'tasks/101'), { comentarios: [] }));
+    await assertSucceeds(updateDoc(doc(as('u-admin'), 'tasks/101'), { comentarios: [] }));
+  });
+});
+
 describe('itens internos nunca chegam ao cliente', () => {
   it('cliente não lê comentários internos', async () => {
     const db = as('u-c1');

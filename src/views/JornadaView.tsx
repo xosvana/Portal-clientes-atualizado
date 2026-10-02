@@ -6,6 +6,7 @@ import { OnboardingAlertBanner } from '../components/OnboardingAlertBanner';
 import { FileUploader } from '../components/FileUploader';
 import { NovaSenhaField, ErroCadastro, validarNovoAcesso } from '../components/NovaSenhaField';
 import { BriefingRespostas } from '../components/BriefingRespostas';
+import { ComentariosEtapa } from '../components/ComentariosEtapa';
 import {
   Compass,
   CheckCircle2,
@@ -970,6 +971,9 @@ export const JornadaView: React.FC = () => {
                             </div>
                           )}
                         </div>
+
+                        {/* Conversa da etapa */}
+                        <ComentariosEtapa step={step} />
 
                         {/* Staff Status Controls */}
                         {role !== 'cliente' && (
