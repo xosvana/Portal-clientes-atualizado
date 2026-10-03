@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
 import { WorkflowBar } from '../components/WorkflowBar';
 import { EditarClienteModal } from '../components/EditarClienteModal';
+import { CredencialCliente } from '../components/CredencialCliente';
 import { etapasDoPlano } from '../data/jornadaCatalogo';
 import {
   Task,
@@ -65,6 +66,7 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
 }) => {
   const { role, visibleClients, visibleTasks, jornada, goals, notas, relatorios, calendarios, internalTasks, team, auditLogs } = useApp();
   const [editando, setEditando] = useState(false);
+  const [editandoAcesso, setEditandoAcesso] = useState(false);
   const isAdmin = role === 'admin';
   const cliente = visibleClients.find((c) => c.id === clienteId);
 
@@ -184,6 +186,17 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
               ) : null}
               {etapaAtual && <span> · Jornada: {etapaAtual.titulo}</span>}
             </p>
+            {isAdmin && (
+              <div className="text-neutral-900 pt-1 max-w-fit">
+                <CredencialCliente
+                  client={cliente}
+                  onDefinirSenha={() => {
+                    setEditandoAcesso(true);
+                    setEditando(true);
+                  }}
+                />
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             {isAdmin && (
@@ -455,7 +468,16 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
         </div>
       </div>
 
-      {editando && <EditarClienteModal client={cliente} onClose={() => setEditando(false)} />}
+      {editando && (
+        <EditarClienteModal
+          client={cliente}
+          abrirAcesso={editandoAcesso}
+          onClose={() => {
+            setEditando(false);
+            setEditandoAcesso(false);
+          }}
+        />
+      )}
     </div>
   );
 };

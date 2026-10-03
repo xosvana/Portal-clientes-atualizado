@@ -107,6 +107,14 @@ export interface NovaDemandaDefaults {
   calendarios?: number[];
 }
 
+/** Login e senha do cliente, visíveis só para a administração (coleção "credenciais", id = cliente). */
+export interface Credencial {
+  cliente_id: number;
+  usuario: string;
+  senha: string;
+  atualizado_em: string;
+}
+
 // Calendário de um cliente (ex.: "Institucional", "Black Friday"). Coleção "calendarios".
 export interface Calendario {
   id: number;

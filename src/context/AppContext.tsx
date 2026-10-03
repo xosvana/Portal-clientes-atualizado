@@ -20,6 +20,7 @@ import {
   Relatorio,
   DemandaCompartilhada,
   Calendario,
+  Credencial,
   ConfigStatus,
   STATUS_META,
   aplicarConfigStatus,
@@ -176,6 +177,8 @@ interface AppContextType {
   deleteCalendario: (id: number) => Promise<void>;
   setTaskCalendarios: (taskId: number, ids: number[]) => Promise<void>;
   // Nomes e cores dos status (configuráveis pela administração)
+  /** Logins e senhas dos clientes (só a administração recebe). */
+  credenciais: Credencial[];
   configStatus: ConfigStatus;
   saveConfigStatus: (cfg: ConfigStatus) => Promise<void>;
   createClientRequest: (data: {
@@ -362,6 +365,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [notas, setNotas] = useState<Nota[]>([]);
   const [relatorios, setRelatorios] = useState<Relatorio[]>([]);
   const [calendarios, setCalendarios] = useState<Calendario[]>([]);
+  const [credenciais, setCredenciais] = useState<Credencial[]>([]);
   const [configStatus, setConfigStatusState] = useState<ConfigStatus>({});
   const [rawNotifications, setRawNotifications] = useState<AppNotification[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -381,6 +385,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotas([]);
     setRelatorios([]);
     setCalendarios([]);
+    setCredenciais([]);
     setRawNotifications([]);
     setAuditLogs([]);
   };
@@ -549,6 +554,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else if (currentUser.role === 'admin') {
       unsubs.push(listen<InternalTask>(collection(db, 'internal_tasks'), 'internal_tasks', setInternalTasks, byIdDesc));
       unsubs.push(listen<ChecklistGoal>(collection(db, 'goals'), 'goals', setGoals, byIdDesc));
+      unsubs.push(listen<Credencial>(collection(db, 'credenciais'), 'credenciais', setCredenciais));
       unsubs.push(listen<Nota>(collection(db, 'notas'), 'notas', setNotas, byTsDesc));
     } else {
       // Equipe: as próprias demandas internas, as metas e as notas destinadas a ela.
@@ -1803,6 +1809,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return uid;
   };
 
+  // Guarda login e senha do cliente para a administração consultar depois.
+  const guardarCredencial = async (clienteId: number, usuario: string, senha: string) => {
+    const c: Credencial = { cliente_id: clienteId, usuario, senha, atualizado_em: agora() };
+    await setDoc(doc(db, 'credenciais', String(clienteId)), c).catch((err) =>
+      handleFirestoreError(err, OperationType.WRITE, 'credenciais')
+    );
+  };
+
   const changeAccess = async (
     tipo: 'cliente' | 'equipe',
     id: number,
@@ -1837,6 +1851,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await setDoc(doc(db, tipo === 'cliente' ? 'clients' : 'team', String(id)), { usuario: novoUsuario, uid: novoUid }, { merge: true });
     if (mudouLogin) await setDoc(doc(db, 'logins', atual.usuario), { inativo: true, substituido_por: novoUsuario });
     if (uidAntigo && uidAntigo !== novoUid) await deleteDoc(doc(db, 'users', uidAntigo));
+    if (tipo === 'cliente') await guardarCredencial(id, novoUsuario, novaSenha);
 
     logAuditAction({
       clientId: tipo === 'cliente' ? id : undefined,
@@ -1887,6 +1902,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ativo: true,
     };
     await setDoc(doc(db, 'users', uid), newUser).catch(falhou('users'));
+    await guardarCredencial(newId, usuario, senha);
 
     // Jornada do plano (mesmo catálogo do portal antigo); boas-vindas já começa em andamento.
     const steps = etapasFaltando(newClient, [], Date.now()).map((s) =>
@@ -1964,6 +1980,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     const uid = await findUid('cliente_id', clientId, client.uid);
     if (uid) await deleteDoc(doc(db, 'users', uid));
+    await deleteDoc(doc(db, 'credenciais', String(clientId))).catch(() => undefined);
     await deleteDoc(doc(db, 'clients', String(clientId)));
     // Tira o cliente das carteiras da equipe.
     for (const m of team.filter((t) => t.clientes_ids.includes(clientId))) {
@@ -2017,6 +2034,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Troca da própria senha: confirma a senha atual antes (exigência do Firebase).
   const changeOwnPassword = async (senhaAtual: string, novaSenha: string): Promise<LoginResult> => {
+    // Cliente não troca a própria senha: a administração define e guarda (ver credenciais).
+    if (role === 'cliente') return { ok: false, message: 'Para trocar a senha, fale com a VIC Brands.' };
     const user = auth.currentUser;
     if (!user?.email) return { ok: false, message: 'Sessão expirada. Entre de novo.' };
     if (novaSenha.length < MIN_SENHA) {
@@ -2196,6 +2215,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteCalendario,
         setTaskCalendarios,
         configStatus,
+        credenciais,
         saveConfigStatus,
         createClientRequest,
         addComment,

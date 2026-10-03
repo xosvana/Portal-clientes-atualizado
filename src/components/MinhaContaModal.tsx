@@ -59,7 +59,13 @@ export const MinhaContaModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
           </button>
         </div>
 
-        {ok ? (
+        {currentUser?.role === 'cliente' ? (
+          <div className="bg-neutral-50 border border-neutral-200 text-neutral-700 text-xs rounded-xl px-3 py-3 space-y-1">
+            <p className="font-bold text-neutral-900">Seu acesso</p>
+            <p>Login: <strong>@{currentUser?.usuario}</strong></p>
+            <p>A senha é definida pela VIC Brands. Se precisar de uma nova, fale com a nossa equipe.</p>
+          </div>
+        ) : ok ? (
           <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs rounded-xl px-3 py-3 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             Senha alterada. Use a nova senha no próximo acesso.

@@ -420,6 +420,21 @@ describe('itens internos nunca chegam ao cliente', () => {
   });
 });
 
+describe('credenciais dos clientes', () => {
+  it('só a administração lê e grava', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'credenciais/1'), { cliente_id: 1, usuario: 'ribeirao', senha: 'x' });
+    });
+    await assertFails(getDoc(doc(anon(), 'credenciais/1')));
+    await assertFails(getDoc(doc(as('u-c1'), 'credenciais/1')));
+    await assertFails(getDoc(doc(as('u-equipe'), 'credenciais/1')));
+    await assertFails(getDocs(collection(as('u-equipe'), 'credenciais')));
+    await assertFails(setDoc(doc(as('u-c1'), 'credenciais/1'), { senha: 'y' }));
+    await assertSucceeds(getDocs(collection(as('u-admin'), 'credenciais')));
+    await assertSucceeds(setDoc(doc(as('u-admin'), 'credenciais/2'), { cliente_id: 2, usuario: 'torc', senha: 'z' }));
+  });
+});
+
 describe('logins trocados', () => {
   it('qualquer um lê um login pelo nome, mas ninguém lista', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {

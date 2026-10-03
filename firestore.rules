@@ -139,6 +139,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ---------- Logins e senhas dos clientes (só a administração vê e grava) ----------
+    match /credenciais/{clienteId} {
+      allow read, write: if isAdmin();
+    }
+
     // ---------- Logins trocados pela administração ----------
     // Lido antes de entrar (sem conta): diz qual e-mail interno vale para um usuário, ou que ele foi desligado.
     // Só dá para pedir um usuário pelo nome; ninguém lista a coleção.

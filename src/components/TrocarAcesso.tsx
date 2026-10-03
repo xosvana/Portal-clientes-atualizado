@@ -3,6 +3,7 @@ import { KeyRound } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { NovaSenhaField, ErroCadastro } from './NovaSenhaField';
 import { MIN_SENHA, isValidUsuario, normalizeUsuario } from '../firebase';
+import { gerarSenha } from './CredencialCliente';
 
 interface TrocarAcessoProps {
   tipo: 'cliente' | 'equipe';
@@ -10,12 +11,13 @@ interface TrocarAcessoProps {
   usuarioAtual: string;
   /** Chamado depois de trocar (ex.: fechar o modal). */
   onFeito?: (mensagem: string) => void;
+  inicialAberto?: boolean;
 }
 
 /** Administração: troca o login e/ou define uma senha nova para um cliente ou alguém da equipe. */
-export const TrocarAcesso: React.FC<TrocarAcessoProps> = ({ tipo, id, usuarioAtual, onFeito }) => {
+export const TrocarAcesso: React.FC<TrocarAcessoProps> = ({ tipo, id, usuarioAtual, onFeito, inicialAberto }) => {
   const { changeAccess } = useApp();
-  const [aberto, setAberto] = useState(false);
+  const [aberto, setAberto] = useState(!!inicialAberto);
   const [usuario, setUsuario] = useState(usuarioAtual);
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export const TrocarAcesso: React.FC<TrocarAcessoProps> = ({ tipo, id, usuarioAtu
     setSalvando(true);
     try {
       await changeAccess(tipo, id, novo, senha);
-      const msg = `Pronto. Login: @${novo} · Senha: a que você definiu. Envie os dados por um canal seguro.`;
+      const msg = tipo === 'cliente' ? 'Pronto. O login e a senha novos já aparecem acima.' : `Pronto. Login: @${novo} · Senha: a que você definiu.`;
       setOk(msg);
       setSenha('');
       onFeito?.(msg);
@@ -51,7 +53,7 @@ export const TrocarAcesso: React.FC<TrocarAcessoProps> = ({ tipo, id, usuarioAtu
       <div className="border-t border-neutral-100 pt-4 flex items-center justify-between gap-3">
         <div>
           <p className="text-xs font-bold text-neutral-800">Login e senha</p>
-          <p className="text-[11px] text-neutral-500">Login atual: @{usuarioAtual}. Troque o login ou defina uma senha nova.</p>
+          <p className="text-[11px] text-neutral-500">Defina uma senha nova ou troque o login (@{usuarioAtual}).</p>
           {ok && <p className="text-[11px] font-bold text-emerald-700 mt-1">{ok}</p>}
         </div>
         <button
@@ -62,7 +64,7 @@ export const TrocarAcesso: React.FC<TrocarAcessoProps> = ({ tipo, id, usuarioAtu
           }}
           className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold uppercase shrink-0 bg-neutral-100 text-neutral-800 hover:bg-[#cfd53f]"
         >
-          <KeyRound className="w-3.5 h-3.5" /> Trocar acesso
+          <KeyRound className="w-3.5 h-3.5" /> Definir senha
         </button>
       </div>
     );
@@ -87,7 +89,18 @@ export const TrocarAcesso: React.FC<TrocarAcessoProps> = ({ tipo, id, usuarioAtu
         </div>
         {mudouLogin && <p className="text-[11px] text-amber-700 mt-1">O login @{usuarioAtual} deixa de funcionar.</p>}
       </div>
-      <NovaSenhaField value={senha} onChange={setSenha} rotulo="Senha nova" />
+      <div className="flex items-end gap-2">
+        <div className="flex-1">
+          <NovaSenhaField value={senha} onChange={setSenha} rotulo="Senha nova" />
+        </div>
+        <button
+          type="button"
+          onClick={() => setSenha(gerarSenha())}
+          className="mb-5 px-3 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-[#cfd53f] shrink-0"
+        >
+          Gerar
+        </button>
+      </div>
       <p className="text-[11px] text-neutral-500">
         A senha nova é obrigatória, mesmo trocando só o login (o portal não guarda a senha antiga). Demandas, jornada e histórico continuam iguais.
       </p>

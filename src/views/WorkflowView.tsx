@@ -3,6 +3,8 @@ import { useApp } from '../context/AppContext';
 import { WorkflowBar } from '../components/WorkflowBar';
 import { NovaSenhaField, ErroCadastro, validarNovoAcesso } from '../components/NovaSenhaField';
 import { EditarClienteModal } from '../components/EditarClienteModal';
+import { AcessosClientesModal } from '../components/AcessosClientesModal';
+import { gerarSenha, sugerirLogin } from '../components/CredencialCliente';
 import { Client } from '../types';
 import {
   Users,
@@ -35,7 +37,10 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks,
   const [newPlano, setNewPlano] = useState<Client['plano']>('start');
   const [newBriefingTipo, setNewBriefingTipo] = useState<'posicionamento' | 'redes'>('redes');
   const [newContato, setNewContato] = useState('');
-  const [newSenha, setNewSenha] = useState('');
+  const [newSenha, setNewSenha] = useState(() => gerarSenha());
+  // O login acompanha o nome até a pessoa editar o campo à mão.
+  const [loginEditado, setLoginEditado] = useState(false);
+  const [acessosAbertos, setAcessosAbertos] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -77,7 +82,8 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks,
       setNewNomeEmpresa('');
       setNewUsuario('');
       setNewContato('');
-      setNewSenha('');
+      setNewSenha(gerarSenha());
+      setLoginEditado(false);
       setIsNewClientModalOpen(false);
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Não foi possível cadastrar o cliente.');
@@ -104,6 +110,13 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks,
         </div>
 
         {role === 'admin' && (
+          <div className="flex flex-wrap gap-2 shrink-0 self-start md:self-auto">
+          <button
+            onClick={() => setAcessosAbertos(true)}
+            className="flex items-center gap-2 bg-neutral-800 text-white hover:bg-neutral-700 border border-neutral-700 font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full"
+          >
+            Logins e senhas
+          </button>
           <button
             onClick={() => setIsNewClientModalOpen(true)}
             className="flex items-center gap-2 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full transition-transform hover:-translate-y-0.5 shadow-md shrink-0 self-start md:self-auto"
@@ -111,6 +124,7 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks,
             <Plus className="w-4 h-4" />
             + Novo Cliente
           </button>
+          </div>
         )}
       </div>
 
@@ -268,6 +282,7 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks,
         })}
       </div>
 
+      {acessosAbertos && <AcessosClientesModal onClose={() => setAcessosAbertos(false)} />}
       {editingClient && <EditarClienteModal client={editingClient} onClose={() => setEditingClient(null)} />}
 
       {/* New Client Modal */}
@@ -296,7 +311,10 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks,
                   required
                   placeholder="Ex: Pátio Gourmet Restaurante"
                   value={newNomeEmpresa}
-                  onChange={(e) => setNewNomeEmpresa(e.target.value)}
+                  onChange={(e) => {
+                    setNewNomeEmpresa(e.target.value);
+                    if (!loginEditado) setNewUsuario(sugerirLogin(e.target.value));
+                  }}
                   className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                 />
               </div>
@@ -310,12 +328,27 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks,
                   required
                   placeholder="patiogourmet"
                   value={newUsuario}
-                  onChange={(e) => setNewUsuario(e.target.value)}
+                  onChange={(e) => {
+                    setNewUsuario(e.target.value);
+                    setLoginEditado(true);
+                  }}
                   className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                 />
               </div>
 
-              <NovaSenhaField value={newSenha} onChange={setNewSenha} />
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <NovaSenhaField value={newSenha} onChange={setNewSenha} rotulo="Senha (gerada; pode trocar)" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNewSenha(gerarSenha())}
+                  className="mb-5 px-3 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-[#cfd53f] shrink-0"
+                >
+                  Gerar outra
+                </button>
+              </div>
+              <p className="text-[11px] text-neutral-500 -mt-2">O login e a senha ficam guardados: a administração vê em "Logins e senhas".</p>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

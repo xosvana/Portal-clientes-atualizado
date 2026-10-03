@@ -4,10 +4,13 @@ import { useApp } from '../context/AppContext';
 import { Client } from '../types';
 import { ErroCadastro } from './NovaSenhaField';
 import { TrocarAcesso } from './TrocarAcesso';
+import { CredencialCliente } from './CredencialCliente';
 
 interface EditarClienteModalProps {
   client: Client;
   onClose: () => void;
+  /** Já abre a parte de login e senha (ex.: vindo de "Definir senha"). */
+  abrirAcesso?: boolean;
 }
 
 const inputClass =
@@ -15,8 +18,10 @@ const inputClass =
 const labelClass = 'block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1';
 
 /** Edição do cadastro do cliente pela administração: dados, acesso e exclusão. */
-export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client, onClose }) => {
-  const { updateClientInfo, setClientAtivo, deleteClient } = useApp();
+export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client: clientProp, onClose, abrirAcesso }) => {
+  const { updateClientInfo, setClientAtivo, deleteClient, clients } = useApp();
+  // Versão ao vivo (o login muda na hora quando a senha/login são trocados aqui).
+  const client = clients.find((c) => c.id === clientProp.id) || clientProp;
   const [nome, setNome] = useState(client.nome_empresa);
   const [plano, setPlano] = useState<Client['plano']>(client.plano);
   const [briefingTipo, setBriefingTipo] = useState<'posicionamento' | 'redes'>(client.briefing_tipo || 'redes');
@@ -59,12 +64,14 @@ export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client, 
         <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
           <div>
             <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">Editar Cliente</h3>
-            <p className="text-xs text-neutral-500">Login: @{client.usuario}</p>
+            <p className="text-xs text-neutral-500">{client.nome_empresa}</p>
           </div>
           <button onClick={onClose} className="text-neutral-400 hover:text-black p-1" title="Fechar">
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        <CredencialCliente client={client} />
 
         <form onSubmit={handleSalvar} className="space-y-4">
           <div>
@@ -120,7 +127,7 @@ export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client, 
           </div>
         </form>
 
-        <TrocarAcesso tipo="cliente" id={client.id} usuarioAtual={client.usuario} />
+        <TrocarAcesso tipo="cliente" id={client.id} usuarioAtual={client.usuario} inicialAberto={abrirAcesso} />
 
         {/* Acesso */}
         <div className="border-t border-neutral-100 pt-4 flex items-center justify-between gap-3">
