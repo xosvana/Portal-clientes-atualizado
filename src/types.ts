@@ -63,6 +63,10 @@ export interface UploadedAttachment {
   tamanho?: number;
   tipo_mime?: string;
   criado_em?: string;
+  // Quem enviou (nome e papel) e quando (ms) — anexos antigos podem não ter.
+  autor_nome?: string;
+  autor_tipo?: UserRole;
+  ts?: number;
 }
 
 // Perfil em /users/{uid}. A senha fica só no Firebase Authentication.
@@ -275,6 +279,7 @@ export interface JornadaArquivo {
   tipo?: 'link' | 'arquivo';
   criado_em?: string;
   ts?: number;
+  autor_nome?: string; // quem enviou
 }
 
 export interface JornadaStep {

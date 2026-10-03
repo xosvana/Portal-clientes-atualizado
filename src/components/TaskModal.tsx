@@ -123,7 +123,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
   // Comentário da agência nasce interno; marcar a caixa torna visível para o cliente.
   const [isCommentPublic, setIsCommentPublic] = useState(false);
   const [arrastandoItem, setArrastandoItem] = useState<number | null>(null);
-  const [editandoDrive, setEditandoDrive] = useState(false);
   const [avisoLink, setAvisoLink] = useState<string | null>(null);
   // Arquivo aberto no visualizador (imagem/PDF sem baixar)
   const [vendo, setVendo] = useState<ArquivoVisualizavel | null>(null);
@@ -440,8 +439,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wider text-[#ba327f] mb-1">Solicitação</label>
                       {isAdminRole ? (
-                        <textarea
-                          rows={3}
+                        <TextoAuto
                           placeholder="O que o cliente pediu..."
                           value={descricao}
                           onChange={(e) => setDescricao(e.target.value)}
@@ -761,7 +759,17 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                             ) : (
                               <FileText className="w-4 h-4 text-[#0025ff] shrink-0" />
                             )}
-                            <span className="truncate">{file.nome}</span>
+                            <span className="min-w-0">
+                              <span className="block truncate">{file.nome}</span>
+                              <span className="block text-[10px] font-normal text-neutral-500 truncate">
+                                {[
+                                  file.autor_nome ? `por ${file.autor_nome}${file.autor_tipo === 'cliente' ? ' (cliente)' : ''}` : 'autor não registrado',
+                                  formatarData(file.criado_em),
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            </span>
                           </button>
                           <span className="flex items-center gap-1 shrink-0">
                             <a href={file.url} download={file.nome} target="_blank" rel="noreferrer" className="p-1 rounded-md text-neutral-400 hover:text-black" title="Baixar">
@@ -802,67 +810,72 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 </div>
               )}
 
-              {/* Links: Drive e link público, lado a lado */}
+              {/* Links: linha do Google Drive e link público */}
               {(linkDrive || canEditTaskStatusAndDrive || (isAdminRole && !isNew)) && (
-                <div className={`${caixa} space-y-2`}>
+                <div className={`${caixa} space-y-3`}>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800">Links</h3>
-                  <div className="flex items-center gap-2">
-                    {/* Drive */}
-                    {linkDrive ? (
-                      <a href={linkDrive} target="_blank" rel="noopener noreferrer" className={iconeBtn} title="Abrir no Google Drive">
-                        <IconeDrive className="w-5 h-5" />
-                      </a>
-                    ) : canEditTaskStatusAndDrive ? (
-                      <button type="button" onClick={() => setEditandoDrive(true)} className={`${iconeBtn} opacity-60`} title="Colar link do Google Drive">
-                        <IconeDrive className="w-5 h-5 grayscale" />
-                      </button>
-                    ) : null}
-                    {linkDrive && canEditTaskStatusAndDrive && (
-                      <button type="button" onClick={() => setEditandoDrive(!editandoDrive)} className="text-[11px] font-bold text-neutral-500 hover:text-black px-1" title="Trocar link do Drive">
-                        editar
-                      </button>
-                    )}
 
-                    {/* Link público (administração) */}
-                    {isAdminRole && !isNew && task && (
-                      <>
+                  {/* Google Drive: a agência cola o link na linha; todos abrem pelo ícone */}
+                  {(linkDrive || canEditTaskStatusAndDrive) && (
+                    <div className="flex items-center gap-2">
+                      {linkDrive ? (
+                        <a href={linkDrive} target="_blank" rel="noopener noreferrer" className={iconeBtn + ' shrink-0'} title="Abrir no Google Drive">
+                          <IconeDrive className="w-5 h-5" />
+                        </a>
+                      ) : (
+                        <span className={iconeBtn + ' shrink-0 opacity-50'} title="Sem link do Drive">
+                          <IconeDrive className="w-5 h-5 grayscale" />
+                        </span>
+                      )}
+                      {canEditTaskStatusAndDrive ? (
+                        <input
+                          type="url"
+                          placeholder="Cole aqui o link do Google Drive"
+                          value={linkDrive}
+                          onChange={(e) => setLinkDrive(e.target.value)}
+                          className={campo}
+                          aria-label="Link do Google Drive"
+                        />
+                      ) : (
+                        <a href={linkDrive} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-[#0025ff] hover:underline">
+                          Abrir no Google Drive
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Link público (administração) */}
+                  {isAdminRole && !isNew && task && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (linkPublico) return copiarTexto(linkPublico);
+                          const token = await shareTask(task.id);
+                          if (token) copiarTexto(`${window.location.origin}/d/${token}`);
+                        }}
+                        className={`${iconeBtn} shrink-0 ${linkPublico ? 'text-[#0025ff] border-[#0025ff]/40' : 'text-neutral-500'}`}
+                        title={linkPublico ? 'Copiar link público' : 'Gerar e copiar link público'}
+                      >
+                        <Link2 className="w-5 h-5" />
+                      </button>
+                      <span className="text-xs text-neutral-600 flex-1 min-w-0">
+                        {linkPublico ? 'Link público ativo (clique no ícone para copiar)' : 'Gerar link público (quem tiver o link vê sem login)'}
+                      </span>
+                      {linkPublico && (
                         <button
                           type="button"
                           onClick={async () => {
-                            if (linkPublico) return copiarTexto(linkPublico);
-                            const token = await shareTask(task.id);
-                            if (token) copiarTexto(`${window.location.origin}/d/${token}`);
+                            if (!confirm('Desativar o link público? Quem tiver o endereço não conseguirá mais abrir.')) return;
+                            await revokeShare(task.id);
+                            avisar('Link público desativado.');
                           }}
-                          className={`${iconeBtn} ${linkPublico ? 'text-[#0025ff] border-[#0025ff]/40' : 'text-neutral-500'}`}
-                          title={linkPublico ? 'Copiar link público' : 'Gerar e copiar link público'}
+                          className="text-[11px] font-bold text-rose-600 hover:underline shrink-0"
                         >
-                          <Link2 className="w-5 h-5" />
+                          desativar
                         </button>
-                        {linkPublico && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!confirm('Desativar o link público? Quem tiver o endereço não conseguirá mais abrir.')) return;
-                              await revokeShare(task.id);
-                              avisar('Link público desativado.');
-                            }}
-                            className="text-[11px] font-bold text-rose-600 hover:underline px-1"
-                          >
-                            desativar
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                  {editandoDrive && canEditTaskStatusAndDrive && (
-                    <input
-                      type="url"
-                      autoFocus
-                      placeholder="Cole o link do Google Drive (salva em Salvar)"
-                      value={linkDrive}
-                      onChange={(e) => setLinkDrive(e.target.value)}
-                      className={campo}
-                    />
+                      )}
+                    </div>
                   )}
                   {avisoLink && <p className="text-[11px] font-bold text-emerald-700 break-all">{avisoLink}</p>}
                 </div>

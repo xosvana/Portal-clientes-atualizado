@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { etapasDoPlano } from '../data/jornadaCatalogo';
 import { useApp } from '../context/AppContext';
+import { formatarData } from '../utils/datas';
 import { VisualizadorArquivo, ArquivoVisualizavel } from '../components/VisualizadorArquivo';
 import { JornadaStep, Client, JornadaArquivo } from '../types';
 import { BriefingModal } from '../components/BriefingModal';
@@ -930,6 +931,11 @@ export const JornadaView: React.FC = () => {
                                     >
                                       {arq.nome}
                                     </a>
+                                    {(arq.autor_nome || arq.criado_em) && (
+                                      <span className="text-[10px] text-neutral-400 shrink-0">
+                                        {[arq.autor_nome && `por ${arq.autor_nome}`, formatarData(arq.criado_em)].filter(Boolean).join(' · ')}
+                                      </span>
+                                    )}
                                   </div>
 
                                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1177,6 +1183,11 @@ export const JornadaView: React.FC = () => {
                                       >
                                         {arq.nome}
                                       </a>
+                                      {(arq.autor_nome || arq.criado_em) && (
+                                        <span className="text-[10px] text-neutral-400 shrink-0">
+                                          {[arq.autor_nome && `por ${arq.autor_nome}`, formatarData(arq.criado_em)].filter(Boolean).join(' · ')}
+                                        </span>
+                                      )}
                                     </div>
 
                                     <div className="flex items-center gap-1.5 shrink-0">
@@ -1367,7 +1378,7 @@ export const JornadaView: React.FC = () => {
                                           {doc.nome}
                                         </a>
                                         <span className="text-[11px] text-neutral-400">
-                                          {doc.tipo === 'link' ? 'Link Externo' : 'Documento / Arquivo'}
+                                          {doc.tipo === 'link' ? 'Link Externo' : 'Documento / Arquivo'}{doc.autor_nome ? ` · por ${doc.autor_nome}` : ''}{doc.criado_em ? ` · ${formatarData(doc.criado_em)}` : ''}
                                         </span>
                                       </div>
                                     </div>

@@ -1263,7 +1263,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       objetivo: `Solicitado pelo cliente: ${data.descricao}`,
       previsao_entrega: data.previsao_entrega,
       slides: [],
-      arquivos: data.arquivo ? [data.arquivo] : [],
+      arquivos: data.arquivo
+        ? [{ ...data.arquivo, autor_nome: client?.nome_empresa || activeStaffName, autor_tipo: 'cliente' as const, criado_em: agora(), ts: Date.now() }]
+        : [],
       comentarios: [
         {
           id: `c_${Date.now()}`,
@@ -1288,7 +1290,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       previsao_entrega: data.previsao_entrega,
       status: 'tarefa',
       data: todayStr,
-      arquivos: data.arquivo ? [data.arquivo] : [],
+      arquivos: newTask.arquivos,
       comentarios: newTask.comentarios,
       criado_em: todayStr,
     };
@@ -1385,9 +1387,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  const addTaskAttachment = async (taskId: number, file: UploadedAttachment) => {
+  const addTaskAttachment = async (taskId: number, arquivo: UploadedAttachment) => {
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
+    // Registra quem enviou e quando (aparece ao lado do anexo).
+    const file: UploadedAttachment = { ...arquivo, autor_nome: activeStaffName, autor_tipo: role, criado_em: agora(), ts: Date.now() };
     const raw = rawTasks.find((t) => t.id === taskId);
     if (!cabeNoDocumento({ ...raw, arquivos: [...(raw?.arquivos || []), file] })) {
       alert(`Esta demanda já está no limite de tamanho (lâminas + anexos). ${LINK_DRIVE_DICA}`);
@@ -1697,8 +1701,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       stepId,
       cliente_id: step.cliente_id,
-      criado_em: hojeLocal(),
+      criado_em: agora(),
       ts: Date.now(),
+      autor_nome: activeStaffName,
     };
 
     await setDoc(doc(db, 'jornada_arquivos', newFile.id!), newFile).catch((err) =>
