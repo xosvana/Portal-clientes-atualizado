@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
-import { Task, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, STATUS_DO_CLIENTE, estiloCardStatus, corPastel, corTexto } from '../types';
+import { Task, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, STATUS_DO_CLIENTE, estiloCardStatus, estaAtrasada, corPastel, corTexto } from '../types';
 import { Calendar, Layers, MessageSquare, ExternalLink, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 
 // Setas "avançar" / "voltar" dos cards seguem o fluxo de produção.
@@ -123,7 +123,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask, o
                   ) : (
                     daColuna.map((t) => {
                       const client = clients.find((c) => c.id === t.cliente_id);
-                      const atrasada = t.data < todayStr && !['programado', 'concluido', 'banco_de_ideias'].includes(t.status);
+                      const atrasada = estaAtrasada(t, todayStr);
                       return (
                         <div
                           key={t.id}

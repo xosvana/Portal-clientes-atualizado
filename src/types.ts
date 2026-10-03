@@ -345,6 +345,23 @@ export const ORDEM_STATUS: TaskStatus[] = [
   'concluido',
 ];
 
+/**
+ * Status que nunca contam como atrasados: já programado/concluído, ideias e triagem (ainda não
+ * entraram na produção) e o que está esperando o cliente aprovar.
+ */
+export const STATUS_SEM_ATRASO: TaskStatus[] = [
+  'programado',
+  'concluido',
+  'banco_de_ideias',
+  'tarefa',
+  'aprovacao_copy',
+  'aprovacao_final',
+];
+
+/** A demanda está atrasada? (data já passou e depende da agência). hoje = AAAA-MM-DD local. */
+export const estaAtrasada = (t: { data: string; status: TaskStatus }, hoje: string) =>
+  !!t.data && t.data < hoje && !STATUS_SEM_ATRASO.includes(t.status);
+
 /** Status em que a bola está com o cliente: o card fica todo pintado num tom pastel da cor do status. */
 export const STATUS_DO_CLIENTE: TaskStatus[] = ['aprovacao_copy', 'aprovacao_final'];
 

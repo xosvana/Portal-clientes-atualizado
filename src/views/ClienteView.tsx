@@ -13,6 +13,7 @@ import {
   STATUS_DO_CLIENTE,
   ORDEM_STATUS,
   estiloCardStatus,
+  estaAtrasada,
   corTexto,
 } from '../types';
 import { formatarData, hojeLocal } from '../utils/datas';
@@ -86,7 +87,7 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
   const abertas = demandas.filter((t) => t.status !== 'concluido');
   const comCliente = abertas.filter((t) => STATUS_DO_CLIENTE.includes(t.status)).sort((a, b) => a.data.localeCompare(b.data));
   const atrasadas = abertas
-    .filter((t) => t.data < hoje && !['programado', 'banco_de_ideias'].includes(t.status) && !STATUS_DO_CLIENTE.includes(t.status))
+    .filter((t) => estaAtrasada(t, hoje))
     .sort((a, b) => a.data.localeCompare(b.data));
   const proximas = abertas.filter((t) => t.data >= hoje).sort((a, b) => a.data.localeCompare(b.data)).slice(0, 8);
   const triagem = demandas.filter((t) => t.origem === 'cliente' && t.status === 'tarefa');
@@ -266,7 +267,7 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
           </BlocoRecolhivel>
 
           {atrasadas.length > 0 && (
-            <BlocoRecolhivel id="cli-atrasadas" titulo="Atrasadas" subtitulo="Data já passou e ainda não foram programadas." contador={atrasadas.length}>
+            <BlocoRecolhivel id="cli-atrasadas" titulo="Atrasadas" subtitulo="Data já passou e dependem da agência (não conta ideias, triagem nem o que espera o cliente)." contador={atrasadas.length}>
               <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
                 {atrasadas.map((t) => (
                   <LinhaDemanda key={t.id} t={t} />

@@ -3,7 +3,7 @@ import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { NotasPainel } from '../components/NotasPainel';
 import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
-import { STATUS_META, FORMAT_LABELS, Task, ChecklistGoal, estiloCardStatus, corTexto } from '../types';
+import { STATUS_META, FORMAT_LABELS, Task, ChecklistGoal, estiloCardStatus, estaAtrasada, corTexto } from '../types';
 import {
   Clock,
   CheckCircle2,
@@ -99,7 +99,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const overdueTasks = relevantTasks.filter((t) => {
     const todayStr = hojeLocal();
-    return t.data < todayStr && !['programado', 'concluido', 'banco_de_ideias'].includes(t.status);
+    return estaAtrasada(t, todayStr);
   });
 
   // "Aguardando você": o cliente vê o que ele precisa aprovar; a agência e a equipe veem só o que
