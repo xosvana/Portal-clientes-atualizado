@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Client } from '../types';
 import { ErroCadastro } from './NovaSenhaField';
+import { TrocarAcesso } from './TrocarAcesso';
 
 interface EditarClienteModalProps {
   client: Client;
@@ -58,7 +59,7 @@ export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client, 
         <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
           <div>
             <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">Editar Cliente</h3>
-            <p className="text-xs text-neutral-500">Login: @{client.usuario} (não pode ser alterado)</p>
+            <p className="text-xs text-neutral-500">Login: @{client.usuario}</p>
           </div>
           <button onClick={onClose} className="text-neutral-400 hover:text-black p-1" title="Fechar">
             <X className="w-5 h-5" />
@@ -118,6 +119,8 @@ export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client, 
             </button>
           </div>
         </form>
+
+        <TrocarAcesso tipo="cliente" id={client.id} usuarioAtual={client.usuario} />
 
         {/* Acesso */}
         <div className="border-t border-neutral-100 pt-4 flex items-center justify-between gap-3">

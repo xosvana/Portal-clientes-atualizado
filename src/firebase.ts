@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp, deleteApp } from 'firebase/app';
-import { initializeFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { initializeFirestore, connectFirestoreEmulator, doc, getDoc } from 'firebase/firestore';
 import {
   getAuth,
   Auth,
@@ -65,17 +65,42 @@ export const MIN_SENHA = 8;
  * Retorna o uid da conta criada.
  */
 export async function createLoginAccount(usuario: string, senha: string): Promise<string> {
+  return createLoginAccountEmail(usuarioToEmail(usuario), senha);
+}
+
+/** Igual ao createLoginAccount, mas com o e-mail interno já definido (ex.: usuario+código@...). */
+export async function createLoginAccountEmail(email: string, senha: string): Promise<string> {
   const secondary = initializeApp(firebaseConfig, `cadastro-${Date.now()}`);
   try {
     const secondaryAuth = getAuth(secondary);
     connectAuth(secondaryAuth);
     await setPersistence(secondaryAuth, inMemoryPersistence);
-    const cred = await createUserWithEmailAndPassword(secondaryAuth, usuarioToEmail(usuario), senha);
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, email, senha);
     await signOut(secondaryAuth);
     return cred.user.uid;
   } finally {
     await deleteApp(secondary);
   }
+}
+
+/**
+ * E-mail interno que vale para um login. Normalmente é usuario@portal...; quando a administração
+ * troca o login ou a senha de alguém, o portal cria um acesso novo e anota aqui (coleção "logins").
+ * null = login desativado (foi trocado por outro).
+ */
+export async function emailDoLogin(usuario: string): Promise<string | null> {
+  const u = normalizeUsuario(usuario);
+  try {
+    const snap = await getDoc(doc(db, 'logins', u));
+    if (snap.exists()) {
+      const d = snap.data() as { email?: string; inativo?: boolean };
+      if (d.inativo) return null;
+      if (d.email) return d.email;
+    }
+  } catch {
+    // sem a coleção (ou sem rede): usa o padrão
+  }
+  return usuarioToEmail(u);
 }
 
 /** Traduz os erros do Firebase Authentication para mensagens em português. */

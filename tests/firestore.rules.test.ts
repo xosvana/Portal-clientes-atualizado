@@ -420,6 +420,26 @@ describe('itens internos nunca chegam ao cliente', () => {
   });
 });
 
+describe('logins trocados', () => {
+  it('qualquer um lê um login pelo nome, mas ninguém lista', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'logins/ribeirao'), { email: 'ribeirao+x@portal.agenciavic.com.br' });
+    });
+    await assertSucceeds(getDoc(doc(anon(), 'logins/ribeirao')));
+    await assertFails(getDocs(collection(anon(), 'logins')));
+    await assertFails(getDocs(collection(as('u-c1'), 'logins')));
+  });
+  it('só a administração grava, e só os campos previstos', async () => {
+    await assertFails(setDoc(doc(anon(), 'logins/x'), { email: 'x@portal.agenciavic.com.br' }));
+    await assertFails(setDoc(doc(as('u-equipe'), 'logins/x'), { email: 'x@portal.agenciavic.com.br' }));
+    await assertFails(setDoc(doc(as('u-c1'), 'logins/ribeirao'), { inativo: true }));
+    await assertSucceeds(setDoc(doc(as('u-admin'), 'logins/x'), { email: 'x@portal.agenciavic.com.br' }));
+    await assertSucceeds(setDoc(doc(as('u-admin'), 'logins/y'), { inativo: true, substituido_por: 'x' }));
+    await assertFails(setDoc(doc(as('u-admin'), 'logins/z'), { email: 'z@x', role: 'admin' }));
+    await assertSucceeds(deleteDoc(doc(as('u-admin'), 'logins/y')));
+  });
+});
+
 describe('admin', () => {
   it('configura status e calendários', async () => {
     const db = as('u-admin');

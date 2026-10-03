@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TeamMember } from '../types';
 import { ErroCadastro } from './NovaSenhaField';
+import { TrocarAcesso } from './TrocarAcesso';
 
 interface EditarMembroModalProps {
   member: TeamMember;
@@ -43,7 +44,7 @@ export const EditarMembroModal: React.FC<EditarMembroModalProps> = ({ member, on
         <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
           <div>
             <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">Editar Colaborador</h3>
-            <p className="text-xs text-neutral-500">Login: @{member.usuario} (não pode ser alterado)</p>
+            <p className="text-xs text-neutral-500">Login: @{member.usuario}</p>
           </div>
           <button onClick={onClose} className="text-neutral-400 hover:text-black p-1" title="Fechar">
             <X className="w-5 h-5" />
@@ -86,6 +87,8 @@ export const EditarMembroModal: React.FC<EditarMembroModalProps> = ({ member, on
             </button>
           </div>
         </form>
+
+        <TrocarAcesso tipo="equipe" id={member.id} usuarioAtual={member.usuario} />
 
         <div className="border-t border-neutral-100 pt-4 flex items-center justify-between gap-3">
           <div>

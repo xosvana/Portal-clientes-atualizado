@@ -139,6 +139,17 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ---------- Logins trocados pela administração ----------
+    // Lido antes de entrar (sem conta): diz qual e-mail interno vale para um usuário, ou que ele foi desligado.
+    // Só dá para pedir um usuário pelo nome; ninguém lista a coleção.
+    match /logins/{usuario} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['email', 'inativo', 'substituido_por']);
+      allow delete: if isAdmin();
+    }
+
     // ---------- Configurações gerais (ex.: nomes e cores dos status) ----------
     match /config/{chave} {
       allow read: if isActive();

@@ -32,7 +32,9 @@ import {
   auth,
   usuarioToEmail,
   normalizeUsuario,
-  createLoginAccount,
+  createLoginAccountEmail,
+  emailDoLogin,
+  LOGIN_EMAIL_DOMAIN,
   authErrorMessage,
   BOOTSTRAP_ADMIN_USER,
   MIN_SENHA,
@@ -223,6 +225,8 @@ interface AppContextType {
   setTeamMemberAtivo: (memberId: number, ativo: boolean) => Promise<void>;
   deleteTeamMember: (memberId: number) => Promise<void>;
   changeOwnPassword: (senhaAtual: string, novaSenha: string) => Promise<LoginResult>;
+  /** Administração: troca o login e/ou define uma senha nova para um cliente ou alguém da equipe. */
+  changeAccess: (tipo: 'cliente' | 'equipe', id: number, novoUsuario: string, novaSenha: string) => Promise<void>;
   addJornadaComment: (stepId: number, texto: string) => Promise<void>;
   deleteJornadaComment: (commentId: string) => Promise<void>;
   deleteTaskComment: (taskId: number, comment: TaskComment) => Promise<void>;
@@ -679,7 +683,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ok: false, message: 'Informe usuário e senha.' };
     }
     try {
-      const cred = await signInWithEmailAndPassword(auth, usuarioToEmail(usuario), senhaInput);
+      // Login trocado pela administração: o e-mail interno pode ser outro (ou o login antigo estar desligado).
+      const email = await emailDoLogin(usuario);
+      if (!email) return { ok: false, message: 'Usuário ou senha incorretos.' };
+      const cred = await signInWithEmailAndPassword(auth, email, senhaInput);
       // Confere se a conta tem perfil ativo antes de liberar a entrada.
       const snap = await getDoc(doc(db, 'users', cred.user.uid));
       if (!snap.exists() && usuario !== BOOTSTRAP_ADMIN_USER) {
@@ -1762,18 +1769,96 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  // ---------- Acessos (login e senha) de clientes e equipe ----------
+  // Sem o plano pago não dá para trocar a senha de outra pessoa direto no Firebase. Então a troca
+  // cria um acesso novo (com o login e a senha escolhidos), move o perfil para ele e desliga o antigo.
+
+  /** Alguém (cliente, equipe ou administração) já usa este login? */
+  const usuarioEmUso = async (usuario: string, exceto?: string) => {
+    const snap = await getDocs(query(collection(db, 'users'), where('usuario', '==', usuario)));
+    return snap.docs.some((d) => d.id !== exceto);
+  };
+
+  /** Cria a conta de login e anota em "logins" qual e-mail interno vale para este usuário. */
+  const criarAcesso = async (usuario: string, senha: string): Promise<string> => {
+    let email = usuarioToEmail(usuario);
+    let uid: string;
+    try {
+      uid = await createLoginAccountEmail(email, senha);
+    } catch (err) {
+      // O e-mail padrão já existe (acesso antigo desligado): usa um e-mail interno novo.
+      if ((err as { code?: string })?.code !== 'auth/email-already-in-use') throw new Error(authErrorMessage(err));
+      email = `${usuario}+${Date.now().toString(36)}@${LOGIN_EMAIL_DOMAIN}`;
+      try {
+        uid = await createLoginAccountEmail(email, senha);
+      } catch (err2) {
+        throw new Error(authErrorMessage(err2));
+      }
+    }
+    // Esse registro é lido antes do login (sem conta): guarda só o e-mail interno.
+    await setDoc(doc(db, 'logins', usuario), { email }).catch((err) => {
+      handleFirestoreError(err, OperationType.WRITE, 'logins');
+      throw new Error('A conta foi criada, mas não deu para registrar o login. Tente de novo.');
+    });
+    return uid;
+  };
+
+  const changeAccess = async (
+    tipo: 'cliente' | 'equipe',
+    id: number,
+    novoUsuarioInput: string,
+    novaSenha: string
+  ): Promise<void> => {
+    if (role !== 'admin') throw new Error('Só a administração troca acessos.');
+    const atual = tipo === 'cliente' ? clients.find((c) => c.id === id) : team.find((t) => t.id === id);
+    if (!atual) throw new Error('Cadastro não encontrado.');
+    const novoUsuario = normalizeUsuario(novoUsuarioInput || atual.usuario);
+    if (!/^[a-z0-9._-]{2,40}$/.test(novoUsuario)) throw new Error('Login inválido: use de 2 a 40 letras, números, ponto, hífen ou _.');
+    if (novaSenha.length < MIN_SENHA) throw new Error(`A senha precisa ter pelo menos ${MIN_SENHA} caracteres.`);
+
+    const uidAntigo = await findUid(tipo === 'cliente' ? 'cliente_id' : 'equipe_id', id, atual.uid);
+    const mudouLogin = novoUsuario !== atual.usuario;
+    if (mudouLogin && (await usuarioEmUso(novoUsuario, uidAntigo))) throw new Error('Esse login já é usado por outra pessoa. Escolha outro.');
+
+    const perfilAntigo = uidAntigo ? await getDoc(doc(db, 'users', uidAntigo)) : null;
+    const novoUid = await criarAcesso(novoUsuario, novaSenha);
+
+    // Perfil novo primeiro (com o mesmo papel/cliente); depois o cadastro aponta para ele; por fim o antigo sai.
+    const perfil: UserAccount = {
+      ...((perfilAntigo?.exists() ? perfilAntigo.data() : {}) as UserAccount),
+      ...(tipo === 'cliente'
+        ? { role: 'cliente' as const, cliente_id: id, nome: (atual as Client).nome_empresa }
+        : { role: 'equipe' as const, equipe_id: id, nome: (atual as TeamMember).nome }),
+      id: novoUid,
+      usuario: novoUsuario,
+      ativo: atual.ativo !== false,
+    };
+    await setDoc(doc(db, 'users', novoUid), perfil);
+    await setDoc(doc(db, tipo === 'cliente' ? 'clients' : 'team', String(id)), { usuario: novoUsuario, uid: novoUid }, { merge: true });
+    if (mudouLogin) await setDoc(doc(db, 'logins', atual.usuario), { inativo: true, substituido_por: novoUsuario });
+    if (uidAntigo && uidAntigo !== novoUid) await deleteDoc(doc(db, 'users', uidAntigo));
+
+    logAuditAction({
+      clientId: tipo === 'cliente' ? id : undefined,
+      clientName: tipo === 'cliente' ? (atual as Client).nome_empresa : undefined,
+      action: 'workflow_change',
+      actionLabel: 'Acesso Alterado',
+      description: `${tipo === 'cliente' ? 'Cliente' : 'Equipe'} "${'nome_empresa' in atual ? atual.nome_empresa : atual.nome}": ${
+        mudouLogin ? `login trocado de @${atual.usuario} para @${novoUsuario} e senha redefinida` : 'senha redefinida'
+      }.`,
+      actorName: activeStaffName,
+      actorRole: role,
+    });
+  };
+
   // Cria o cliente com login próprio. A conta de acesso é criada primeiro:
   // se o usuário já existir, nada é gravado e o erro volta para a tela.
   const createClient = async (clientData: Omit<Client, 'id'>, senha: string): Promise<Client> => {
     if (role !== 'admin') throw new Error('Só a administração cadastra clientes.');
     const usuario = normalizeUsuario(clientData.usuario);
 
-    let uid: string;
-    try {
-      uid = await createLoginAccount(usuario, senha);
-    } catch (err) {
-      throw new Error(authErrorMessage(err));
-    }
+    if (await usuarioEmUso(usuario)) throw new Error('Já existe uma conta com esse usuário. Escolha outro.');
+    const uid = await criarAcesso(usuario, senha);
 
     // Número novo nunca repete o de um cliente excluído (o log de auditoria guarda os números já usados),
     // para um cliente novo não herdar notas/relatórios/avisos de um antigo.
@@ -1957,12 +2042,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (role !== 'admin') throw new Error('Só a administração cadastra a equipe.');
     const usuario = normalizeUsuario(data.usuario);
 
-    let uid: string;
-    try {
-      uid = await createLoginAccount(usuario, senha);
-    } catch (err) {
-      throw new Error(authErrorMessage(err));
-    }
+    if (await usuarioEmUso(usuario)) throw new Error('Já existe uma conta com esse usuário. Escolha outro.');
+    const uid = await criarAcesso(usuario, senha);
 
     const newId = team.length > 0 ? Math.max(...team.map((t) => t.id)) + 1 : 1;
     const newMember: TeamMember = {
@@ -2140,6 +2221,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setTeamMemberAtivo,
         deleteTeamMember,
         changeOwnPassword,
+        changeAccess,
         addJornadaComment,
         deleteJornadaComment,
         deleteTaskComment,

@@ -4,13 +4,14 @@ import { MIN_SENHA, isValidUsuario } from '../firebase';
 interface NovaSenhaFieldProps {
   value: string;
   onChange: (value: string) => void;
+  rotulo?: string;
 }
 
 /** Campo de senha inicial usado ao cadastrar cliente ou colaborador. */
-export const NovaSenhaField: React.FC<NovaSenhaFieldProps> = ({ value, onChange }) => (
+export const NovaSenhaField: React.FC<NovaSenhaFieldProps> = ({ value, onChange, rotulo = 'Senha inicial' }) => (
   <div>
     <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1">
-      Senha inicial
+      {rotulo}
     </label>
     <input
       type="text"
