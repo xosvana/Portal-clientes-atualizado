@@ -412,7 +412,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
               {isClientRole && linkDrive && (
                 <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm flex flex-col justify-center">
                   <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2">
-                    Arquivos no Google Drive
+                    Demanda no Google Drive
                   </label>
                   <a
                     href={linkDrive}
@@ -420,7 +420,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0025ff] hover:underline"
                   >
-                    Abrir no Drive <ExternalLink className="w-3.5 h-3.5" />
+                    Abrir no Google Drive <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 </div>
               )}
@@ -428,7 +428,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500">
-                      Link do Google Drive (Arquivos / PSD)
+                      Link do Google Drive (demanda pronta)
                     </label>
                     <span className="text-[10px] text-neutral-400 font-semibold">
                       (O cliente vê o botão)

@@ -176,7 +176,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0025ff] hover:underline"
               >
-                Abrir arquivos brutos no Google Drive
+                Abrir no Google Drive
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>
