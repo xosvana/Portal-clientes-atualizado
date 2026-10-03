@@ -19,9 +19,10 @@ import {
 
 interface WorkflowViewProps {
   onSelectClientTasks: (clientId: number) => void;
+  onOpenCliente?: (clientId: number) => void;
 }
 
-export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks }) => {
+export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks, onOpenCliente }) => {
   const { clients, visibleClients, tasks, role, createClient, currentTeamMember } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPlan, setSelectedPlan] = useState<string>('all');
@@ -206,7 +207,14 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks 
                     )}
                   </div>
                   <h2 className="text-xl font-display text-neutral-900 tracking-tight">
-                    {client.nome_empresa}
+                    <button
+                      type="button"
+                      onClick={() => onOpenCliente?.(client.id)}
+                      className="text-left hover:text-[#0025ff] hover:underline"
+                      title="Ver tudo deste cliente"
+                    >
+                      {client.nome_empresa}
+                    </button>
                   </h2>
                 </div>
 
@@ -232,6 +240,15 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks 
                       title="Editar, desativar ou excluir o cliente"
                     >
                       <Pencil className="w-4 h-4" />
+                    </button>
+                  )}
+                  {onOpenCliente && (
+                    <button
+                      onClick={() => onOpenCliente(client.id)}
+                      className="px-3 py-2 rounded-xl bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] text-xs font-bold uppercase transition-colors"
+                      title="Ver tudo deste cliente"
+                    >
+                      Ver cliente
                     </button>
                   )}
                   <button

@@ -5,6 +5,7 @@ import { NotificationDrawer } from './components/NotificationDrawer';
 import { TaskModal } from './components/TaskModal';
 import { DashboardView } from './views/DashboardView';
 import { WorkflowView } from './views/WorkflowView';
+import { ClienteView } from './views/ClienteView';
 import { CalendarView, ViewMode } from './views/CalendarView';
 import { ApprovalView } from './views/ApprovalView';
 import { RequestsView } from './views/RequestsView';
@@ -16,10 +17,12 @@ import { DemandaPublica } from './views/DemandaPublica';
 import { RelatoriosView } from './views/RelatoriosView';
 import { BriefingModal } from './components/BriefingModal';
 import { LoginView } from './views/LoginView';
-import { Task } from './types';
+import { Task, NovaDemandaDefaults } from './types';
 
 const AppContent: React.FC = () => {
-  const { role, currentClient, tasks, isAuthenticated, authReady } = useApp();
+  const { role, currentClient, tasks, isAuthenticated, authReady, setActiveClientId } = useApp();
+  // Ficha do cliente (tudo dele numa tela só)
+  const [clienteVisaoId, setClienteVisaoId] = useState<number | null>(null);
   const [currentTab, setCurrentTabState] = useState('dashboard');
   // O Kanban é uma visão do Calendário: 'kanban' abre o Calendário já nessa visão.
   const [visaoPedida, setVisaoPedida] = useState<{ modo: ViewMode; n: number } | null>(null);
@@ -35,6 +38,7 @@ const AppContent: React.FC = () => {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isNewTask, setIsNewTask] = useState(false);
+  const [novaDefaults, setNovaDefaults] = useState<NovaDemandaDefaults | undefined>();
   const [isNotificationDrawerOpen, setIsNotificationDrawerOpen] = useState(false);
   const [isBriefingModalOpen, setIsBriefingModalOpen] = useState(false);
   const [briefingClientId, setBriefingClientId] = useState<number>(currentClient?.id || 1);
@@ -113,7 +117,9 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const handleOpenNewTask = () => {
+  // Pode vir com campos preenchidos; chamado direto de um onClick, o argumento é o evento e é ignorado.
+  const handleOpenNewTask = (d?: NovaDemandaDefaults | React.SyntheticEvent) => {
+    setNovaDefaults(d && typeof d === 'object' && !('nativeEvent' in d) ? (d as NovaDemandaDefaults) : undefined);
     setSelectedTask(null);
     setIsNewTask(true);
     setIsTaskModalOpen(true);
@@ -121,6 +127,12 @@ const AppContent: React.FC = () => {
 
   const handleOpenNewRequest = () => {
     setCurrentTab('solicitacoes');
+  };
+
+  const handleOpenCliente = (clientId: number) => {
+    setClienteVisaoId(clientId);
+    setActiveClientId(clientId);
+    setCurrentTab('cliente');
   };
 
   const handleSelectClientTasks = (clientId: number) => {
@@ -143,7 +155,7 @@ const AppContent: React.FC = () => {
         onOpenNewRequest={handleOpenNewRequest}
         onOpenNotifications={() => setIsNotificationDrawerOpen(true)}
         onSelectTask={handleOpenTask}
-        onSelectClient={handleSelectClientTasks}
+        onSelectClient={role === 'cliente' ? handleSelectClientTasks : handleOpenCliente}
         onOpenBriefing={handleOpenBriefing}
       />
 
@@ -164,7 +176,20 @@ const AppContent: React.FC = () => {
         )}
 
         {currentTab === 'clientes' && (
-          <WorkflowView onSelectClientTasks={handleSelectClientTasks} />
+          <WorkflowView onSelectClientTasks={handleSelectClientTasks} onOpenCliente={handleOpenCliente} />
+        )}
+
+        {currentTab === 'cliente' && role !== 'cliente' && clienteVisaoId != null && (
+          <ClienteView
+            clienteId={clienteVisaoId}
+            onTrocarCliente={handleOpenCliente}
+            onVoltar={() => setCurrentTab('clientes')}
+            onSelectTask={handleOpenTask}
+            onOpenNewTask={handleOpenNewTask}
+            onOpenBriefing={handleOpenBriefing}
+            onVerCalendario={handleSelectClientTasks}
+            onNavigateTab={setCurrentTab}
+          />
         )}
 
         {currentTab === 'calendario' && (
@@ -203,6 +228,7 @@ const AppContent: React.FC = () => {
           isOpen={isTaskModalOpen}
           onClose={() => setIsTaskModalOpen(false)}
           isNew={isNewTask}
+          defaults={isNewTask ? novaDefaults : undefined}
         />
       )}
 

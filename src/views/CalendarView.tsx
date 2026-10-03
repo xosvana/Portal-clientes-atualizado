@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Task, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, TaskStatus, estiloCardStatus, corTexto } from '../types';
+import { Task, NovaDemandaDefaults, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, TaskStatus, estiloCardStatus, corTexto } from '../types';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { StatusConfigModal } from '../components/StatusConfigModal';
 import { formatarData } from '../utils/datas';
@@ -12,7 +12,7 @@ const CHAVE_VISAO = 'portal_cal_visao';
 
 interface CalendarViewProps {
   onSelectTask: (task: Task) => void;
-  onOpenNewTask: () => void;
+  onOpenNewTask: (defaults?: NovaDemandaDefaults) => void;
   preselectedClientId?: number | null;
   initialViewMode?: ViewMode;
 }
@@ -223,6 +223,29 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
     },
   });
 
+  // Demanda nova já com o cliente e o calendário em foco (e a data/status de onde foi clicada).
+  const nova = (extra: NovaDemandaDefaults = {}) =>
+    onOpenNewTask({
+      cliente_id: clienteDosCalendarios ?? undefined,
+      calendarios: calFiltro > 0 ? [calFiltro] : undefined,
+      ...extra,
+    });
+  const BotaoDia: React.FC<{ dateKey: string }> = ({ dateKey }) =>
+    isAdmin ? (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          nova({ data: dateKey });
+        }}
+        className="w-5 h-5 rounded-full flex items-center justify-center text-neutral-400 hover:text-[#1d1d1b] hover:bg-[#cfd53f] opacity-0 group-hover/dia:opacity-100 focus:opacity-100 transition-opacity"
+        title="Nova demanda neste dia"
+        aria-label="Nova demanda neste dia"
+      >
+        <Plus className="w-3.5 h-3.5" />
+      </button>
+    ) : null;
+
   // ---------- Ações em lote ----------
   const listaAtual = viewMode === 'concluidos' ? concluidos : ativos;
   const selecionadasValidas = selecionadas.filter((id) => listaAtual.some((t) => t.id === id));
@@ -308,7 +331,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
           )}
           {isAdmin && (
             <button
-              onClick={onOpenNewTask}
+              onClick={() => nova(viewMode === 'day' ? { data: toKey(currentDate) } : {})}
               className="ml-1 flex items-center gap-1.5 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-full shadow-md"
             >
               <Plus className="w-4 h-4" /> Nova Demanda
@@ -482,9 +505,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
 
       {/* Visões */}
       {viewMode === 'kanban' ? (
-        <KanbanBoard tasks={comPeriodo} onSelectTask={onSelectTask} />
+        <KanbanBoard tasks={comPeriodo} onSelectTask={onSelectTask} onNova={isAdmin ? (status) => nova({ status }) : undefined} />
       ) : viewMode === 'day' ? (
         <div {...dropProps(toKey(currentDate))} className="bg-white rounded-3xl border border-neutral-200 shadow-sm p-4 sm:p-6 space-y-3">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => nova({ data: toKey(currentDate) })}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold uppercase border-2 border-dashed border-neutral-300 text-neutral-600 hover:border-[#1d1d1b] hover:text-[#1d1d1b]"
+            >
+              <Plus className="w-3.5 h-3.5" /> Adicionar neste dia
+            </button>
+          )}
           {(tasksByDay[toKey(currentDate)] || []).length === 0 ? (
             <p className="text-center py-12 text-sm text-neutral-400">Nenhuma demanda neste dia.</p>
           ) : (
@@ -504,7 +536,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                 const dayTasks = tasksByDay[key] || [];
                 const isToday = key === todayKey;
                 return (
-                  <div key={key} {...dropProps(key)} className={`bg-white min-h-[260px] p-2 flex flex-col gap-1.5 ${isToday ? 'bg-[#cfd53f]/10' : ''}`}>
+                  <div key={key} {...dropProps(key)} className={`group/dia bg-white min-h-[260px] p-2 flex flex-col gap-1.5 ${isToday ? 'bg-[#cfd53f]/10' : ''}`}>
+                    <div className="flex items-start justify-between">
                     <button type="button" onClick={() => openDay(key)} className="text-left mb-1 group" title="Ver o dia">
                       <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">{SEMANA_CURTA[d.getDay()]}</span>
                       <span
@@ -515,6 +548,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                         {d.getDate()}
                       </span>
                     </button>
+                    <BotaoDia dateKey={key} />
+                    </div>
                     {dayTasks.map((t) => (
                       <TaskChip key={t.id} t={t} />
                     ))}
@@ -545,7 +580,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                     <div
                       key={idx}
                       {...dropProps(dateKey)}
-                      className={`bg-white min-h-[120px] p-2 flex flex-col justify-between ${isToday ? 'bg-[#cfd53f]/10 ring-1 ring-inset ring-[#cfd53f]' : ''}`}
+                      className={`group/dia bg-white min-h-[120px] p-2 flex flex-col justify-between ${isToday ? 'bg-[#cfd53f]/10 ring-1 ring-inset ring-[#cfd53f]' : ''}`}
                     >
                       <div className="flex items-center justify-between mb-1.5">
                         <button
@@ -558,11 +593,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                         >
                           {dayNum}
                         </button>
-                        {dayTasks.length > 0 && (
-                          <span className="text-[10px] text-neutral-400 font-semibold">
-                            {dayTasks.length} {dayTasks.length === 1 ? 'card' : 'cards'}
-                          </span>
-                        )}
+                        <span className="flex items-center gap-1">
+                          {dayTasks.length > 0 && (
+                            <span className="text-[10px] text-neutral-400 font-semibold">
+                              {dayTasks.length} {dayTasks.length === 1 ? 'card' : 'cards'}
+                            </span>
+                          )}
+                          <BotaoDia dateKey={dateKey} />
+                        </span>
                       </div>
                       <div className="space-y-1 flex-1 pr-0.5">
                         {dayTasks.slice(0, 3).map((t) => (
@@ -584,6 +622,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
       ) : (
         /* Lista (ativas) ou Concluídos, com seleção para ações em lote */
         <div className="bg-white rounded-3xl border border-neutral-200 shadow-sm p-4 space-y-3">
+          {isAdmin && viewMode === 'list' && (
+            <button
+              type="button"
+              onClick={() => nova()}
+              className="w-full flex items-center justify-center gap-1.5 px-4 py-3 rounded-2xl text-xs font-bold uppercase border-2 border-dashed border-neutral-300 text-neutral-600 hover:border-[#1d1d1b] hover:text-[#1d1d1b]"
+            >
+              <Plus className="w-3.5 h-3.5" /> Nova demanda
+            </button>
+          )}
           {isStaff && listaAtual.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-2xl bg-neutral-50 border border-neutral-200 sticky top-16 z-10">
               <label className="flex items-center gap-2 text-xs font-bold text-neutral-700 cursor-pointer px-1">

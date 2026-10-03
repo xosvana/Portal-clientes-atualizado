@@ -143,7 +143,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       <ul className="flex-1 overflow-y-auto px-2 space-y-0.5">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = currentTab === item.id;
+          const isActive = currentTab === item.id || (item.id === 'clientes' && currentTab === 'cliente');
           const temBadge = item.badge && (typeof item.badge === 'number' ? item.badge > 0 : true);
           return (
             <li key={item.id}>

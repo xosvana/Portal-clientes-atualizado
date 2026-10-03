@@ -99,7 +99,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const overdueTasks = relevantTasks.filter((t) => {
     const todayStr = hojeLocal();
-    return t.data < todayStr && t.status !== 'programado' && t.status !== 'concluido';
+    return t.data < todayStr && !['programado', 'concluido', 'banco_de_ideias'].includes(t.status);
   });
 
   // "Aguardando você": o cliente vê o que ele precisa aprovar; a agência e a equipe veem só o que

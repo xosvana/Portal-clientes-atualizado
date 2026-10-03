@@ -99,6 +99,14 @@ export interface Task {
   calendarios?: number[]; // ids dos calendários do cliente em que a demanda está (pode estar em vários)
 }
 
+/** Campos já preenchidos ao abrir uma demanda nova (ex.: clicando num dia ou numa coluna do Kanban). */
+export interface NovaDemandaDefaults {
+  cliente_id?: number;
+  data?: string;
+  status?: TaskStatus;
+  calendarios?: number[];
+}
+
 // Calendário de um cliente (ex.: "Institucional", "Black Friday"). Coleção "calendarios".
 export interface Calendario {
   id: number;

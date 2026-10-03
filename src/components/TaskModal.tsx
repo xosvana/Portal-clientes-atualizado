@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { AcoesDemanda } from './AcoesDemanda';
-import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META, corTexto } from '../types';
+import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META, corTexto, NovaDemandaDefaults } from '../types';
 import { FileUploader } from './FileUploader';
 import { compressImageFile } from '../utils/fileUpload';
 import {
@@ -30,9 +30,11 @@ interface TaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   isNew?: boolean;
+  /** Valores iniciais de uma demanda nova (cliente, data, status, calendário). */
+  defaults?: NovaDemandaDefaults;
 }
 
-export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, onClose, isNew = false }) => {
+export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, onClose, isNew = false, defaults }) => {
   const {
     role,
     tasks,
@@ -59,11 +61,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
   // Versão sempre atualizada da demanda (comentários e anexos chegam em tempo real).
   const task = (taskProp && tasks.find((t) => t.id === taskProp.id)) || taskProp;
 
-  const [clientId, setClientId] = useState<number>(task?.cliente_id || clients[0]?.id || 1);
+  const [clientId, setClientId] = useState<number>(task?.cliente_id || defaults?.cliente_id || clients[0]?.id || 1);
   const [nome, setNome] = useState(task?.nome || '');
   const [formato, setFormato] = useState<TaskFormat>(task?.formato || 'post');
-  const [status, setStatus] = useState<TaskStatus>(task?.status || 'tarefa');
-  const [data, setData] = useState(task?.data || hojeLocal());
+  const [status, setStatus] = useState<TaskStatus>(task?.status || defaults?.status || 'tarefa');
+  const [data, setData] = useState(task?.data || defaults?.data || hojeLocal());
   const [previsaoEntrega, setPrevisaoEntrega] = useState(task?.previsao_entrega || '');
   const [linkDrive, setLinkDrive] = useState(task?.link_drive || '');
   const [objetivo, setObjetivo] = useState(task?.objetivo || '');
@@ -71,7 +73,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
   const [descricao, setDescricao] = useState(task?.descricao || '');
   const [conteudo, setConteudo] = useState(task?.conteudo || '');
   const [slides, setSlides] = useState(task?.slides || []);
-  const [cals, setCals] = useState<number[]>(task?.calendarios || []);
+  const [cals, setCals] = useState<number[]>(task?.calendarios || defaults?.calendarios || []);
   const [newCommentText, setNewCommentText] = useState('');
   const [comentarioImagem, setComentarioImagem] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);

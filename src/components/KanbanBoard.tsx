@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { Task, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, STATUS_DO_CLIENTE, estiloCardStatus, corPastel, corTexto } from '../types';
-import { Calendar, Layers, MessageSquare, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar, Layers, MessageSquare, ExternalLink, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 
 // Setas "avançar" / "voltar" dos cards seguem o fluxo de produção.
 const PROXIMO_STATUS: Partial<Record<TaskStatus, TaskStatus>> = {
@@ -38,10 +38,12 @@ interface KanbanBoardProps {
   /** Demandas já filtradas pelo calendário (cliente, status, formato, período...). */
   tasks: Task[];
   onSelectTask: (task: Task) => void;
+  /** Abre uma demanda nova já com o status da coluna (só quem pode criar). */
+  onNova?: (status: TaskStatus) => void;
 }
 
 /** Kanban: uma coluna por status, na ordem do fluxo. É uma visão do Calendário. */
-export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask }) => {
+export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask, onNova }) => {
   const { role, clients, updateTaskStatus } = useApp();
   const [draggedTaskId, setDraggedTaskId] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null);
@@ -95,8 +97,21 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask })
                       {meta.label}
                     </h3>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-black shrink-0" style={{ backgroundColor: meta.color, color: corTexto(meta.color) }}>
-                    {daColuna.length}
+                  <span className="flex items-center gap-1 shrink-0">
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-black shrink-0" style={{ backgroundColor: meta.color, color: corTexto(meta.color) }}>
+                      {daColuna.length}
+                    </span>
+                    {onNova && (
+                      <button
+                        type="button"
+                        onClick={() => onNova(status)}
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-neutral-500 hover:text-[#1d1d1b] hover:bg-white"
+                        title={`Nova demanda em "${meta.label}"`}
+                        aria-label={`Nova demanda em ${meta.label}`}
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    )}
                   </span>
                 </div>
 
@@ -108,7 +123,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask })
                   ) : (
                     daColuna.map((t) => {
                       const client = clients.find((c) => c.id === t.cliente_id);
-                      const atrasada = t.data < todayStr && t.status !== 'programado' && t.status !== 'concluido';
+                      const atrasada = t.data < todayStr && !['programado', 'concluido', 'banco_de_ideias'].includes(t.status);
                       return (
                         <div
                           key={t.id}
