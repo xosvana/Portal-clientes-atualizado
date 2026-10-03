@@ -114,7 +114,10 @@ export interface NovaDemandaDefaults {
 
 /** Login e senha do cliente, visíveis só para a administração (coleção "credenciais", id = cliente). */
 export interface Credencial {
-  cliente_id: number;
+  cliente_id?: number; // credencial de cliente (id do documento = cliente)
+  uid?: string; // credencial de equipe/administração (id do documento = usr_<uid>)
+  tipo?: 'equipe' | 'admin';
+  nome?: string;
   usuario: string;
   senha: string;
   atualizado_em: string;
@@ -191,6 +194,7 @@ export interface TeamMember {
   ativo: boolean;
   clientes_ids: number[];
   uid?: string; // conta de login (Firebase Authentication)
+  promovido_admin?: boolean; // virou administrador(a): fica guardado (com os clientes) para se voltar à equipe
 }
 
 // Relatório mensal publicado para um cliente (coleção "relatorios").

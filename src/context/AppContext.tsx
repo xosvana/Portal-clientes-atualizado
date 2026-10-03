@@ -229,7 +229,15 @@ interface AppContextType {
   deleteTeamMember: (memberId: number) => Promise<void>;
   changeOwnPassword: (senhaAtual: string, novaSenha: string) => Promise<LoginResult>;
   /** Administração: troca o login e/ou define uma senha nova para um cliente ou alguém da equipe. */
-  changeAccess: (tipo: 'cliente' | 'equipe', id: number, novoUsuario: string, novaSenha: string) => Promise<void>;
+  changeAccess: (tipo: 'cliente' | 'equipe' | 'admin', idOuUid: number | string, novoUsuario: string, novaSenha: string) => Promise<void>;
+  /** Administradores (perfis com papel admin); só a administração recebe. */
+  administradores: UserAccount[];
+  createAdmin: (dados: { nome: string; usuario: string }, senha: string) => Promise<void>;
+  updateAdminNome: (uid: string, nome: string) => Promise<void>;
+  setAdminAtivo: (uid: string, ativo: boolean) => Promise<void>;
+  deleteAdmin: (uid: string) => Promise<void>;
+  promoverParaAdmin: (memberId: number) => Promise<void>;
+  rebaixarParaEquipe: (uid: string, cargo: string) => Promise<void>;
   addJornadaComment: (stepId: number, texto: string) => Promise<void>;
   deleteJornadaComment: (commentId: string) => Promise<void>;
   deleteTaskComment: (taskId: number, comment: TaskComment) => Promise<void>;
@@ -354,7 +362,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [rawTasks, setTasks] = useState<Task[]>([]);
   const [internalComments, setInternalComments] = useState<TaskComment[]>([]);
   const [requests, setRequests] = useState<ClientRequest[]>([]);
-  const [team, setTeam] = useState<TeamMember[]>([]);
+  const [teamRaw, setTeam] = useState<TeamMember[]>([]);
+  // Quem foi promovido a administrador sai da lista da equipe (o cadastro fica guardado para voltar).
+  const team = useMemo(() => teamRaw.filter((t) => !t.promovido_admin), [teamRaw]);
   const [internalTasks, setInternalTasks] = useState<InternalTask[]>([]);
   const [clientGoals, setGoals] = useState<ChecklistGoal[]>([]);
   const [goalsEquipe, setGoalsEquipe] = useState<ChecklistGoal[]>([]);
@@ -366,6 +376,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [relatorios, setRelatorios] = useState<Relatorio[]>([]);
   const [calendarios, setCalendarios] = useState<Calendario[]>([]);
   const [credenciais, setCredenciais] = useState<Credencial[]>([]);
+  const [administradores, setAdministradores] = useState<UserAccount[]>([]);
   const [configStatus, setConfigStatusState] = useState<ConfigStatus>({});
   const [rawNotifications, setRawNotifications] = useState<AppNotification[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -386,6 +397,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRelatorios([]);
     setCalendarios([]);
     setCredenciais([]);
+    setAdministradores([]);
     setRawNotifications([]);
     setAuditLogs([]);
   };
@@ -555,6 +567,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubs.push(listen<InternalTask>(collection(db, 'internal_tasks'), 'internal_tasks', setInternalTasks, byIdDesc));
       unsubs.push(listen<ChecklistGoal>(collection(db, 'goals'), 'goals', setGoals, byIdDesc));
       unsubs.push(listen<Credencial>(collection(db, 'credenciais'), 'credenciais', setCredenciais));
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'users'), where('role', '==', 'admin')),
+          (snap) =>
+            setAdministradores(
+              snap.docs
+                .map((d) => ({ ...(d.data() as UserAccount), id: d.id }))
+                .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'))
+            ),
+          (error) => handleFirestoreError(error, OperationType.LIST, 'users')
+        )
+      );
       unsubs.push(listen<Nota>(collection(db, 'notas'), 'notas', setNotas, byTsDesc));
     } else {
       // Equipe: as próprias demandas internas, as metas e as notas destinadas a ela.
@@ -1828,11 +1852,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const changeAccess = async (
-    tipo: 'cliente' | 'equipe',
-    id: number,
+    tipo: 'cliente' | 'equipe' | 'admin',
+    idOuUid: number | string,
     novoUsuarioInput: string,
     novaSenha: string
   ): Promise<void> => {
+    if (tipo === 'admin') return changeAdminAccess(String(idOuUid), novoUsuarioInput, novaSenha);
+    const id = Number(idOuUid);
     if (role !== 'admin') throw new Error('Só a administração troca acessos.');
     const atual = tipo === 'cliente' ? clients.find((c) => c.id === id) : team.find((t) => t.id === id);
     if (!atual) throw new Error('Cadastro não encontrado.');
@@ -1862,6 +1888,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (mudouLogin) await setDoc(doc(db, 'logins', atual.usuario), { inativo: true, substituido_por: novoUsuario });
     if (uidAntigo && uidAntigo !== novoUid) await deleteDoc(doc(db, 'users', uidAntigo));
     if (tipo === 'cliente') await guardarCredencial(id, novoUsuario, novaSenha);
+    else {
+      if (uidAntigo) await deleteDoc(doc(db, 'credenciais', `usr_${uidAntigo}`)).catch(() => undefined);
+      await guardarCredencialPessoa(novoUid, novoUsuario, novaSenha, 'equipe', (atual as TeamMember).nome);
+    }
 
     logAuditAction({
       clientId: tipo === 'cliente' ? id : undefined,
@@ -1874,6 +1904,131 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       actorName: activeStaffName,
       actorRole: role,
     });
+  };
+
+  // ---------- Administradores ----------
+  // Admin não tem cadastro em "team": é só o perfil em users com role "admin".
+
+  /** Guarda login e senha de uma pessoa da agência (equipe/administração) para a administração consultar. */
+  const guardarCredencialPessoa = async (uid: string, usuario: string, senha: string, tipo: 'equipe' | 'admin', nome: string) => {
+    const c: Credencial = { uid, usuario, senha, tipo, nome, atualizado_em: agora() };
+    await setDoc(doc(db, 'credenciais', `usr_${uid}`), c).catch((err) =>
+      handleFirestoreError(err, OperationType.WRITE, 'credenciais')
+    );
+  };
+
+  const adminsAtivos = () => administradores.filter((a) => a.ativo !== false);
+  const travaAdmin = (uid: string, acao: string) => {
+    if (role !== 'admin') throw new Error('Só a administração mexe nos administradores.');
+    if (uid === currentUser?.id) throw new Error(`Você não pode ${acao} a sua própria conta (peça a outra pessoa da administração).`);
+    const alvo = administradores.find((a) => a.id === uid);
+    if (alvo && alvo.ativo !== false && adminsAtivos().length <= 1) {
+      throw new Error('É o último administrador ativo: o portal ficaria sem administração.');
+    }
+  };
+
+  const createAdmin = async (dados: { nome: string; usuario: string }, senha: string) => {
+    if (role !== 'admin') throw new Error('Só a administração cadastra administradores.');
+    const usuario = normalizeUsuario(dados.usuario);
+    if (await usuarioEmUso(usuario)) throw new Error('Já existe uma conta com esse usuário. Escolha outro.');
+    const uid = await criarAcesso(usuario, senha);
+    const perfil: UserAccount = { id: uid, usuario, nome: dados.nome.trim(), role: 'admin', ativo: true };
+    await setDoc(doc(db, 'users', uid), perfil).catch((err) => {
+      handleFirestoreError(err, OperationType.CREATE, 'users');
+      throw new Error('A conta de login foi criada, mas o perfil não foi salvo. Avise o suporte antes de tentar de novo.');
+    });
+    await guardarCredencialPessoa(uid, usuario, senha, 'admin', perfil.nome);
+    logAuditAction({
+      action: 'workflow_change',
+      actionLabel: 'Administrador Criado',
+      description: `${perfil.nome} (@${usuario}) agora faz parte da administração.`,
+      actorName: activeStaffName,
+      actorRole: role,
+    });
+  };
+
+  const updateAdminNome = async (uid: string, nome: string) => {
+    if (role !== 'admin' || !nome.trim()) return;
+    await setDoc(doc(db, 'users', uid), { nome: nome.trim() }, { merge: true });
+  };
+
+  const setAdminAtivo = async (uid: string, ativo: boolean) => {
+    if (!ativo) travaAdmin(uid, 'desativar');
+    await setDoc(doc(db, 'users', uid), { ativo }, { merge: true });
+  };
+
+  const deleteAdmin = async (uid: string) => {
+    travaAdmin(uid, 'excluir');
+    await deleteDoc(doc(db, 'users', uid));
+    await deleteDoc(doc(db, 'credenciais', `usr_${uid}`)).catch(() => undefined);
+  };
+
+  /** Pessoa da equipe passa a ser administradora (vê todos os clientes). */
+  const promoverParaAdmin = async (memberId: number) => {
+    if (role !== 'admin') throw new Error('Só a administração promove.');
+    const m = team.find((t) => t.id === memberId);
+    if (!m) throw new Error('Pessoa não encontrada.');
+    const uid = await findUid('equipe_id', memberId, m.uid);
+    if (!uid) throw new Error('Essa pessoa não tem conta de login. Defina uma senha para ela primeiro.');
+    await setDoc(doc(db, 'users', uid), { role: 'admin', equipe_id: deleteField(), cargo: deleteField(), nome: m.nome }, { merge: true });
+    // O cadastro da equipe fica guardado (com os clientes vinculados) caso volte para a equipe.
+    await setDoc(doc(db, 'team', String(memberId)), { promovido_admin: true, uid }, { merge: true });
+    await setDoc(doc(db, 'credenciais', `usr_${uid}`), { tipo: 'admin' }, { merge: true }).catch(() => undefined);
+    logAuditAction({
+      action: 'workflow_change',
+      actionLabel: 'Promovido a Administrador',
+      description: `${m.nome} (@${m.usuario}) passou da equipe para a administração.`,
+      actorName: activeStaffName,
+      actorRole: role,
+    });
+  };
+
+  /** Administrador volta a ser da equipe (sem clientes vinculados; vincule depois em Equipe). */
+  const rebaixarParaEquipe = async (uid: string, cargo: string) => {
+    travaAdmin(uid, 'tirar da administração');
+    const a = administradores.find((x) => x.id === uid);
+    if (!a) throw new Error('Administrador não encontrado.');
+    // Se já foi da equipe, recupera o mesmo cadastro (e os clientes que tinha); senão cria um novo.
+    const antigo = teamRaw.find((t) => t.uid === uid && t.promovido_admin);
+    const novoId = antigo ? antigo.id : Math.max(0, ...teamRaw.map((t) => t.id)) + 1;
+    const membro: TeamMember = {
+      id: novoId,
+      nome: a.nome,
+      usuario: a.usuario,
+      cargo: cargo.trim() || antigo?.cargo || 'Equipe',
+      ativo: a.ativo !== false,
+      clientes_ids: antigo?.clientes_ids || [],
+      uid,
+    };
+    await setDoc(doc(db, 'team', String(novoId)), { ...membro, promovido_admin: deleteField() }, { merge: true });
+    await setDoc(doc(db, 'users', uid), { role: 'equipe', equipe_id: novoId, cargo: membro.cargo }, { merge: true });
+    await setDoc(doc(db, 'credenciais', `usr_${uid}`), { tipo: 'equipe' }, { merge: true }).catch(() => undefined);
+    logAuditAction({
+      action: 'workflow_change',
+      actionLabel: 'Saiu da Administração',
+      description: `${a.nome} (@${a.usuario}) passou da administração para a equipe.`,
+      actorName: activeStaffName,
+      actorRole: role,
+    });
+  };
+
+  /** Troca login/senha de um administrador (mesmo esquema do cliente: acesso novo e o antigo desligado). */
+  const changeAdminAccess = async (uid: string, novoUsuarioInput: string, novaSenha: string) => {
+    if (role !== 'admin') throw new Error('Só a administração troca acessos.');
+    if (uid === currentUser?.id) throw new Error('Para trocar a sua própria senha, use "Minha conta" no menu.');
+    const a = administradores.find((x) => x.id === uid);
+    if (!a) throw new Error('Administrador não encontrado.');
+    const novoUsuario = normalizeUsuario(novoUsuarioInput || a.usuario);
+    if (!/^[a-z0-9._-]{2,40}$/.test(novoUsuario)) throw new Error('Login inválido: use de 2 a 40 letras, números, ponto, hífen ou _.');
+    if (novaSenha.length < MIN_SENHA) throw new Error(`A senha precisa ter pelo menos ${MIN_SENHA} caracteres.`);
+    const mudouLogin = novoUsuario !== a.usuario;
+    if (mudouLogin && (await usuarioEmUso(novoUsuario, uid))) throw new Error('Esse login já é usado por outra pessoa. Escolha outro.');
+    const novoUid = await criarAcesso(novoUsuario, novaSenha);
+    await setDoc(doc(db, 'users', novoUid), { ...a, id: novoUid, usuario: novoUsuario, role: 'admin' });
+    if (mudouLogin) await setDoc(doc(db, 'logins', a.usuario), { inativo: true, substituido_por: novoUsuario });
+    await deleteDoc(doc(db, 'users', uid));
+    await deleteDoc(doc(db, 'credenciais', `usr_${uid}`)).catch(() => undefined);
+    await guardarCredencialPessoa(novoUid, novoUsuario, novaSenha, 'admin', a.nome);
   };
 
   // Cria o cliente com login próprio. A conta de acesso é criada primeiro:
@@ -2074,7 +2229,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (await usuarioEmUso(usuario)) throw new Error('Já existe uma conta com esse usuário. Escolha outro.');
     const uid = await criarAcesso(usuario, senha);
 
-    const newId = team.length > 0 ? Math.max(...team.map((t) => t.id)) + 1 : 1;
+    const newId = Math.max(0, ...teamRaw.map((t) => t.id)) + 1;
     const newMember: TeamMember = {
       ...data,
       usuario,
@@ -2099,6 +2254,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ativo: true,
     };
     await setDoc(doc(db, 'users', uid), newUser).catch(falhou('users'));
+    await guardarCredencialPessoa(uid, usuario, senha, 'equipe', newMember.nome);
 
     return newMember;
   };
@@ -2252,6 +2408,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteTeamMember,
         changeOwnPassword,
         changeAccess,
+        administradores,
+        createAdmin,
+        updateAdminNome,
+        setAdminAtivo,
+        deleteAdmin,
+        promoverParaAdmin,
+        rebaixarParaEquipe,
         addJornadaComment,
         deleteJornadaComment,
         deleteTaskComment,

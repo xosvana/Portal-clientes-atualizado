@@ -35,11 +35,34 @@ export const CredencialCliente: React.FC<{ client: Client; onDefinirSenha?: () =
   compacto,
 }) => {
   const { credenciais } = useApp();
-  const [mostrar, setMostrar] = useState(false);
-  const [copiado, setCopiado] = useState<string | null>(null);
   const cred = credenciais.find((c) => c.cliente_id === client.id);
   // Se o login mudou por fora, a senha guardada não vale mais.
-  const valida = cred && cred.usuario === client.usuario;
+  const senha = cred && cred.usuario === client.usuario ? cred.senha : null;
+  return <LinhaCredencial usuario={client.usuario} senha={senha} onDefinirSenha={onDefinirSenha} compacto={compacto} />;
+};
+
+/** Login e senha de alguém da equipe ou da administração. */
+export const CredencialPessoa: React.FC<{ uid?: string; usuario: string; onDefinirSenha?: () => void; compacto?: boolean }> = ({
+  uid,
+  usuario,
+  onDefinirSenha,
+  compacto,
+}) => {
+  const { credenciais } = useApp();
+  const cred = uid ? credenciais.find((c) => c.uid === uid) : undefined;
+  const senha = cred && cred.usuario === usuario ? cred.senha : null;
+  return <LinhaCredencial usuario={usuario} senha={senha} onDefinirSenha={onDefinirSenha} compacto={compacto} semRegistro="não registrada" />;
+};
+
+const LinhaCredencial: React.FC<{
+  usuario: string;
+  senha: string | null;
+  onDefinirSenha?: () => void;
+  compacto?: boolean;
+  semRegistro?: string;
+}> = ({ usuario, senha, onDefinirSenha, compacto, semRegistro = 'não registrada (veio do portal antigo)' }) => {
+  const [mostrar, setMostrar] = useState(false);
+  const [copiado, setCopiado] = useState<string | null>(null);
 
   const marcarCopia = async (rotulo: string, texto: string) => {
     if (await copiar(texto)) {
@@ -54,25 +77,25 @@ export const CredencialCliente: React.FC<{ client: Client; onDefinirSenha?: () =
     <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs ${compacto ? '' : 'bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2'}`}>
       <span className="flex items-center gap-1">
         <span className="text-neutral-500">Login:</span>
-        <strong className="text-neutral-900 font-mono">{client.usuario}</strong>
-        <button type="button" onClick={() => marcarCopia('login', client.usuario)} className={botao} title="Copiar login">
+        <strong className="text-neutral-900 font-mono">{usuario}</strong>
+        <button type="button" onClick={() => marcarCopia('login', usuario)} className={botao} title="Copiar login">
           {copiado === 'login' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
         </button>
       </span>
       <span className="flex items-center gap-1">
         <span className="text-neutral-500">Senha:</span>
-        {valida ? (
+        {senha ? (
           <>
-            <strong className="text-neutral-900 font-mono">{mostrar ? cred.senha : '••••••••••'}</strong>
+            <strong className="text-neutral-900 font-mono">{mostrar ? senha : '••••••••••'}</strong>
             <button type="button" onClick={() => setMostrar(!mostrar)} className={botao} title={mostrar ? 'Esconder' : 'Mostrar senha'}>
               {mostrar ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             </button>
-            <button type="button" onClick={() => marcarCopia('senha', cred.senha)} className={botao} title="Copiar senha">
+            <button type="button" onClick={() => marcarCopia('senha', senha)} className={botao} title="Copiar senha">
               {copiado === 'senha' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
             <button
               type="button"
-              onClick={() => marcarCopia('tudo', `Portal VIC Brands\n${window.location.origin}\nLogin: ${client.usuario}\nSenha: ${cred.senha}`)}
+              onClick={() => marcarCopia('tudo', `Portal VIC Brands\n${window.location.origin}\nLogin: ${usuario}\nSenha: ${senha}`)}
               className="px-2 py-0.5 rounded-full text-[10px] font-bold text-[#0025ff] hover:bg-blue-50"
               title="Copiar link, login e senha para mandar ao cliente"
             >
@@ -81,7 +104,7 @@ export const CredencialCliente: React.FC<{ client: Client; onDefinirSenha?: () =
           </>
         ) : (
           <>
-            <span className="text-neutral-400 italic">não registrada (veio do portal antigo)</span>
+            <span className="text-neutral-400 italic">{semRegistro}</span>
             {onDefinirSenha && (
               <button type="button" onClick={onDefinirSenha} className="px-2 py-0.5 rounded-full text-[10px] font-bold text-[#0025ff] hover:bg-blue-50">
                 Definir senha

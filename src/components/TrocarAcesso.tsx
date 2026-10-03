@@ -6,8 +6,8 @@ import { MIN_SENHA, isValidUsuario, normalizeUsuario } from '../firebase';
 import { gerarSenha } from './CredencialCliente';
 
 interface TrocarAcessoProps {
-  tipo: 'cliente' | 'equipe';
-  id: number;
+  tipo: 'cliente' | 'equipe' | 'admin';
+  id: number | string; // cliente/equipe: número; administração: uid
   usuarioAtual: string;
   /** Chamado depois de trocar (ex.: fechar o modal). */
   onFeito?: (mensagem: string) => void;

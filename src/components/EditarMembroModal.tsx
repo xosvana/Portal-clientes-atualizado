@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { TeamMember } from '../types';
 import { ErroCadastro } from './NovaSenhaField';
 import { TrocarAcesso } from './TrocarAcesso';
+import { CredencialPessoa } from './CredencialCliente';
 
 interface EditarMembroModalProps {
   member: TeamMember;
@@ -16,7 +17,8 @@ const labelClass = 'block text-xs font-bold uppercase tracking-wider text-neutra
 
 /** Edição de um colaborador pela administração: nome, cargo, acesso e exclusão. */
 export const EditarMembroModal: React.FC<EditarMembroModalProps> = ({ member, onClose }) => {
-  const { updateTeamMemberInfo, setTeamMemberAtivo, deleteTeamMember } = useApp();
+  const { updateTeamMemberInfo, setTeamMemberAtivo, deleteTeamMember, promoverParaAdmin, team } = useApp();
+  const membro = team.find((t) => t.id === member.id) || member;
   const [nome, setNome] = useState(member.nome);
   const [cargo, setCargo] = useState(member.cargo);
   const [confirmacao, setConfirmacao] = useState('');
@@ -31,8 +33,8 @@ export const EditarMembroModal: React.FC<EditarMembroModalProps> = ({ member, on
     try {
       await acao();
       onClose();
-    } catch {
-      setErro('Não foi possível concluir. Verifique a conexão e tente de novo.');
+    } catch (err) {
+      setErro(err instanceof Error && err.message ? err.message : 'Não foi possível concluir. Verifique a conexão e tente de novo.');
     } finally {
       setSalvando(false);
     }
@@ -44,12 +46,14 @@ export const EditarMembroModal: React.FC<EditarMembroModalProps> = ({ member, on
         <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
           <div>
             <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">Editar Colaborador</h3>
-            <p className="text-xs text-neutral-500">Login: @{member.usuario}</p>
+            <p className="text-xs text-neutral-500">{membro.nome}</p>
           </div>
           <button onClick={onClose} className="text-neutral-400 hover:text-black p-1" title="Fechar">
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        <CredencialPessoa uid={membro.uid} usuario={membro.usuario} />
 
         <form
           onSubmit={(e) => {
@@ -88,7 +92,24 @@ export const EditarMembroModal: React.FC<EditarMembroModalProps> = ({ member, on
           </div>
         </form>
 
-        <TrocarAcesso tipo="equipe" id={member.id} usuarioAtual={member.usuario} />
+        <TrocarAcesso tipo="equipe" id={member.id} usuarioAtual={membro.usuario} />
+
+        <div className="border-t border-neutral-100 pt-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold text-neutral-800">Tornar administrador(a)</p>
+            <p className="text-[11px] text-neutral-500">Passa a ver e alterar tudo, inclusive logins e senhas dos clientes.</p>
+          </div>
+          <button
+            type="button"
+            disabled={salvando}
+            onClick={() => {
+              if (confirm(`${membro.nome} vai passar a ser administrador(a) e ver tudo no portal. Confirmar?`)) run(() => promoverParaAdmin(member.id));
+            }}
+            className="px-4 py-2 rounded-full text-xs font-bold uppercase shrink-0 bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] disabled:opacity-50"
+          >
+            Tornar admin
+          </button>
+        </div>
 
         <div className="border-t border-neutral-100 pt-4 flex items-center justify-between gap-3">
           <div>

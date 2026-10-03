@@ -3,10 +3,15 @@ import { useApp } from '../context/AppContext';
 import { ShieldCheck, UserPlus, Users, Briefcase, Check, X, Plus, Pencil } from 'lucide-react';
 import { NovaSenhaField, ErroCadastro, validarNovoAcesso } from '../components/NovaSenhaField';
 import { EditarMembroModal } from '../components/EditarMembroModal';
-import { TeamMember } from '../types';
+import { EditarAdminModal } from '../components/EditarAdminModal';
+import { gerarSenha, sugerirLogin } from '../components/CredencialCliente';
+import { TeamMember, UserAccount } from '../types';
 
 export const TeamView: React.FC = () => {
-  const { team, clients, updateTeamMemberClients, createTeamMember, role } = useApp();
+  const { team, clients, updateTeamMemberClients, createTeamMember, createAdmin, administradores, currentUser, role } = useApp();
+  const [papelNovo, setPapelNovo] = useState<'equipe' | 'admin'>('equipe');
+  const [loginEditado, setLoginEditado] = useState(false);
+  const [editandoAdmin, setEditandoAdmin] = useState<UserAccount | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newNome, setNewNome] = useState('');
   const [newUsuario, setNewUsuario] = useState('');
@@ -14,7 +19,7 @@ export const TeamView: React.FC = () => {
   const [newClientesIds, setNewClientesIds] = useState<number[]>([]);
   const [editingMemberId, setEditingMemberId] = useState<number | null>(null);
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
-  const [newSenha, setNewSenha] = useState('');
+  const [newSenha, setNewSenha] = useState(() => gerarSenha());
   const [createError, setCreateError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -33,7 +38,7 @@ export const TeamView: React.FC = () => {
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newNome.trim() || !newUsuario.trim() || !newCargo.trim()) return;
+    if (!newNome.trim() || !newUsuario.trim() || (papelNovo === 'equipe' && !newCargo.trim())) return;
     const invalid = validarNovoAcesso(newUsuario, newSenha);
     if (invalid) {
       setCreateError(invalid);
@@ -43,20 +48,26 @@ export const TeamView: React.FC = () => {
     setIsSaving(true);
     setCreateError(null);
     try {
-      await createTeamMember(
-        {
-          nome: newNome,
-          usuario: newUsuario,
-          cargo: newCargo,
-          ativo: true,
-          clientes_ids: newClientesIds,
-        },
-        newSenha
-      );
+      if (papelNovo === 'admin') {
+        await createAdmin({ nome: newNome, usuario: newUsuario }, newSenha);
+      } else {
+        await createTeamMember(
+          {
+            nome: newNome,
+            usuario: newUsuario,
+            cargo: newCargo,
+            ativo: true,
+            clientes_ids: newClientesIds,
+          },
+          newSenha
+        );
+      }
       setNewNome('');
       setNewUsuario('');
       setNewCargo('');
-      setNewSenha('');
+      setNewSenha(gerarSenha());
+      setLoginEditado(false);
+      setPapelNovo('equipe');
       setNewClientesIds([]);
       setIsModalOpen(false);
     } catch (err) {
@@ -88,10 +99,50 @@ export const TeamView: React.FC = () => {
             className="flex items-center gap-2 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full transition-transform hover:-translate-y-0.5 shadow-md shrink-0 self-start md:self-auto"
           >
             <UserPlus className="w-4 h-4" />
-            + Novo Colaborador
+            + Nova pessoa
           </button>
         )}
       </div>
+
+      {/* Administração (só a administração vê) */}
+      {role === 'admin' && administradores.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="font-display text-xl uppercase tracking-tight text-neutral-900 flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-[#ba327f]" /> Administração ({administradores.length})
+          </h2>
+          <p className="text-xs text-neutral-500 -mt-2">Veem e alteram tudo no portal, inclusive logins e senhas dos clientes.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {administradores.map((a) => (
+              <div key={a.id} className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-[#ba327f] text-white flex items-center justify-center font-display text-sm shrink-0">
+                  {(a.nome || a.usuario).slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-neutral-900 truncate">
+                    {a.nome || a.usuario}
+                    {a.id === currentUser?.id && <span className="ml-1.5 text-[10px] font-bold text-[#0025ff]">(você)</span>}
+                  </div>
+                  <div className="text-[11px] text-neutral-500 truncate">
+                    @{a.usuario}
+                    {a.ativo === false && <span className="ml-1.5 font-bold text-rose-700">· desativado</span>}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditandoAdmin(a)}
+                  className="p-1.5 rounded-lg bg-neutral-100 hover:bg-[#cfd53f] text-neutral-800 shrink-0"
+                  title="Editar"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <h2 className="font-display text-xl uppercase tracking-tight text-neutral-900 flex items-center gap-2 pt-4">
+            <Users className="w-5 h-5 text-[#0025ff]" /> Equipe ({team.length})
+          </h2>
+        </section>
+      )}
 
       {/* Team Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -211,6 +262,7 @@ export const TeamView: React.FC = () => {
       </div>
 
       {editingMember && <EditarMembroModal member={editingMember} onClose={() => setEditingMember(null)} />}
+      {editandoAdmin && <EditarAdminModal admin={editandoAdmin} onClose={() => setEditandoAdmin(null)} />}
 
       {/* Add Team Member Modal */}
       {isModalOpen && (
@@ -218,7 +270,7 @@ export const TeamView: React.FC = () => {
           <div className="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl border border-neutral-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
               <h3 className="font-display text-lg text-neutral-900 uppercase">
-                + Novo Membro da Equipe
+                + Nova pessoa da agência
               </h3>
               <button
                 onClick={() => setIsModalOpen(false)}
@@ -229,6 +281,22 @@ export const TeamView: React.FC = () => {
             </div>
 
             <form onSubmit={handleAddMember} className="space-y-4">
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  ['equipe', 'Equipe', 'Vê só os clientes vinculados'],
+                  ['admin', 'Administração', 'Vê e altera tudo'],
+                ] as const).map(([id, rot, desc]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setPapelNovo(id)}
+                    className={`p-3 rounded-xl border-2 text-left ${papelNovo === id ? 'border-[#1d1d1b] bg-neutral-50' : 'border-neutral-200 hover:border-neutral-400'}`}
+                  >
+                    <span className="block text-xs font-bold text-neutral-900">{rot}</span>
+                    <span className="block text-[11px] text-neutral-500">{desc}</span>
+                  </button>
+                ))}
+              </div>
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
                   Nome Completo
@@ -238,7 +306,10 @@ export const TeamView: React.FC = () => {
                   required
                   placeholder="Ex: Gabriela Rocha"
                   value={newNome}
-                  onChange={(e) => setNewNome(e.target.value)}
+                  onChange={(e) => {
+                    setNewNome(e.target.value);
+                    if (!loginEditado) setNewUsuario(sugerirLogin(e.target.value.split(' ')[0] || ''));
+                  }}
                   className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                 />
               </div>
@@ -253,10 +324,14 @@ export const TeamView: React.FC = () => {
                     required
                     placeholder="gabriela"
                     value={newUsuario}
-                    onChange={(e) => setNewUsuario(e.target.value)}
+                    onChange={(e) => {
+                      setNewUsuario(e.target.value);
+                      setLoginEditado(true);
+                    }}
                     className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                   />
                 </div>
+                {papelNovo === 'equipe' && (
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
                     Cargo / Função
@@ -270,10 +345,19 @@ export const TeamView: React.FC = () => {
                     className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                   />
                 </div>
+                )}
               </div>
 
-              <NovaSenhaField value={newSenha} onChange={setNewSenha} />
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <NovaSenhaField value={newSenha} onChange={setNewSenha} rotulo="Senha (gerada; pode trocar)" />
+                </div>
+                <button type="button" onClick={() => setNewSenha(gerarSenha())} className="mb-5 px-3 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-[#cfd53f] shrink-0">
+                  Gerar outra
+                </button>
+              </div>
 
+              {papelNovo === 'equipe' && (
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
                   Vincular Clientes Iniciais
@@ -304,6 +388,7 @@ export const TeamView: React.FC = () => {
                   })}
                 </div>
               </div>
+              )}
 
               <ErroCadastro message={createError} />
 
