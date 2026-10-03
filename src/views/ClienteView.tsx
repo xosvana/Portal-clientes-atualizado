@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { VisualizadorArquivo, ArquivoVisualizavel } from '../components/VisualizadorArquivo';
 import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
 import { WorkflowBar } from '../components/WorkflowBar';
 import { EditarClienteModal } from '../components/EditarClienteModal';
@@ -67,6 +68,7 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
 }) => {
   const { role, visibleClients, visibleTasks, jornada, goals, notas, relatorios, calendarios, internalTasks, team, auditLogs } = useApp();
   const [editando, setEditando] = useState(false);
+  const [vendo, setVendo] = useState<ArquivoVisualizavel | null>(null);
   const [editandoAcesso, setEditandoAcesso] = useState(false);
   const isAdmin = role === 'admin';
   const cliente = visibleClients.find((c) => c.id === clienteId);
@@ -343,7 +345,7 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
                       href={a.url}
                       target="_blank"
                       rel="noreferrer"
-                      download={a.url?.startsWith('data:') ? a.nome : undefined}
+                      download={a.url?.startsWith('data:') ? a.nome : undefined} onClick={(e) => { if (a.url?.startsWith('data:')) { e.preventDefault(); setVendo(a); } }}
                       className="flex items-center gap-1.5 text-xs font-semibold text-neutral-800 hover:text-[#0025ff]"
                     >
                       <ExternalLink className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{a.nome}</span>
@@ -479,6 +481,7 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
           }}
         />
       )}
+      {vendo && <VisualizadorArquivo arquivo={vendo} onClose={() => setVendo(null)} />}
     </div>
   );
 };

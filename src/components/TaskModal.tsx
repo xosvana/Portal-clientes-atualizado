@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { AcoesDemanda } from './AcoesDemanda';
 import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, corTexto, NovaDemandaDefaults } from '../types';
 import { FileUploader } from './FileUploader';
+import { VisualizadorArquivo, ArquivoVisualizavel, tipoVisualizacao } from './VisualizadorArquivo';
 import { compressImageFile } from '../utils/fileUpload';
 import {
   X,
@@ -25,6 +26,33 @@ import {
   FileText,
   Link2,
 } from 'lucide-react';
+
+/** Caixa de texto que cresce com o conteúdo (o texto inteiro fica visível, sem rolagem interna). */
+const TextoAuto: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement>> = (props) => {
+  const ref = React.useRef<HTMLTextAreaElement>(null);
+  const ajustar = React.useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, []);
+  React.useLayoutEffect(ajustar, [props.value, ajustar]);
+  // A largura muda depois de abrir (janela, fontes): mede de novo.
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let largura = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth !== largura) {
+        largura = el.clientWidth;
+        ajustar();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ajustar]);
+  return <textarea ref={ref} rows={2} {...props} style={{ ...props.style, resize: 'none', overflow: 'hidden' }} />;
+};
 
 /** Ícone do Google Drive (desenhado aqui, sem buscar imagem de fora). */
 const IconeDrive: React.FC<{ className?: string }> = ({ className }) => (
@@ -97,6 +125,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
   const [arrastandoItem, setArrastandoItem] = useState<number | null>(null);
   const [editandoDrive, setEditandoDrive] = useState(false);
   const [avisoLink, setAvisoLink] = useState<string | null>(null);
+  // Arquivo aberto no visualizador (imagem/PDF sem baixar)
+  const [vendo, setVendo] = useState<ArquivoVisualizavel | null>(null);
 
   if (!isOpen) return null;
 
@@ -265,7 +295,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/70 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-6xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-neutral-200 my-auto max-h-[94vh] flex flex-col">
+      <div className="relative w-full max-w-6xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-neutral-200 my-auto max-h-[94vh] lg:h-[94vh] flex flex-col">
         {/* Cabeçalho */}
         <div className="flex items-center justify-between px-6 py-4 bg-[#1d1d1b] text-white shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -289,10 +319,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
         </div>
 
         {/* Corpo: esquerda = a demanda; direita = aprovação, comentários, anexos e links */}
-        <div className="flex-1 overflow-y-auto bg-[#f9f9f9]">
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-5 p-4 sm:p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden bg-[#f9f9f9]">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] lg:h-full">
             {/* ===== ESQUERDA ===== */}
-            <form id="task-form" onSubmit={handleSave} className="space-y-4 min-w-0">
+            <form id="task-form" onSubmit={handleSave} className="space-y-4 min-w-0 p-4 sm:p-6 lg:overflow-y-auto [scrollbar-gutter:stable]">
               {/* Nome */}
               <div className={caixa}>
                 <label className={rotulo}>Demanda</label>
@@ -482,15 +512,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                           setArrastandoItem(null);
                           imagemNoItem(idx, imagemDoEvento(e.dataTransfer.items, e.dataTransfer.files));
                         }}
-                        className={`rounded-xl border p-3 flex flex-col sm:flex-row gap-3 transition-colors ${
+                        className={`rounded-xl border p-3 flex flex-col gap-2.5 transition-colors ${
                           arrastandoItem === idx ? 'border-2 border-dashed border-[#1d1d1b] bg-[#cfd53f]/10' : 'border-neutral-200 bg-neutral-50'
                         }`}
                       >
-                        <div className="flex-1 min-w-0 space-y-1">
+                        <div className="min-w-0 space-y-1">
                           {slides.length > 1 && <span className="text-[10px] font-black text-neutral-400">#{idx + 1}</span>}
                           {isAdminRole ? (
-                            <textarea
-                              rows={3}
+                            <TextoAuto
                               placeholder="Escreva aqui. Para pôr uma imagem: arraste, cole (Ctrl+V) ou use o ícone."
                               value={slide.texto || ''}
                               onChange={(e) => handleUpdateSlide(idx, 'texto', e.target.value)}
@@ -509,12 +538,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                         </div>
 
                         {(slide.imagem || isAdminRole) && (
-                          <div className="sm:w-40 shrink-0 flex sm:flex-col items-start gap-1.5">
+                          <div className="flex items-end gap-2">
                             {slide.imagem ? (
-                              <div className="relative group w-full">
-                                <a href={slide.imagem} target="_blank" rel="noreferrer" title="Ver ampliada">
-                                  <img src={slide.imagem} alt={`Imagem ${idx + 1}`} className="w-full max-h-40 object-cover rounded-lg border border-neutral-200 bg-white" />
-                                </a>
+                              <div className="relative group">
+                                <button type="button" onClick={() => setVendo({ nome: slide.imagem_nome || `Imagem ${idx + 1}`, url: slide.imagem! })} title="Ver ampliada">
+                                  <img src={slide.imagem} alt={`Imagem ${idx + 1}`} className="max-h-72 max-w-full w-auto object-contain rounded-lg border border-neutral-200 bg-white cursor-zoom-in" />
+                                </button>
                                 {isAdminRole && (
                                   <button
                                     type="button"
@@ -569,8 +598,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 <div className={caixa}>
                   <label className={rotulo}>Objetivo</label>
                   {isAdminRole ? (
-                    <textarea
-                      rows={5}
+                    <TextoAuto
                       placeholder="Ex: Divulgar novos produtos e impulsionar visitas ao site."
                       value={objetivo}
                       onChange={(e) => setObjetivo(e.target.value)}
@@ -583,15 +611,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 <div className={caixa}>
                   <label className={rotulo}>Legenda</label>
                   {isAdminRole ? (
-                    <textarea
-                      rows={5}
+                    <TextoAuto
                       placeholder="Texto completo para publicação..."
                       value={legenda}
                       onChange={(e) => setLegenda(e.target.value)}
                       className={campo}
                     />
                   ) : (
-                    <div className="text-xs text-neutral-800 leading-relaxed whitespace-pre-line max-h-72 overflow-y-auto">
+                    <div className="text-xs text-neutral-800 leading-relaxed whitespace-pre-line">
                       {legenda || 'Nenhuma legenda redigida ainda.'}
                     </div>
                   )}
@@ -599,8 +626,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
               </div>
             </form>
 
-            {/* ===== DIREITA ===== */}
-            <div className="space-y-4 min-w-0">
+            {/* ===== DIREITA (fica parada; rola sozinha se precisar) ===== */}
+            <div className="space-y-4 min-w-0 p-4 sm:p-6 lg:pl-0 lg:overflow-y-auto">
               {/* Aprovação (quando a demanda espera o cliente) */}
               {!isNew && task && <AcoesDemanda task={task} onDone={onClose} mostrarLink={false} />}
 
@@ -653,9 +680,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                             <p className="text-neutral-700 leading-snug whitespace-pre-line break-words">{comm.texto}</p>
                           )}
                           {comm.imagem && (
-                            <a href={comm.imagem} target="_blank" rel="noreferrer" title="Abrir imagem">
-                              <img src={comm.imagem} alt={`Imagem de ${comm.autor_nome}`} className="mt-1 max-h-40 rounded-lg border border-neutral-200 bg-white" />
-                            </a>
+                            <button type="button" onClick={() => setVendo({ nome: `Imagem de ${comm.autor_nome}`, url: comm.imagem! })} title="Ver ampliada">
+                              <img src={comm.imagem} alt={`Imagem de ${comm.autor_nome}`} className="mt-1 max-h-40 rounded-lg border border-neutral-200 bg-white cursor-zoom-in" />
+                            </button>
                           )}
                         </div>
                       ))}
@@ -723,21 +750,19 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                     <div className="space-y-1.5">
                       {(task.arquivos || []).map((file) => (
                         <div key={file.id} className="p-2 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-2">
-                          <a
-                            href={file.url}
-                            download={file.url?.startsWith('data:') ? file.nome : undefined}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="flex items-center gap-2 min-w-0 text-xs font-semibold text-neutral-800 hover:text-[#0025ff]"
-                            title="Abrir ou baixar"
+                          <button
+                            type="button"
+                            onClick={() => setVendo(file)}
+                            className="flex items-center gap-2 min-w-0 text-left text-xs font-semibold text-neutral-800 hover:text-[#0025ff]"
+                            title={tipoVisualizacao(file) === 'nenhuma' ? 'Este tipo só baixando' : 'Ver sem baixar'}
                           >
-                            {file.tipo_mime?.startsWith('image/') ? (
-                              <ImageIcon className="w-4 h-4 text-[#ba327f] shrink-0" />
+                            {tipoVisualizacao(file) === 'imagem' ? (
+                              <img src={file.url} alt="" className="w-10 h-10 rounded-md object-cover border border-neutral-200 bg-white shrink-0" />
                             ) : (
                               <FileText className="w-4 h-4 text-[#0025ff] shrink-0" />
                             )}
                             <span className="truncate">{file.nome}</span>
-                          </a>
+                          </button>
                           <span className="flex items-center gap-1 shrink-0">
                             <a href={file.url} download={file.nome} target="_blank" rel="noreferrer" className="p-1 rounded-md text-neutral-400 hover:text-black" title="Baixar">
                               <Download className="w-3.5 h-3.5" />
@@ -881,6 +906,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
           </div>
         </div>
       </div>
+      {vendo && <VisualizadorArquivo arquivo={vendo} onClose={() => setVendo(null)} />}
     </div>
   );
 };

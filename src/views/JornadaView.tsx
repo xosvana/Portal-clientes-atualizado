@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { etapasDoPlano } from '../data/jornadaCatalogo';
 import { useApp } from '../context/AppContext';
+import { VisualizadorArquivo, ArquivoVisualizavel } from '../components/VisualizadorArquivo';
 import { JornadaStep, Client, JornadaArquivo } from '../types';
 import { BriefingModal } from '../components/BriefingModal';
 import { OnboardingAlertBanner } from '../components/OnboardingAlertBanner';
@@ -60,6 +61,7 @@ export const JornadaView: React.FC = () => {
     role === 'cliente' ? 'detail' : 'overview'
   );
   const [selectedClientId, setSelectedClientId] = useState<number>(activeClientId);
+  const [vendo, setVendo] = useState<ArquivoVisualizavel | null>(null);
   const [activeSessionTab, setActiveSessionTab] = useState<'onboarding' | 'branding' | 'docs'>('onboarding');
   const [expandedStepId, setExpandedStepId] = useState<number | null>(null);
 
@@ -921,7 +923,7 @@ export const JornadaView: React.FC = () => {
                                   <div className="flex items-center gap-2.5 truncate pr-2">
                                     <FileText className="w-4 h-4 text-[#0025ff] shrink-0" />
                                     <a
-                                      href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined}
+                                      href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined} onClick={(e) => { if (arq.url?.startsWith('data:')) { e.preventDefault(); setVendo(arq); } }}
                                       target="_blank"
                                       rel="noreferrer"
                                       className="truncate font-semibold text-neutral-900 hover:text-[#0025ff] hover:underline"
@@ -956,7 +958,7 @@ export const JornadaView: React.FC = () => {
                                     )}
 
                                     <a
-                                      href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined}
+                                      href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined} onClick={(e) => { if (arq.url?.startsWith('data:')) { e.preventDefault(); setVendo(arq); } }}
                                       target="_blank"
                                       rel="noreferrer"
                                       className="p-1 rounded-lg text-neutral-400 hover:text-neutral-800"
@@ -1168,7 +1170,7 @@ export const JornadaView: React.FC = () => {
                                     <div className="flex items-center gap-2.5 truncate pr-2">
                                       <FileText className="w-4 h-4 text-[#0025ff] shrink-0" />
                                       <a
-                                        href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined}
+                                        href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined} onClick={(e) => { if (arq.url?.startsWith('data:')) { e.preventDefault(); setVendo(arq); } }}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="truncate font-semibold text-neutral-900 hover:text-[#0025ff] hover:underline"
@@ -1198,7 +1200,7 @@ export const JornadaView: React.FC = () => {
                                       )}
 
                                       <a
-                                        href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined}
+                                        href={arq.url} download={arq.url?.startsWith('data:') ? arq.nome : undefined} onClick={(e) => { if (arq.url?.startsWith('data:')) { e.preventDefault(); setVendo(arq); } }}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="p-1 rounded-lg text-neutral-400 hover:text-neutral-800"
@@ -1357,7 +1359,7 @@ export const JornadaView: React.FC = () => {
                                       <div className="truncate">
                                         <a
                                           href={doc.url}
-                                          download={doc.url?.startsWith('data:') ? doc.nome : undefined}
+                                          download={doc.url?.startsWith('data:') ? doc.nome : undefined} onClick={(e) => { if (doc.url?.startsWith('data:')) { e.preventDefault(); setVendo(doc); } }}
                                           target="_blank"
                                           rel="noreferrer"
                                           className="font-bold text-sm text-neutral-900 hover:text-[#0025ff] hover:underline truncate block"
@@ -1385,7 +1387,7 @@ export const JornadaView: React.FC = () => {
                                       )}
                                       <a
                                         href={doc.url}
-                                        download={doc.url?.startsWith('data:') ? doc.nome : undefined}
+                                        download={doc.url?.startsWith('data:') ? doc.nome : undefined} onClick={(e) => { if (doc.url?.startsWith('data:')) { e.preventDefault(); setVendo(doc); } }}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="p-2 rounded-xl bg-white border border-neutral-200 hover:bg-neutral-200 text-neutral-700 transition-colors"
@@ -1650,6 +1652,7 @@ export const JornadaView: React.FC = () => {
         onClose={() => setIsBriefingModalOpen(false)}
         clientId={briefingModalClientId}
       />
+      {vendo && <VisualizadorArquivo arquivo={vendo} onClose={() => setVendo(null)} />}
     </div>
   );
 };
