@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { AcoesDemanda } from './AcoesDemanda';
-import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META, corTexto, NovaDemandaDefaults } from '../types';
+import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, corTexto, NovaDemandaDefaults } from '../types';
 import { FileUploader } from './FileUploader';
 import { compressImageFile } from '../utils/fileUpload';
 import {
@@ -23,7 +23,20 @@ import {
   Download,
   Image as ImageIcon,
   FileText,
+  Link2,
 } from 'lucide-react';
+
+/** Ícone do Google Drive (desenhado aqui, sem buscar imagem de fora). */
+const IconeDrive: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 87.3 78" className={className} aria-hidden="true">
+    <path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da" />
+    <path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z" fill="#00ac47" />
+    <path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335" />
+    <path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d" />
+    <path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc" />
+    <path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00" />
+  </svg>
+);
 
 interface TaskModalProps {
   task: Task | null;
@@ -56,6 +69,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
     currentUser,
     deleteTaskComment,
     calendarios,
+    shareTask,
+    revokeShare,
   } = useApp();
 
   // Versão sempre atualizada da demanda (comentários e anexos chegam em tempo real).
@@ -79,6 +94,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
   const [salvando, setSalvando] = useState(false);
   // Comentário da agência nasce interno; marcar a caixa torna visível para o cliente.
   const [isCommentPublic, setIsCommentPublic] = useState(false);
+  const [arrastandoItem, setArrastandoItem] = useState<number | null>(null);
+  const [editandoDrive, setEditandoDrive] = useState(false);
+  const [avisoLink, setAvisoLink] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -202,697 +220,633 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
     return true;
   });
 
+  // ---------- Descrição (itens com texto e, se quiser, imagem) ----------
+  const imagemNoItem = async (idx: number, file?: File | null) => {
+    if (!file || !isAdminRole) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Só imagens (JPG, PNG ou WEBP). Outros arquivos vão em Anexos.');
+      return;
+    }
+    try {
+      const url = await compressImageFile(file);
+      setSlides((prev) => prev.map((s, i) => (i === idx ? { ...s, imagem: url, imagem_nome: file.name } : s)));
+    } catch {
+      alert('Não foi possível ler essa imagem. Tente outra.');
+    }
+  };
+  const imagemDoEvento = (items?: DataTransferItemList | null, files?: FileList | null) => {
+    const f = Array.from(files || []).find((x) => x.type.startsWith('image/'));
+    if (f) return f;
+    const it = Array.from(items || []).find((x) => x.kind === 'file' && x.type.startsWith('image/'));
+    return it ? it.getAsFile() : null;
+  };
+
+  // ---------- Links (Drive e link público) ----------
+  const linkPublico = task?.share_token ? `${window.location.origin}/d/${task.share_token}` : null;
+  const avisar = (msg: string) => {
+    setAvisoLink(msg);
+    setTimeout(() => setAvisoLink(null), 2500);
+  };
+  const copiarTexto = async (texto: string) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      avisar('Link copiado.');
+    } catch {
+      avisar(texto);
+    }
+  };
+
+  const caixa = 'bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm';
+  const rotulo = 'block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1';
+  const campo =
+    'w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]';
+  const iconeBtn =
+    'w-10 h-10 rounded-xl border border-neutral-200 bg-white flex items-center justify-center hover:bg-neutral-100 transition-colors disabled:opacity-40';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-neutral-200 my-auto max-h-[92vh] flex flex-col">
-        {/* Top Header */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/70 backdrop-blur-sm overflow-y-auto">
+      <div className="relative w-full max-w-6xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-neutral-200 my-auto max-h-[94vh] flex flex-col">
+        {/* Cabeçalho */}
         <div className="flex items-center justify-between px-6 py-4 bg-[#1d1d1b] text-white shrink-0">
-          <div className="flex items-center gap-3">
-            <span
-              className="w-3.5 h-3.5 rounded-full shrink-0"
-              style={{ backgroundColor: statusInfo.color }}
-            />
-            <div>
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: statusInfo.color }} />
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#cfd53f]">
-                  {currentClient?.nome_empresa} · {FORMAT_LABELS[formato]}
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#cfd53f] truncate">
+                  {isNew ? '+ Nova demanda' : `${currentClient?.nome_empresa} · ${FORMAT_LABELS[formato]}`}
                 </span>
-                {isClientRole && (
-                  <span className="px-2 py-0.2 rounded-full text-[9px] font-bold bg-neutral-800 text-neutral-300 uppercase">
-                    Modo Leitura (Cliente)
-                  </span>
-                )}
                 {isEquipeRole && (
-                  <span className="px-2 py-0.2 rounded-full text-[9px] font-bold bg-blue-900 text-blue-200 uppercase">
+                  <span className="px-2 rounded-full text-[9px] font-bold bg-blue-900 text-blue-200 uppercase shrink-0">
                     Equipe ({currentTeamMember?.nome})
                   </span>
                 )}
               </div>
-              <h2 className="text-lg font-display tracking-tight text-white leading-tight">
-                {isNew ? '+ Nova Demanda' : nome || 'Detalhes da Demanda'}
-              </h2>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-full text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
-          >
+          <button onClick={onClose} className="p-1.5 rounded-full text-neutral-400 hover:text-white hover:bg-neutral-800" aria-label="Fechar">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-[#f9f9f9]">
-          <form id="task-form" onSubmit={handleSave} className="space-y-6">
-            {/* Row 1: Client, Format, Date, Status */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                  Cliente
-                </label>
-                {isAdminRole && isNew ? (
-                  <select
-                    value={clientId}
-                    onChange={(e) => setClientId(Number(e.target.value))}
-                    className="w-full text-xs font-semibold bg-neutral-100 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                  >
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nome_empresa}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <div className="text-xs font-bold text-neutral-800 py-1.5">
-                    {currentClient?.nome_empresa}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                  Formato
-                </label>
-                {isAdminRole ? (
-                  <select
-                    value={formato}
-                    onChange={(e) => setFormato(e.target.value as TaskFormat)}
-                    className="w-full text-xs font-semibold bg-neutral-100 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                  >
-                    {Object.entries(FORMAT_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-neutral-200 text-neutral-800">
-                    {FORMAT_LABELS[formato]}
-                  </span>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                  Data de Publicação
-                </label>
+        {/* Corpo: esquerda = a demanda; direita = aprovação, comentários, anexos e links */}
+        <div className="flex-1 overflow-y-auto bg-[#f9f9f9]">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-5 p-4 sm:p-6">
+            {/* ===== ESQUERDA ===== */}
+            <form id="task-form" onSubmit={handleSave} className="space-y-4 min-w-0">
+              {/* Nome */}
+              <div className={caixa}>
+                <label className={rotulo}>Demanda</label>
                 {isAdminRole ? (
                   <input
-                    type="date"
-                    value={data}
-                    onChange={(e) => setData(e.target.value)}
-                    className="w-full text-xs font-semibold bg-neutral-100 border border-neutral-300 rounded-xl px-3 py-1.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                    type="text"
+                    required
+                    placeholder="Ex: Carrossel Dia das Mães - 5 Dicas Especiais"
+                    value={nome}
+                    onChange={(e) => setNome(e.target.value)}
+                    className="w-full text-base font-bold bg-neutral-50 border border-neutral-300 rounded-xl px-3.5 py-2 text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                   />
                 ) : (
-                  <div className="text-xs font-semibold text-neutral-800 py-1.5 flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-neutral-400" />
-                    {formatarData(data)}
-                  </div>
+                  <h2 className="text-lg font-bold text-neutral-900 leading-snug">{nome}</h2>
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                  Status
-                </label>
-                {canEditTaskStatusAndDrive ? (
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as TaskStatus)}
-                    className="w-full text-xs font-semibold bg-neutral-100 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                  >
-                    {Object.entries(STATUS_META).map(([k, meta]) => (
-                      <option key={k} value={k}>
-                        {meta.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span
-                    className="inline-block px-3 py-1 rounded-full text-xs font-bold"
-                    style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}
-                  >
-                    {statusInfo.label}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Solicitação: o que o cliente pediu (só em demandas que vieram de um pedido do cliente) */}
-            {!isNew && task?.origem === 'cliente' && (
-              <div className="bg-white p-4 rounded-2xl border-2 border-[#ba327f] shadow-sm">
-                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">
+              {/* Cliente | Formato | Data | Status (+ calendários) */}
+              <div className={`${caixa} space-y-3`}>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#ba327f] mb-1">Solicitação</label>
-                    {isAdminRole ? (
-                      <textarea
-                        rows={3}
-                        placeholder="O que o cliente pediu..."
-                        value={descricao}
-                        onChange={(e) => setDescricao(e.target.value)}
-                        className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#ba327f]"
-                      />
+                    <label className={rotulo}>Cliente</label>
+                    {isAdminRole && isNew ? (
+                      <select value={clientId} onChange={(e) => setClientId(Number(e.target.value))} className={campo}>
+                        {clients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nome_empresa}
+                          </option>
+                        ))}
+                      </select>
                     ) : (
-                      <p className="text-xs text-neutral-800 leading-relaxed whitespace-pre-line">{descricao || 'Não informado.'}</p>
+                      <div className="text-xs font-bold text-neutral-800 py-2">{currentClient?.nome_empresa}</div>
                     )}
                   </div>
-                  <div className="sm:w-44">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#ba327f] mb-1">Prazo desejado</label>
+                  <div>
+                    <label className={rotulo}>Formato</label>
                     {isAdminRole ? (
-                      <input
-                        type="date"
-                        value={previsaoEntrega}
-                        onChange={(e) => setPrevisaoEntrega(e.target.value)}
-                        className="w-full text-xs font-semibold bg-neutral-100 border border-neutral-300 rounded-xl px-3 py-1.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#ba327f]"
-                      />
+                      <select value={formato} onChange={(e) => setFormato(e.target.value as TaskFormat)} className={campo}>
+                        {Object.entries(FORMAT_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
                     ) : (
-                      <p className="text-xs font-semibold text-neutral-800 py-1.5">{formatarData(previsaoEntrega) || 'A definir'}</p>
+                      <div className="text-xs font-bold text-neutral-800 py-2">{FORMAT_LABELS[formato]}</div>
                     )}
                   </div>
-                </div>
-              </div>
-            )}
-
-            {/* Task Name */}
-            <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
-              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                Nome da Demanda / Título
-              </label>
-              {isAdminRole ? (
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Carrossel Dia das Mães - 5 Dicas Especiais"
-                  value={nome}
-                  onChange={(e) => setNome(e.target.value)}
-                  className="w-full text-sm font-semibold bg-neutral-50 border border-neutral-300 rounded-xl px-3.5 py-2 text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                />
-              ) : (
-                <h3 className="text-base font-bold text-neutral-900">{nome}</h3>
-              )}
-            </div>
-
-            {/* Calendários do cliente em que a demanda aparece (pode ser mais de um) */}
-            {(() => {
-              const doCliente = calendarios.filter((c) => c.cliente_id === clientId);
-              if (doCliente.length === 0) return null;
-              const validos = cals.filter((id) => doCliente.some((c) => c.id === id));
-              if (!isAdminRole && validos.length === 0) return null;
-              return (
-                <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2">Calendários</label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(isAdminRole ? doCliente : doCliente.filter((c) => validos.includes(c.id))).map((c) => {
-                      const marcado = validos.includes(c.id);
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          disabled={!isAdminRole}
-                          onClick={() => setCals(marcado ? validos.filter((x) => x !== c.id) : [...validos, c.id])}
-                          className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                            marcado ? 'bg-[#1d1d1b] text-white border-[#1d1d1b]' : 'bg-white text-neutral-600 border-neutral-300 hover:border-neutral-500'
-                          }`}
-                        >
-                          {marcado ? '✓ ' : ''}
-                          {c.nome}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Objetivo & Link do Drive */}
-            <div className={`grid grid-cols-1 ${!isClientRole || linkDrive ? 'sm:grid-cols-2' : ''} gap-4`}>
-              <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
-                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                  Objetivo Estratégico
-                </label>
-                {isAdminRole ? (
-                  <textarea
-                    rows={2}
-                    placeholder="Ex: Divulgar novos produtos e impulsionar visitas ao site."
-                    value={objetivo}
-                    onChange={(e) => setObjetivo(e.target.value)}
-                    className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                  />
-                ) : (
-                  <p className="text-xs text-neutral-700 leading-relaxed">
-                    {objetivo || 'Não informado.'}
-                  </p>
-                )}
-              </div>
-
-              {/* Link do Google Drive: o cliente vê o botão (como no portal antigo); a agência edita */}
-              {isClientRole && linkDrive && (
-                <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm flex flex-col justify-center">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2">
-                    Demanda no Google Drive
-                  </label>
-                  <a
-                    href={linkDrive}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0025ff] hover:underline"
-                  >
-                    Abrir no Google Drive <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                </div>
-              )}
-              {!isClientRole && (
-                <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500">
-                      Link do Google Drive (demanda pronta)
-                    </label>
-                    <span className="text-[10px] text-neutral-400 font-semibold">
-                      (O cliente vê o botão)
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 mt-1">
-                    <input
-                      type="url"
-                      placeholder="https://drive.google.com/..."
-                      value={linkDrive}
-                      onChange={(e) => setLinkDrive(e.target.value)}
-                      className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                    />
-                    {linkDrive && (
-                      <a
-                        href={linkDrive}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-[#0025ff] shrink-0"
-                        title="Abrir no Google Drive"
-                      >
-                        <ExternalLink className="w-4 h-4" />
-                      </a>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Conteúdo / roteiro (agência) */}
-            {(isAdminRole || conteudo) && (
-              <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
-                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                  Conteúdo / Roteiro
-                </label>
-                {isAdminRole ? (
-                  <textarea
-                    rows={3}
-                    placeholder="Roteiro, texto das telas, pauta..."
-                    value={conteudo}
-                    onChange={(e) => setConteudo(e.target.value)}
-                    className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                  />
-                ) : (
-                  <div className="text-xs text-neutral-800 leading-relaxed bg-neutral-50 p-3 rounded-xl whitespace-pre-line border border-neutral-100">
-                    {conteudo}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Legenda (Copy do Post) */}
-            <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
-              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                Legenda / Copy do Post
-              </label>
-              {isAdminRole ? (
-                <textarea
-                  rows={3}
-                  placeholder="Texto completo para publicação no Instagram/LinkedIn..."
-                  value={legenda}
-                  onChange={(e) => setLegenda(e.target.value)}
-                  className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-3 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                />
-              ) : (
-                <div className="text-xs text-neutral-800 leading-relaxed bg-neutral-50 p-3 rounded-xl whitespace-pre-line border border-neutral-100">
-                  {legenda || 'Nenhuma legenda redigida ainda.'}
-                </div>
-              )}
-            </div>
-
-            {/* Slides / Lâminas de Conteúdo */}
-            <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-[#cfd53f]" />
-                    Lâminas & Artes do Conteúdo ({slides.length})
-                  </h3>
-                  <p className="text-xs text-neutral-400">
-                    Textos de cada slide, referências visuais e artes anexadas.
-                  </p>
-                </div>
-                {isAdminRole && (
-                  <button
-                    type="button"
-                    onClick={handleAddSlide}
-                    className="flex items-center gap-1 bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    + Adicionar Lâmina
-                  </button>
-                )}
-              </div>
-
-              {slides.length === 0 ? (
-                <div className="py-6 text-center text-xs text-neutral-400 border border-dashed rounded-xl">
-                  Nenhuma lâmina cadastrada ainda.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {slides.map((slide, idx) => (
-                    <div
-                      key={slide.id}
-                      className="p-3.5 rounded-2xl bg-neutral-50 border border-neutral-200 space-y-2 relative"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-black uppercase text-[#1d1d1b]">
-                          Lâmina #{slide.ordem}
-                        </span>
-                        {isAdminRole && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveSlide(idx)}
-                            className="text-neutral-400 hover:text-red-600 p-1"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                  <div>
+                    <label className={rotulo}>Data</label>
+                    {isAdminRole ? (
+                      <input type="date" value={data} onChange={(e) => setData(e.target.value)} className={campo} />
+                    ) : (
+                      <div className="text-xs font-bold text-neutral-800 py-2 flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-neutral-400" />
+                        {formatarData(data)}
                       </div>
+                    )}
+                  </div>
+                  <div>
+                    <label className={rotulo}>Status</label>
+                    {canEditTaskStatusAndDrive ? (
+                      <select value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)} className={campo}>
+                        {ORDEM_STATUS.map((k) => (
+                          <option key={k} value={k}>
+                            {STATUS_META[k].label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span
+                        className="inline-block mt-1 px-3 py-1 rounded-full text-xs font-bold"
+                        style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}
+                      >
+                        {statusInfo.label}
+                      </span>
+                    )}
+                  </div>
+                </div>
 
+                {(() => {
+                  const doCliente = calendarios.filter((c) => c.cliente_id === clientId);
+                  if (doCliente.length === 0) return null;
+                  const validos = cals.filter((id) => doCliente.some((c) => c.id === id));
+                  if (!isAdminRole && validos.length === 0) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-neutral-100">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 mr-1">Calendários</span>
+                      {(isAdminRole ? doCliente : doCliente.filter((c) => validos.includes(c.id))).map((c) => {
+                        const marcado = validos.includes(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            disabled={!isAdminRole}
+                            onClick={() => setCals(marcado ? validos.filter((x) => x !== c.id) : [...validos, c.id])}
+                            className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                              marcado ? 'bg-[#1d1d1b] text-white border-[#1d1d1b]' : 'bg-white text-neutral-600 border-neutral-300 hover:border-neutral-500'
+                            }`}
+                          >
+                            {marcado ? '✓ ' : ''}
+                            {c.nome}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Solicitação: só em demandas que vieram de um pedido do cliente */}
+              {!isNew && task?.origem === 'cliente' && (
+                <div className="bg-white p-4 rounded-2xl border-2 border-[#ba327f] shadow-sm">
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#ba327f] mb-1">Solicitação</label>
                       {isAdminRole ? (
                         <textarea
-                          rows={2}
-                          placeholder="Texto ou briefing desta lâmina..."
-                          value={slide.texto || ''}
-                          onChange={(e) => handleUpdateSlide(idx, 'texto', e.target.value)}
-                          className="w-full text-xs bg-white border border-neutral-300 rounded-xl p-2 text-neutral-800 focus:outline-none"
+                          rows={3}
+                          placeholder="O que o cliente pediu..."
+                          value={descricao}
+                          onChange={(e) => setDescricao(e.target.value)}
+                          className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#ba327f]"
                         />
                       ) : (
-                        <p className="text-xs text-neutral-800 bg-white p-2 rounded-xl border border-neutral-100">
-                          {slide.texto || 'Sem texto definido.'}
-                        </p>
+                        <p className="text-xs text-neutral-800 leading-relaxed whitespace-pre-line">{descricao || 'Não informado.'}</p>
                       )}
+                    </div>
+                    <div className="sm:w-44">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#ba327f] mb-1">Prazo desejado</label>
+                      {isAdminRole ? (
+                        <input
+                          type="date"
+                          value={previsaoEntrega}
+                          onChange={(e) => setPrevisaoEntrega(e.target.value)}
+                          className="w-full text-xs font-semibold bg-neutral-100 border border-neutral-300 rounded-xl px-3 py-1.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#ba327f]"
+                        />
+                      ) : (
+                        <p className="text-xs font-semibold text-neutral-800 py-1.5">{formatarData(previsaoEntrega) || 'A definir'}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
-                      {slide.imagem && (
-                        <div className="relative rounded-xl overflow-hidden border border-neutral-200 bg-neutral-900 group">
-                          <img
-                            src={slide.imagem}
-                            alt={`Lâmina ${slide.ordem}`}
-                            className="w-full h-36 object-cover"
-                          />
-                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                            <a
-                              href={slide.imagem}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="px-3 py-1 bg-white text-black rounded-full text-xs font-bold flex items-center gap-1 shadow"
-                            >
-                              Ver Ampliado <ExternalLink className="w-3 h-3" />
-                            </a>
+              {/* Descrição: itens com texto e imagem opcional (arrastar, colar ou ícone) */}
+              <div className={`${caixa} space-y-3`}>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500">Descrição {slides.length > 1 ? `(${slides.length})` : ''}</label>
+                  {isAdminRole && (
+                    <button
+                      type="button"
+                      onClick={handleAddSlide}
+                      className="flex items-center gap-1 text-xs font-bold text-[#0025ff] hover:underline"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Adicionar item
+                    </button>
+                  )}
+                </div>
+
+                {slides.length === 0 ? (
+                  isAdminRole ? (
+                    <button
+                      type="button"
+                      onClick={handleAddSlide}
+                      className="w-full py-6 text-center text-xs text-neutral-400 border-2 border-dashed border-neutral-200 rounded-xl hover:border-neutral-400 hover:text-neutral-600"
+                    >
+                      + Escrever a descrição
+                    </button>
+                  ) : (
+                    <p className="text-xs text-neutral-400 italic">Sem descrição.</p>
+                  )
+                ) : (
+                  <div className="space-y-3">
+                    {slides.map((slide, idx) => (
+                      <div
+                        key={slide.id}
+                        onDragOver={(e) => {
+                          if (!isAdminRole) return;
+                          e.preventDefault();
+                          setArrastandoItem(idx);
+                        }}
+                        onDragLeave={() => setArrastandoItem((a) => (a === idx ? null : a))}
+                        onDrop={(e) => {
+                          if (!isAdminRole) return;
+                          e.preventDefault();
+                          setArrastandoItem(null);
+                          imagemNoItem(idx, imagemDoEvento(e.dataTransfer.items, e.dataTransfer.files));
+                        }}
+                        className={`rounded-xl border p-3 flex flex-col sm:flex-row gap-3 transition-colors ${
+                          arrastandoItem === idx ? 'border-2 border-dashed border-[#1d1d1b] bg-[#cfd53f]/10' : 'border-neutral-200 bg-neutral-50'
+                        }`}
+                      >
+                        <div className="flex-1 min-w-0 space-y-1">
+                          {slides.length > 1 && <span className="text-[10px] font-black text-neutral-400">#{idx + 1}</span>}
+                          {isAdminRole ? (
+                            <textarea
+                              rows={3}
+                              placeholder="Escreva aqui. Para pôr uma imagem: arraste, cole (Ctrl+V) ou use o ícone."
+                              value={slide.texto || ''}
+                              onChange={(e) => handleUpdateSlide(idx, 'texto', e.target.value)}
+                              onPaste={(e) => {
+                                const f = imagemDoEvento(e.clipboardData.items, e.clipboardData.files);
+                                if (f) {
+                                  e.preventDefault();
+                                  imagemNoItem(idx, f);
+                                }
+                              }}
+                              className="w-full text-xs bg-white border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                            />
+                          ) : (
+                            slide.texto && <p className="text-xs text-neutral-800 whitespace-pre-line leading-relaxed">{slide.texto}</p>
+                          )}
+                        </div>
+
+                        {(slide.imagem || isAdminRole) && (
+                          <div className="sm:w-40 shrink-0 flex sm:flex-col items-start gap-1.5">
+                            {slide.imagem ? (
+                              <div className="relative group w-full">
+                                <a href={slide.imagem} target="_blank" rel="noreferrer" title="Ver ampliada">
+                                  <img src={slide.imagem} alt={`Imagem ${idx + 1}`} className="w-full max-h-40 object-cover rounded-lg border border-neutral-200 bg-white" />
+                                </a>
+                                {isAdminRole && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      handleUpdateSlide(idx, 'imagem', '');
+                                      handleUpdateSlide(idx, 'imagem_nome', '');
+                                    }}
+                                    className="absolute top-1 right-1 p-1 rounded-full bg-white/90 text-rose-600 opacity-0 group-hover:opacity-100 shadow"
+                                    title="Tirar imagem"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            ) : null}
                             {isAdminRole && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleUpdateSlide(idx, 'imagem', '');
-                                  handleUpdateSlide(idx, 'imagem_nome', '');
-                                }}
-                                className="px-3 py-1 bg-rose-600 text-white rounded-full text-xs font-bold"
-                              >
-                                Remover
-                              </button>
+                              <div className="flex items-center gap-1">
+                                <label className="p-2 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-600 cursor-pointer" title={slide.imagem ? 'Trocar imagem' : 'Pôr imagem'}>
+                                  <ImageIcon className="w-4 h-4" />
+                                  <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      imagemNoItem(idx, e.target.files?.[0]);
+                                      e.target.value = '';
+                                    }}
+                                  />
+                                </label>
+                                {slides.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveSlide(idx)}
+                                    className="p-2 rounded-lg text-neutral-400 hover:text-rose-600"
+                                    title="Excluir item"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
                             )}
                           </div>
-                        </div>
-                      )}
-
-                      {/* Upload slide art / image */}
-                      {isAdminRole && (
-                        <div className="pt-1">
-                          <FileUploader
-                            compact
-                            accept="image/*"
-                            buttonText={slide.imagem ? "Trocar Arte" : "Carregar Imagem / Arte"}
-                            onFileUploaded={(file) => {
-                              handleUpdateSlide(idx, 'imagem', file.url);
-                              handleUpdateSlide(idx, 'imagem_nome', file.nome);
-                            }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Anexos & Arquivos da Demanda */}
-            <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
-                    <Paperclip className="w-4 h-4 text-[#0025ff]" />
-                    Anexos & Arquivos da Demanda ({(task?.arquivos || []).length})
-                  </h3>
-                  <p className="text-xs text-neutral-400">
-                    PDFs de briefing, fotos originais, relatórios e documentos anexados.
-                  </p>
-                </div>
-              </div>
-
-              {/* Attachments List */}
-              {(task?.arquivos || []).length === 0 ? (
-                <div className="py-4 text-center text-xs text-neutral-400 border border-dashed rounded-xl">
-                  Nenhum anexo adicionado a esta demanda ainda.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {(task?.arquivos || []).map((file) => (
-                    <div
-                      key={file.id}
-                      className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-neutral-200 text-neutral-700 flex items-center justify-center shrink-0">
-                          {file.tipo_mime?.startsWith('image/') ? (
-                            <ImageIcon className="w-4 h-4 text-[#ba327f]" />
-                          ) : (
-                            <FileText className="w-4 h-4 text-[#0025ff]" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-neutral-800 truncate">{file.nome}</p>
-                          {file.tamanho && (
-                            <p className="text-[10px] text-neutral-400">
-                              {(file.tamanho / 1024).toFixed(0)} KB
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <a
-                          href={file.url}
-                          download={file.nome}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="p-1.5 rounded-lg bg-white border border-neutral-200 hover:bg-[#cfd53f] text-neutral-700 hover:text-black transition-colors"
-                          title="Baixar ou abrir arquivo"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </a>
-                        {!isClientRole && task && (
-                          <button
-                            type="button"
-                            onClick={() => removeTaskAttachment(task.id, file.id)}
-                            className="p-1.5 rounded-lg hover:bg-rose-100 text-neutral-400 hover:text-rose-600 transition-colors"
-                            title="Excluir anexo"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
                         )}
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Upload New Attachment (agência; o cliente anexa imagem pelos comentários) */}
-              {task && !isClientRole && (
-                <div className="pt-2 border-t border-neutral-100">
-                  <FileUploader
-                    label="Enviar Novo Arquivo / Documento"
-                    helperText="imagens ou PDF/planilhas até 500 KB (maior: link do Drive)"
-                    buttonText="Selecionar Arquivo para Anexar"
-                    onFileUploaded={(uploaded) => {
-                      addTaskAttachment(task.id, {
-                        id: `att_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-                        nome: uploaded.nome,
-                        url: uploaded.url,
-                        tamanho: uploaded.tamanho,
-                        tipo_mime: uploaded.tipo_mime,
-                        criado_em: hojeLocal(),
-                      });
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-          </form>
-
-          {/* Aprovação pelo cliente e link público (admin) */}
-          {!isNew && task && <AcoesDemanda task={task} onDone={onClose} />}
-
-          {/* Comentários da Demanda (Isolamento de privacidade: clientes só vêem comentários públicos) */}
-          {!isNew && task && (
-            <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-[#ba327f]" />
-                  Comentários & Histórico ({visibleComments.length})
-                </h3>
-                {isClientRole && (
-                  <span className="text-[10px] text-neutral-400">
-                    (Histórico de mensagens públicas)
-                  </span>
+                    ))}
+                  </div>
                 )}
               </div>
 
-              {visibleComments.length === 0 ? (
-                <p className="text-xs text-neutral-400 py-3 text-center">
-                  Nenhum comentário registrado nesta demanda.
-                </p>
-              ) : (
-                <div className="space-y-2.5 max-h-52 overflow-y-auto pr-1">
-                  {visibleComments.map((comm) => (
-                    <div
-                      key={comm.id}
-                      className={`p-3 rounded-2xl text-xs space-y-1 ${
-                        comm.autor_tipo === 'cliente'
-                          ? 'bg-amber-50 border border-amber-200'
-                          : comm.publico
-                          ? 'bg-neutral-50 border border-neutral-200'
-                          : 'bg-purple-50 border border-purple-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-neutral-900">
-                          {comm.autor_nome}
-                          {!comm.publico && (
-                            <span className="ml-2 px-1.5 py-0.2 rounded bg-purple-200 text-purple-900 font-bold text-[9px] uppercase">
-                              🔒 Nota Interna
-                            </span>
-                          )}
-                        </span>
-                        <span className="flex items-center gap-1 text-[10px] text-neutral-400">
-                          {formatarData(comm.criado_em)}
-                          {task &&
-                            (role === 'admin' ||
-                              (!comm.publico && !!comm.autor_uid && comm.autor_uid === currentUser?.id)) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (confirm('Excluir este comentário?')) deleteTaskComment(task.id, comm);
-                                }}
-                                className="p-0.5 rounded text-neutral-400 hover:text-rose-600"
-                                title="Excluir comentário"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            )}
-                        </span>
-                      </div>
-                      {!(comm.imagem && comm.texto === '(imagem)') && (
-                        <p className="text-neutral-700 leading-snug whitespace-pre-line break-words">{comm.texto}</p>
-                      )}
-                      {comm.imagem && (
-                        <a href={comm.imagem} target="_blank" rel="noreferrer" title="Abrir imagem">
-                          <img
-                            src={comm.imagem}
-                            alt={`Imagem de ${comm.autor_nome}`}
-                            className="mt-1 max-h-48 rounded-xl border border-neutral-200 bg-white"
-                          />
-                        </a>
-                      )}
+              {/* Objetivo | Legenda */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className={caixa}>
+                  <label className={rotulo}>Objetivo</label>
+                  {isAdminRole ? (
+                    <textarea
+                      rows={5}
+                      placeholder="Ex: Divulgar novos produtos e impulsionar visitas ao site."
+                      value={objetivo}
+                      onChange={(e) => setObjetivo(e.target.value)}
+                      className={campo}
+                    />
+                  ) : (
+                    <p className="text-xs text-neutral-700 leading-relaxed whitespace-pre-line">{objetivo || 'Não informado.'}</p>
+                  )}
+                </div>
+                <div className={caixa}>
+                  <label className={rotulo}>Legenda</label>
+                  {isAdminRole ? (
+                    <textarea
+                      rows={5}
+                      placeholder="Texto completo para publicação..."
+                      value={legenda}
+                      onChange={(e) => setLegenda(e.target.value)}
+                      className={campo}
+                    />
+                  ) : (
+                    <div className="text-xs text-neutral-800 leading-relaxed whitespace-pre-line max-h-72 overflow-y-auto">
+                      {legenda || 'Nenhuma legenda redigida ainda.'}
                     </div>
-                  ))}
+                  )}
+                </div>
+              </div>
+            </form>
+
+            {/* ===== DIREITA ===== */}
+            <div className="space-y-4 min-w-0">
+              {/* Aprovação (quando a demanda espera o cliente) */}
+              {!isNew && task && <AcoesDemanda task={task} onDone={onClose} mostrarLink={false} />}
+
+              {/* Comentários */}
+              {!isNew && task && (
+                <div className={`${caixa} space-y-3`}>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-[#ba327f]" />
+                    Comentários ({visibleComments.length})
+                  </h3>
+                  {visibleComments.length === 0 ? (
+                    <p className="text-xs text-neutral-400 py-2">Nenhum comentário ainda.</p>
+                  ) : (
+                    <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                      {visibleComments.map((comm) => (
+                        <div
+                          key={comm.id}
+                          className={`p-2.5 rounded-xl text-xs space-y-1 ${
+                            comm.autor_tipo === 'cliente'
+                              ? 'bg-amber-50 border border-amber-200'
+                              : comm.publico
+                              ? 'bg-neutral-50 border border-neutral-200'
+                              : 'bg-purple-50 border border-purple-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-neutral-900 truncate">
+                              {comm.autor_nome}
+                              {!comm.publico && (
+                                <span className="ml-1.5 px-1.5 rounded bg-purple-200 text-purple-900 font-bold text-[9px] uppercase">🔒 Interna</span>
+                              )}
+                            </span>
+                            <span className="flex items-center gap-1 text-[10px] text-neutral-400 shrink-0">
+                              {formatarData(comm.criado_em)}
+                              {(role === 'admin' || (!comm.publico && !!comm.autor_uid && comm.autor_uid === currentUser?.id)) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (confirm('Excluir este comentário?')) deleteTaskComment(task.id, comm);
+                                  }}
+                                  className="p-0.5 rounded text-neutral-400 hover:text-rose-600"
+                                  title="Excluir comentário"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </span>
+                          </div>
+                          {!(comm.imagem && comm.texto === '(imagem)') && (
+                            <p className="text-neutral-700 leading-snug whitespace-pre-line break-words">{comm.texto}</p>
+                          )}
+                          {comm.imagem && (
+                            <a href={comm.imagem} target="_blank" rel="noreferrer" title="Abrir imagem">
+                              <img src={comm.imagem} alt={`Imagem de ${comm.autor_nome}`} className="mt-1 max-h-40 rounded-lg border border-neutral-200 bg-white" />
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleAddCommentSubmit} className="space-y-2 pt-2 border-t border-neutral-100">
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Escrever um comentário..."
+                        value={newCommentText}
+                        onChange={(e) => setNewCommentText(e.target.value)}
+                        className="flex-1 min-w-0 text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                      />
+                      <label className="flex items-center px-2.5 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-600 cursor-pointer shrink-0" title="Anexar imagem ao comentário">
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            escolherImagemComentario(e.target.files?.[0]);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={!newCommentText.trim() && !comentarioImagem}
+                        className="bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-3 rounded-xl disabled:opacity-40 shrink-0"
+                        aria-label="Enviar comentário"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {comentarioImagem && (
+                      <div className="flex items-center gap-2">
+                        <img src={comentarioImagem} alt="Imagem a enviar" className="h-12 rounded-lg border border-neutral-200" />
+                        <button type="button" onClick={() => setComentarioImagem(null)} className="text-[11px] font-bold text-rose-600 hover:underline">
+                          Remover imagem
+                        </button>
+                      </div>
+                    )}
+                    {!isClientRole && (
+                      <label className="flex items-center gap-1.5 text-[11px] text-neutral-600 cursor-pointer">
+                        <input type="checkbox" checked={isCommentPublic} onChange={(e) => setIsCommentPublic(e.target.checked)} />
+                        Visível para o cliente (sem marcar, é nota interna)
+                      </label>
+                    )}
+                  </form>
                 </div>
               )}
 
-              {/* Novo comentário: agência (pública ou interna) e cliente (sempre pública) */}
-              {
-                <form onSubmit={handleAddCommentSubmit} className="space-y-2 pt-2 border-t border-neutral-100">
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Adicionar nota ou comentário..."
-                      value={newCommentText}
-                      onChange={(e) => setNewCommentText(e.target.value)}
-                      className="flex-1 text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                    />
-                    <label
-                      className="flex items-center px-3 py-2 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-600 cursor-pointer shrink-0"
-                      title="Anexar imagem ao comentário"
-                    >
-                      <ImageIcon className="w-3.5 h-3.5" />
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        className="hidden"
-                        onChange={(e) => {
-                          escolherImagemComentario(e.target.files?.[0]);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="submit"
-                      disabled={!newCommentText.trim() && !comentarioImagem}
-                      className="bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-40"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {comentarioImagem && (
-                    <div className="flex items-center gap-2">
-                      <img src={comentarioImagem} alt="Imagem a enviar" className="h-14 rounded-lg border border-neutral-200" />
-                      <button
-                        type="button"
-                        onClick={() => setComentarioImagem(null)}
-                        className="text-[11px] font-bold text-rose-600 hover:underline"
-                      >
-                        Remover imagem
-                      </button>
+              {/* Anexos */}
+              {!isNew && task && (
+                <div className={`${caixa} space-y-3`}>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
+                    <Paperclip className="w-4 h-4 text-[#0025ff]" />
+                    Anexos ({(task.arquivos || []).length})
+                  </h3>
+                  {(task.arquivos || []).length === 0 ? (
+                    <p className="text-xs text-neutral-400">Nenhum anexo.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {(task.arquivos || []).map((file) => (
+                        <div key={file.id} className="p-2 rounded-xl bg-neutral-50 border border-neutral-200 flex items-center justify-between gap-2">
+                          <a
+                            href={file.url}
+                            download={file.url?.startsWith('data:') ? file.nome : undefined}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-2 min-w-0 text-xs font-semibold text-neutral-800 hover:text-[#0025ff]"
+                            title="Abrir ou baixar"
+                          >
+                            {file.tipo_mime?.startsWith('image/') ? (
+                              <ImageIcon className="w-4 h-4 text-[#ba327f] shrink-0" />
+                            ) : (
+                              <FileText className="w-4 h-4 text-[#0025ff] shrink-0" />
+                            )}
+                            <span className="truncate">{file.nome}</span>
+                          </a>
+                          <span className="flex items-center gap-1 shrink-0">
+                            <a href={file.url} download={file.nome} target="_blank" rel="noreferrer" className="p-1 rounded-md text-neutral-400 hover:text-black" title="Baixar">
+                              <Download className="w-3.5 h-3.5" />
+                            </a>
+                            {!isClientRole && (
+                              <button
+                                type="button"
+                                onClick={() => removeTaskAttachment(task.id, file.id)}
+                                className="p-1 rounded-md text-neutral-400 hover:text-rose-600"
+                                title="Excluir anexo"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   )}
-
                   {!isClientRole && (
-                    <div className="flex items-center gap-2 text-[11px] text-neutral-600">
-                      <label className="flex items-center gap-1 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={isCommentPublic}
-                          onChange={(e) => setIsCommentPublic(e.target.checked)}
-                          className="rounded text-[#cfd53f]"
-                        />
-                        <span>Visível para o cliente (sem marcar, vira nota interna da agência)</span>
-                      </label>
-                    </div>
+                    <FileUploader
+                      compact
+                      buttonText="Anexar arquivo"
+                      helperText="imagens ou PDF/planilhas até 500 KB (maior: link do Drive)"
+                      onFileUploaded={(uploaded) => {
+                        addTaskAttachment(task.id, {
+                          id: `att_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+                          nome: uploaded.nome,
+                          url: uploaded.url,
+                          tamanho: uploaded.tamanho,
+                          tipo_mime: uploaded.tipo_mime,
+                          criado_em: hojeLocal(),
+                        });
+                      }}
+                    />
                   )}
-                </form>
-              }
+                </div>
+              )}
+
+              {/* Links: Drive e link público, lado a lado */}
+              {(linkDrive || canEditTaskStatusAndDrive || (isAdminRole && !isNew)) && (
+                <div className={`${caixa} space-y-2`}>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800">Links</h3>
+                  <div className="flex items-center gap-2">
+                    {/* Drive */}
+                    {linkDrive ? (
+                      <a href={linkDrive} target="_blank" rel="noopener noreferrer" className={iconeBtn} title="Abrir no Google Drive">
+                        <IconeDrive className="w-5 h-5" />
+                      </a>
+                    ) : canEditTaskStatusAndDrive ? (
+                      <button type="button" onClick={() => setEditandoDrive(true)} className={`${iconeBtn} opacity-60`} title="Colar link do Google Drive">
+                        <IconeDrive className="w-5 h-5 grayscale" />
+                      </button>
+                    ) : null}
+                    {linkDrive && canEditTaskStatusAndDrive && (
+                      <button type="button" onClick={() => setEditandoDrive(!editandoDrive)} className="text-[11px] font-bold text-neutral-500 hover:text-black px-1" title="Trocar link do Drive">
+                        editar
+                      </button>
+                    )}
+
+                    {/* Link público (administração) */}
+                    {isAdminRole && !isNew && task && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (linkPublico) return copiarTexto(linkPublico);
+                            const token = await shareTask(task.id);
+                            if (token) copiarTexto(`${window.location.origin}/d/${token}`);
+                          }}
+                          className={`${iconeBtn} ${linkPublico ? 'text-[#0025ff] border-[#0025ff]/40' : 'text-neutral-500'}`}
+                          title={linkPublico ? 'Copiar link público' : 'Gerar e copiar link público'}
+                        >
+                          <Link2 className="w-5 h-5" />
+                        </button>
+                        {linkPublico && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!confirm('Desativar o link público? Quem tiver o endereço não conseguirá mais abrir.')) return;
+                              await revokeShare(task.id);
+                              avisar('Link público desativado.');
+                            }}
+                            className="text-[11px] font-bold text-rose-600 hover:underline px-1"
+                          >
+                            desativar
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  {editandoDrive && canEditTaskStatusAndDrive && (
+                    <input
+                      type="url"
+                      autoFocus
+                      placeholder="Cole o link do Google Drive (salva em Salvar)"
+                      value={linkDrive}
+                      onChange={(e) => setLinkDrive(e.target.value)}
+                      className={campo}
+                    />
+                  )}
+                  {avisoLink && <p className="text-[11px] font-bold text-emerald-700 break-all">{avisoLink}</p>}
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
-        {/* Modal Bottom Actions */}
+        {/* Rodapé */}
         <div className="px-6 py-4 bg-white border-t border-neutral-200 flex items-center justify-between gap-3 shrink-0">
           <div>
             {!isNew && task && canDeleteTask && (
@@ -904,34 +858,24 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                     onClose();
                   }
                 }}
-                className="text-red-600 hover:text-red-700 text-xs font-bold uppercase tracking-wider px-3 py-2 rounded-lg hover:bg-red-50 transition-colors"
+                className="text-red-600 hover:text-red-700 text-xs font-bold uppercase tracking-wider px-3 py-2 rounded-lg hover:bg-red-50"
               >
                 Excluir Demanda
               </button>
             )}
           </div>
-
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider text-neutral-600 hover:bg-neutral-100 transition-colors"
-            >
+            <button type="button" onClick={onClose} className="px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider text-neutral-600 hover:bg-neutral-100">
               {isClientRole ? 'Fechar' : 'Cancelar'}
             </button>
-
             {!isClientRole && (
               <button
                 type="submit"
                 form="task-form"
                 disabled={salvando}
-                className="disabled:opacity-50 bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-transform hover:-translate-y-0.5 shadow-md"
+                className="disabled:opacity-50 bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider shadow-md"
               >
-                {isNew
-                  ? 'Criar Demanda'
-                  : isEquipeRole
-                  ? 'Salvar Atualização (Status & Drive)'
-                  : 'Salvar Alterações'}
+                {isNew ? 'Criar Demanda' : isEquipeRole ? 'Salvar (Status e Drive)' : 'Salvar Alterações'}
               </button>
             )}
           </div>

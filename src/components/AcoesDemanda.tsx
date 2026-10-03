@@ -8,7 +8,11 @@ import { Task } from '../types';
  * - cliente: aprovar, pedir ajustes ou reprovar quando a demanda está em aprovação;
  * - admin: gerar, copiar e revogar o link público.
  */
-export const AcoesDemanda: React.FC<{ task: Task; onDone?: () => void }> = ({ task, onDone }) => {
+export const AcoesDemanda: React.FC<{ task: Task; onDone?: () => void; mostrarLink?: boolean }> = ({
+  task,
+  onDone,
+  mostrarLink = true,
+}) => {
   const { role, approveTask, rejectTask, shareTask, revokeShare } = useApp();
   const [modo, setModo] = useState<null | 'ajustes' | 'reprovar'>(null);
   const [texto, setTexto] = useState('');
@@ -98,7 +102,7 @@ export const AcoesDemanda: React.FC<{ task: Task; onDone?: () => void }> = ({ ta
         </div>
       )}
 
-      {role === 'admin' && (
+      {role === 'admin' && mostrarLink && (
         <div className="bg-white p-4 rounded-2xl border border-neutral-200 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-neutral-800 flex items-center gap-1.5">
