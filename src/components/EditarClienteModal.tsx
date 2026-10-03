@@ -66,7 +66,7 @@ export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client: 
             <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">Editar Cliente</h3>
             <p className="text-xs text-neutral-500">{client.nome_empresa}</p>
           </div>
-          <button onClick={onClose} className="text-neutral-400 hover:text-black p-1" title="Fechar">
+          <button onClick={onClose} className="text-neutral-400 hover:text-black p-1" title="Fechar" aria-label="Fechar">
             <X className="w-5 h-5" />
           </button>
         </div>
