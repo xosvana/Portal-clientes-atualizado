@@ -88,6 +88,10 @@ beforeEach(async () => {
     await setDoc(doc(db, 'notifications/n2'), { id: 'n2', title: 'Interna', targetRoles: ['admin', 'equipe'], targetClientId: 1 });
     await setDoc(doc(db, 'notifications/n3'), { id: 'n3', title: 'Interna TORC', targetRoles: ['admin', 'equipe'], targetClientId: 2 });
 
+    await setDoc(doc(db, 'config/status'), { cores: { design: '#ff0088' }, nomes: {} });
+    await setDoc(doc(db, 'calendarios/1'), { id: 1, cliente_id: 1, nome: 'Institucional', ordem: 1 });
+    await setDoc(doc(db, 'calendarios/2'), { id: 2, cliente_id: 2, nome: 'TORC', ordem: 1 });
+
     // Bia (equipe 2) cuida só do cliente 1.
     await setDoc(doc(db, 'team/2'), { id: 2, nome: 'Bia', clientes_ids: [1] });
 
@@ -290,6 +294,15 @@ describe('equipe', () => {
     await assertSucceeds(updateDoc(doc(db, 'goals/g2'), { feito: true }));
     await assertFails(setDoc(doc(db, 'goals/nova'), { id: 9, equipe_id: 2, texto: 'x' }));
   });
+  it('lê os nomes/cores dos status e os calendários dos seus clientes, sem alterar', async () => {
+    const db = as('u-equipe');
+    await assertSucceeds(getDoc(doc(db, 'config/status')));
+    await assertFails(setDoc(doc(db, 'config/status'), { cores: {} }));
+    await assertSucceeds(getDoc(doc(db, 'calendarios/1')));
+    await assertFails(getDoc(doc(db, 'calendarios/2')));
+    await assertFails(setDoc(doc(db, 'calendarios/9'), { id: 9, cliente_id: 1, nome: 'X' }));
+    await assertFails(updateDoc(doc(db, 'tasks/101'), { calendarios: [1] }));
+  });
   it('lê a lista da equipe; na jornada não troca a etapa de cliente', async () => {
     const db = as('u-equipe');
     await assertSucceeds(getDoc(doc(db, 'team/2')));
@@ -408,6 +421,20 @@ describe('itens internos nunca chegam ao cliente', () => {
 });
 
 describe('admin', () => {
+  it('configura status e calendários', async () => {
+    const db = as('u-admin');
+    await assertSucceeds(setDoc(doc(db, 'config/status'), { cores: { design: '#000000' }, nomes: { design: 'Arte' } }));
+    await assertSucceeds(setDoc(doc(db, 'calendarios/9'), { id: 9, cliente_id: 1, nome: 'Black Friday', ordem: 2 }));
+    await assertSucceeds(updateDoc(doc(db, 'tasks/101'), { calendarios: [1, 9] }));
+    await assertSucceeds(deleteDoc(doc(db, 'calendarios/9')));
+  });
+  it('cliente lê só os próprios calendários e a configuração', async () => {
+    const db = as('u-c1');
+    await assertSucceeds(getDoc(doc(db, 'calendarios/1')));
+    await assertFails(getDoc(doc(db, 'calendarios/2')));
+    await assertSucceeds(getDoc(doc(db, 'config/status')));
+    await assertFails(setDoc(doc(db, 'config/status'), {}));
+  });
   it('faz tudo', async () => {
     const db = as('u-admin');
     await assertSucceeds(setDoc(doc(db, 'users/novo'), { role: 'cliente', cliente_id: 2 }));

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
-import { TaskFormat, Task, FORMAT_LABELS, STATUS_META, UploadedAttachment } from '../types';
+import { TaskFormat, Task, FORMAT_LABELS, STATUS_META, UploadedAttachment, corTexto } from '../types';
 import { FileUploader } from '../components/FileUploader';
 import {
   FileSpreadsheet,
@@ -328,8 +328,8 @@ export const RequestsView: React.FC<RequestsViewProps> = ({ onSelectTask }) => {
                     )}
 
                     <span
-                      className="px-3 py-1 rounded-full text-xs font-bold text-white uppercase tracking-wider"
-                      style={{ backgroundColor: statusInfo.color }}
+                      className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider"
+                      style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}
                     >
                       {statusInfo.label}
                     </span>

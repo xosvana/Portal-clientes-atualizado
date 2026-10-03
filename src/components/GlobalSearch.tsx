@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { formatarData } from '../utils/datas';
 import { useApp } from '../context/AppContext';
-import { Task, Client, FORMAT_LABELS, STATUS_META } from '../types';
+import { Task, Client, FORMAT_LABELS, STATUS_META, corTexto } from '../types';
 import {
   Search,
   X,
@@ -279,8 +279,8 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
 
                               <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                                 <span
-                                  className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white"
-                                  style={{ backgroundColor: statusInfo.color }}
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                                  style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}
                                 >
                                   {statusInfo.label}
                                 </span>
@@ -343,8 +343,8 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
 
                               <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                                 <span
-                                  className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white"
-                                  style={{ backgroundColor: statusInfo.color }}
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                                  style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}
                                 >
                                   {statusInfo.label}
                                 </span>

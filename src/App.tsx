@@ -3,10 +3,9 @@ import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/Navbar';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { TaskModal } from './components/TaskModal';
-import { KanbanBoard } from './components/KanbanBoard';
 import { DashboardView } from './views/DashboardView';
 import { WorkflowView } from './views/WorkflowView';
-import { CalendarView } from './views/CalendarView';
+import { CalendarView, ViewMode } from './views/CalendarView';
 import { ApprovalView } from './views/ApprovalView';
 import { RequestsView } from './views/RequestsView';
 import { JornadaView } from './views/JornadaView';
@@ -21,7 +20,18 @@ import { Task } from './types';
 
 const AppContent: React.FC = () => {
   const { role, currentClient, tasks, isAuthenticated, authReady } = useApp();
-  const [currentTab, setCurrentTab] = useState('dashboard');
+  const [currentTab, setCurrentTabState] = useState('dashboard');
+  // O Kanban é uma visão do Calendário: 'kanban' abre o Calendário já nessa visão.
+  const [visaoPedida, setVisaoPedida] = useState<{ modo: ViewMode; n: number } | null>(null);
+  const setCurrentTab = (tab: string) => {
+    if (tab === 'kanban') {
+      setVisaoPedida((p) => ({ modo: 'kanban', n: (p?.n || 0) + 1 }));
+      setCurrentTabState('calendario');
+      return;
+    }
+    setVisaoPedida(null);
+    setCurrentTabState(tab);
+  };
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isNewTask, setIsNewTask] = useState(false);
@@ -157,28 +167,10 @@ const AppContent: React.FC = () => {
           <WorkflowView onSelectClientTasks={handleSelectClientTasks} />
         )}
 
-        {currentTab === 'kanban' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-2xl font-display text-neutral-900 tracking-tight uppercase">
-                  Quadro Kanban de Conteúdos
-                </h1>
-                <p className="text-xs text-neutral-500">
-                  Gerenciamento em esteira por etapas: Triagem, Redação, Design, Aprovações e Programação.
-                </p>
-              </div>
-            </div>
-            <KanbanBoard
-              onSelectTask={handleOpenTask}
-              onOpenNewTask={handleOpenNewTask}
-              preselectedClientId={calendarClientFilter}
-            />
-          </div>
-        )}
-
         {currentTab === 'calendario' && (
           <CalendarView
+            key={visaoPedida?.n ?? 0}
+            initialViewMode={visaoPedida?.modo}
             onSelectTask={handleOpenTask}
             onOpenNewTask={handleOpenNewTask}
             preselectedClientId={calendarClientFilter}

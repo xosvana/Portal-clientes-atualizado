@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { formatarData } from '../utils/datas';
 import { useApp } from '../context/AppContext';
-import { Task, FORMAT_LABELS } from '../types';
+import { Task, FORMAT_LABELS, estiloCardStatus } from '../types';
 import {
   CheckCircle2,
   Edit3,
@@ -81,10 +81,11 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
     return (
       <div
         key={task.id}
-        className="bg-white rounded-3xl border-2 border-neutral-200 overflow-hidden shadow-sm hover:border-[#cfd53f] transition-all space-y-4"
+        style={{ ...estiloCardStatus(task.status, 'toda'), borderWidth: 2 }}
+        className="rounded-3xl border-2 overflow-hidden shadow-sm hover:border-[#cfd53f] transition-all space-y-4"
       >
         {/* Card Header */}
-        <div className="bg-neutral-50 px-6 py-4 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="bg-white/40 px-6 py-4 border-b border-black/5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="font-bold text-xs uppercase tracking-wider text-neutral-500">
               {client?.nome_empresa}
@@ -215,7 +216,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
         </div>
 
         {/* Card Footer: Action Buttons */}
-        <div className="px-6 py-4 bg-neutral-50 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 bg-white/40 border-t border-black/5 flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => onSelectTask(task)}
             className="text-xs font-bold text-neutral-500 hover:text-black uppercase tracking-wider"

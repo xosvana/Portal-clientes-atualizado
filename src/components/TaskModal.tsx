@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { AcoesDemanda } from './AcoesDemanda';
-import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META } from '../types';
+import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META, corTexto } from '../types';
 import { FileUploader } from './FileUploader';
 import { compressImageFile } from '../utils/fileUpload';
 import {
@@ -53,6 +53,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
     currentTeamMember,
     currentUser,
     deleteTaskComment,
+    calendarios,
   } = useApp();
 
   // Versão sempre atualizada da demanda (comentários e anexos chegam em tempo real).
@@ -70,6 +71,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
   const [descricao, setDescricao] = useState(task?.descricao || '');
   const [conteudo, setConteudo] = useState(task?.conteudo || '');
   const [slides, setSlides] = useState(task?.slides || []);
+  const [cals, setCals] = useState<number[]>(task?.calendarios || []);
   const [newCommentText, setNewCommentText] = useState('');
   const [comentarioImagem, setComentarioImagem] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -130,6 +132,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
           descricao: descricao || undefined,
           conteudo: conteudo || undefined,
           origem: 'admin',
+          calendarios: cals,
           slides,
           comentarios: [],
         });
@@ -148,6 +151,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
             legenda: legenda || undefined,
             descricao: descricao || undefined,
             conteudo: conteudo || undefined,
+            calendarios: cals,
             slides,
           });
         } else if (canEditTaskStatusAndDrive) {
@@ -323,8 +327,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                   </select>
                 ) : (
                   <span
-                    className="inline-block px-3 py-1 rounded-full text-xs font-bold text-white"
-                    style={{ backgroundColor: statusInfo.color }}
+                    className="inline-block px-3 py-1 rounded-full text-xs font-bold"
+                    style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}
                   >
                     {statusInfo.label}
                   </span>
@@ -350,6 +354,38 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                 <h3 className="text-base font-bold text-neutral-900">{nome}</h3>
               )}
             </div>
+
+            {/* Calendários do cliente em que a demanda aparece (pode ser mais de um) */}
+            {(() => {
+              const doCliente = calendarios.filter((c) => c.cliente_id === clientId);
+              if (doCliente.length === 0) return null;
+              const validos = cals.filter((id) => doCliente.some((c) => c.id === id));
+              if (!isAdminRole && validos.length === 0) return null;
+              return (
+                <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2">Calendários</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(isAdminRole ? doCliente : doCliente.filter((c) => validos.includes(c.id))).map((c) => {
+                      const marcado = validos.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          disabled={!isAdminRole}
+                          onClick={() => setCals(marcado ? validos.filter((x) => x !== c.id) : [...validos, c.id])}
+                          className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                            marcado ? 'bg-[#1d1d1b] text-white border-[#1d1d1b]' : 'bg-white text-neutral-600 border-neutral-300 hover:border-neutral-500'
+                          }`}
+                        >
+                          {marcado ? '✓ ' : ''}
+                          {c.nome}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Objetivo & Link do Drive */}
             <div className={`grid grid-cols-1 ${!isClientRole || linkDrive ? 'sm:grid-cols-2' : ''} gap-4`}>

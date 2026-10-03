@@ -19,7 +19,10 @@ import {
   Nota,
   Relatorio,
   DemandaCompartilhada,
+  Calendario,
+  ConfigStatus,
   STATUS_META,
+  aplicarConfigStatus,
 } from '../types';
 import { etapasFaltando, ordenarEtapas } from '../data/jornadaCatalogo';
 import { LINK_DRIVE_DICA } from '../utils/fileUpload';
@@ -159,6 +162,20 @@ interface AppContextType {
   createTask: (task: Omit<Task, 'id' | 'criado_em'>) => Promise<Task>;
   updateTask: (taskId: number, updates: Partial<Task>) => Promise<boolean>;
   deleteTask: (taskId: number) => Promise<void>;
+  // Ações em lote (várias demandas de uma vez)
+  bulkUpdateStatus: (ids: number[], status: TaskStatus) => Promise<void>;
+  bulkMoveDate: (ids: number[], data: string) => Promise<void>;
+  bulkDelete: (ids: number[]) => Promise<void>;
+  bulkSetCalendario: (ids: number[], calendarioId: number, incluir: boolean) => Promise<void>;
+  // Calendários dos clientes
+  calendarios: Calendario[];
+  createCalendario: (clienteId: number, nome: string) => Promise<void>;
+  renameCalendario: (id: number, nome: string) => Promise<void>;
+  deleteCalendario: (id: number) => Promise<void>;
+  setTaskCalendarios: (taskId: number, ids: number[]) => Promise<void>;
+  // Nomes e cores dos status (configuráveis pela administração)
+  configStatus: ConfigStatus;
+  saveConfigStatus: (cfg: ConfigStatus) => Promise<void>;
   createClientRequest: (data: {
     clientId: number;
     nome: string;
@@ -262,6 +279,10 @@ const normTask = (t: Task): Task => ({
 });
 
 const byIdAsc = (a: { id: number }, b: { id: number }) => a.id - b.id;
+// Clientes em ordem alfabética (filtros só tiram itens desta lista, sem mudar a ordem).
+const byNomeEmpresa = (a: Client, b: Client) =>
+  (a.nome_empresa || '').localeCompare(b.nome_empresa || '', 'pt-BR', { sensitivity: 'base' });
+const byCalendario = (a: Calendario, b: Calendario) => (a.ordem ?? 0) - (b.ordem ?? 0) || a.nome.localeCompare(b.nome, 'pt-BR');
 const byTsDesc = (a: { ts?: number }, b: { ts?: number }) => (b.ts ?? 0) - (a.ts ?? 0);
 const byMesDesc = (a: Relatorio, b: Relatorio) => b.mes.localeCompare(a.mes) || b.ts - a.ts;
 const byIdDesc = (a: { id: number }, b: { id: number }) => b.id - a.id;
@@ -336,6 +357,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [jornadaComentarios, setJornadaComentarios] = useState<TaskComment[]>([]);
   const [notas, setNotas] = useState<Nota[]>([]);
   const [relatorios, setRelatorios] = useState<Relatorio[]>([]);
+  const [calendarios, setCalendarios] = useState<Calendario[]>([]);
+  const [configStatus, setConfigStatusState] = useState<ConfigStatus>({});
   const [rawNotifications, setRawNotifications] = useState<AppNotification[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
@@ -353,6 +376,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setJornadaComentarios([]);
     setNotas([]);
     setRelatorios([]);
+    setCalendarios([]);
     setRawNotifications([]);
     setAuditLogs([]);
   };
@@ -461,6 +485,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!currentUser) return;
     const unsubs: Array<() => void> = [];
     // A lista da equipe é interna da agência (o cliente não lê).
+    // Nomes e cores dos status valem para todo mundo.
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'config', 'status'),
+        (snap) => {
+          const cfg = (snap.exists() ? snap.data() : {}) as ConfigStatus;
+          aplicarConfigStatus(cfg);
+          setConfigStatusState(cfg);
+        },
+        (error) => handleFirestoreError(error, OperationType.GET, 'config')
+      )
+    );
+
     if (currentUser.role !== 'cliente') {
       unsubs.push(listen<TeamMember>(collection(db, 'team'), 'team', setTeam, byIdAsc));
     }
@@ -493,6 +530,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         listen<Nota>(query(collection(db, 'notas'), where('cliente_ids', 'array-contains', cid)), 'notas', setNotas, byTsDesc)
       );
       unsubs.push(listen<Relatorio>(mine('relatorios'), 'relatorios', setRelatorios, byMesDesc));
+      unsubs.push(listen<Calendario>(mine('calendarios'), 'calendarios', setCalendarios, byCalendario));
       unsubs.push(
         listen<AppNotification>(
           query(
@@ -564,7 +602,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     };
 
-    byClient<Client>('clients', 'id', (l) => setClients(l.map(normCliente)), byIdAsc);
+    byClient<Client>('clients', 'id', (l) => setClients(l.map(normCliente)), byNomeEmpresa);
     byClient<Task>('tasks', 'cliente_id', (l) => setTasks(l.map(normTask)), byIdDesc);
     byClient<ClientRequest>('requests', 'cliente_id', setRequests, byIdDesc);
     byClient<JornadaStep>(
@@ -580,6 +618,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     byClient<TaskComment>('comentarios_internos', 'cliente_id', setInternalComments);
     byClient<TaskComment>('jornada_comentarios', 'cliente_id', setJornadaComentarios);
     byClient<Relatorio>('relatorios', 'cliente_id', setRelatorios, byMesDesc);
+    byClient<Calendario>('calendarios', 'cliente_id', setCalendarios, byCalendario);
     byClient<AppNotification>('notifications', 'targetClientId', setRawNotifications, undefined, [
       where('targetRoles', 'array-contains', currentUser.role),
     ]);
@@ -1078,6 +1117,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             handleFirestoreError(err, OperationType.DELETE, 'comentarios_internos')
           )
         )
+    );
+  };
+
+  // ---------- Ações em lote (várias demandas de uma vez) ----------
+  const gravarEmLote = async (ids: number[], dados: (t: Task) => Record<string, unknown>) => {
+    const alvo = rawTasks.filter((t) => ids.includes(t.id));
+    let falhas = 0;
+    await Promise.all(
+      alvo.map((t) =>
+        setDoc(doc(db, 'tasks', String(t.id)), dados(t), { merge: true }).catch(() => {
+          falhas++;
+        })
+      )
+    );
+    if (falhas) avisarErro(`${falhas} de ${alvo.length} demandas não foram alteradas (sem permissão ou sem internet).`);
+    return alvo;
+  };
+
+  const bulkUpdateStatus = async (ids: number[], status: TaskStatus) => {
+    const alvo = await gravarEmLote(ids, () => ({ status }));
+    // Entrar em aprovação avisa o cliente de cada demanda; o resto vira um registro só.
+    if (status === 'aprovacao_copy' || status === 'aprovacao_final') {
+      alvo.filter((t) => t.status !== status).forEach((t) => avisarMudancaStatus(t, status));
+    } else if (alvo.length) {
+      logAuditAction({
+        clientId: alvo[0].cliente_id,
+        clientName: clients.find((c) => c.id === alvo[0].cliente_id)?.nome_empresa,
+        action: 'status_change',
+        actionLabel: 'Mudança de Status em Lote',
+        description: `${alvo.length} demandas foram para "${STATUS_META[status]?.label || status}": ${alvo.map((t) => t.nome).join(', ').slice(0, 400)}`,
+        actorName: activeStaffName,
+        actorRole: role,
+      });
+    }
+  };
+
+  const bulkMoveDate = async (ids: number[], data: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return;
+    const alvo = await gravarEmLote(ids, () => ({ data }));
+    for (const t of alvo) await atualizarCopiaPublica(t.id, { data });
+  };
+
+  const bulkDelete = async (ids: number[]) => {
+    if (role !== 'admin') return;
+    for (const id of ids) await deleteTask(id);
+  };
+
+  const bulkSetCalendario = async (ids: number[], calendarioId: number, incluir: boolean) => {
+    const cal = calendarios.find((c) => c.id === calendarioId);
+    if (!cal || role !== 'admin') return;
+    // Só demandas do mesmo cliente do calendário.
+    const doCliente = rawTasks.filter((t) => ids.includes(t.id) && t.cliente_id === cal.cliente_id).map((t) => t.id);
+    if (doCliente.length < ids.length) {
+      avisarErro(`${ids.length - doCliente.length} demanda(s) são de outro cliente e ficaram fora do calendário "${cal.nome}".`);
+    }
+    await gravarEmLote(doCliente, () => ({ calendarios: incluir ? arrayUnion(calendarioId) : arrayRemove(calendarioId) }));
+  };
+
+  // ---------- Calendários dos clientes ----------
+  const createCalendario = async (clienteId: number, nome: string) => {
+    const limpo = nome.trim().slice(0, 120);
+    if (role !== 'admin' || !limpo) return;
+    const ordem = Math.max(0, ...calendarios.filter((c) => c.cliente_id === clienteId).map((c) => c.ordem || 0)) + 1;
+    const novo: Calendario = { id: Date.now(), cliente_id: clienteId, nome: limpo, ordem };
+    await setDoc(doc(db, 'calendarios', String(novo.id)), novo).catch((err) =>
+      handleFirestoreError(err, OperationType.CREATE, 'calendarios')
+    );
+  };
+
+  const renameCalendario = async (id: number, nome: string) => {
+    const limpo = nome.trim().slice(0, 120);
+    if (role !== 'admin' || !limpo) return;
+    await setDoc(doc(db, 'calendarios', String(id)), { nome: limpo }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'calendarios')
+    );
+  };
+
+  // Excluir não apaga demandas: elas só saem deste calendário (como no portal antigo).
+  const deleteCalendario = async (id: number) => {
+    if (role !== 'admin') return;
+    const nele = rawTasks.filter((t) => (t.calendarios || []).includes(id)).map((t) => t.id);
+    await gravarEmLote(nele, () => ({ calendarios: arrayRemove(id) }));
+    await deleteDoc(doc(db, 'calendarios', String(id))).catch((err) =>
+      handleFirestoreError(err, OperationType.DELETE, 'calendarios')
+    );
+  };
+
+  const setTaskCalendarios = async (taskId: number, ids: number[]) => {
+    const t = rawTasks.find((x) => x.id === taskId);
+    if (!t || role !== 'admin') return;
+    const validos = ids.filter((id) => calendarios.some((c) => c.id === id && c.cliente_id === t.cliente_id));
+    setTasks((prev) => prev.map((x) => (x.id === taskId ? { ...x, calendarios: validos } : x)));
+    await setDoc(doc(db, 'tasks', String(taskId)), { calendarios: validos }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'tasks')
+    );
+  };
+
+  // ---------- Nomes e cores dos status ----------
+  const saveConfigStatus = async (cfg: ConfigStatus) => {
+    if (role !== 'admin') return;
+    await setDoc(doc(db, 'config', 'status'), { nomes: cfg.nomes || {}, cores: cfg.cores || {} }).catch((err) =>
+      handleFirestoreError(err, OperationType.WRITE, 'config')
     );
   };
 
@@ -1964,6 +2105,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createTask,
         updateTask,
         deleteTask,
+        bulkUpdateStatus,
+        bulkMoveDate,
+        bulkDelete,
+        bulkSetCalendario,
+        calendarios,
+        createCalendario,
+        renameCalendario,
+        deleteCalendario,
+        setTaskCalendarios,
+        configStatus,
+        saveConfigStatus,
         createClientRequest,
         addComment,
         addTaskAttachment,

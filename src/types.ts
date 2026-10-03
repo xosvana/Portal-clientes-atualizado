@@ -1,3 +1,5 @@
+import type React from 'react';
+
 export type UserRole = 'admin' | 'equipe' | 'cliente';
 
 export interface Client {
@@ -94,6 +96,15 @@ export interface Task {
   arquivos?: UploadedAttachment[];
   criado_em: string;
   share_token?: string; // link público ativo (coleção "compartilhados")
+  calendarios?: number[]; // ids dos calendários do cliente em que a demanda está (pode estar em vários)
+}
+
+// Calendário de um cliente (ex.: "Institucional", "Black Friday"). Coleção "calendarios".
+export interface Calendario {
+  id: number;
+  cliente_id: number;
+  nome: string;
+  ordem: number;
 }
 
 // Cópia pública de uma demanda, lida sem login pelo link /d/{token}. Nunca inclui comentários.
@@ -299,4 +310,78 @@ export const STATUS_META: Record<TaskStatus, { label: string; color: string; bgC
   programar: { label: 'Programar', color: '#5b9c2f', bgClass: 'bg-[#5b9c2f]', isClientVisible: true },
   programado: { label: 'Programado', color: '#1d1d1b', bgClass: 'bg-[#1d1d1b]', isClientVisible: true },
   concluido: { label: 'Concluído', color: '#3e8e41', bgClass: 'bg-[#3e8e41]', isClientVisible: true },
+};
+
+/** Ordem do fluxo (colunas do Kanban, listas de status). */
+export const ORDEM_STATUS: TaskStatus[] = [
+  'banco_de_ideias',
+  'tarefa',
+  'audiovisual',
+  'copy',
+  'aprovacao_copy',
+  'correcao_copy',
+  'design',
+  'em_andamento',
+  'correcao_design',
+  'aprovacao_final',
+  'programar',
+  'programado',
+  'concluido',
+];
+
+/** Status em que a bola está com o cliente: o card fica todo pintado num tom pastel da cor do status. */
+export const STATUS_DO_CLIENTE: TaskStatus[] = ['aprovacao_copy', 'aprovacao_final'];
+
+// Nomes e cores padrão (a administração pode trocar; a troca fica em config/status no banco).
+export const STATUS_PADRAO: Record<TaskStatus, { label: string; color: string }> = Object.fromEntries(
+  Object.entries(STATUS_META).map(([k, v]) => [k, { label: v.label, color: v.color }])
+) as Record<TaskStatus, { label: string; color: string }>;
+
+export interface ConfigStatus {
+  nomes?: Partial<Record<TaskStatus, string>>;
+  cores?: Partial<Record<TaskStatus, string>>;
+}
+
+/** Aplica nomes/cores personalizados sobre o padrão (o STATUS_META é usado no app inteiro). */
+export const aplicarConfigStatus = (cfg?: ConfigStatus | null) => {
+  (Object.keys(STATUS_PADRAO) as TaskStatus[]).forEach((k) => {
+    const nome = cfg?.nomes?.[k]?.trim();
+    const cor = cfg?.cores?.[k];
+    STATUS_META[k].label = nome || STATUS_PADRAO[k].label;
+    STATUS_META[k].color = cor && /^#[0-9a-fA-F]{6}$/.test(cor) ? cor : STATUS_PADRAO[k].color;
+    STATUS_META[k].bgClass = `bg-[${STATUS_META[k].color}]`;
+  });
+};
+
+/** Cor de texto legível sobre a cor dada (preto em cores claras, branco nas escuras). */
+export const corTexto = (hex: string) => {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return '#ffffff';
+  const [r, g, b] = [m[1], m[2], m[3]].map((c) => parseInt(c, 16) / 255);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 0.6 ? '#1d1d1b' : '#ffffff';
+};
+
+/** Etiqueta (pílula) pintada na cor do status, com texto legível. */
+export const estiloEtiquetaStatus = (status: TaskStatus): React.CSSProperties => {
+  const cor = (STATUS_META[status] || STATUS_META.tarefa).color;
+  return { backgroundColor: cor, color: corTexto(cor) };
+};
+
+/** Mistura a cor com branco (0..1 = quanto de branco): tom pastel. */
+export const corPastel = (hex: string, branco = 0.75) => {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return '#f5f5f5';
+  const mix = (c: string) => Math.round(parseInt(c, 16) + (255 - parseInt(c, 16)) * branco);
+  return `rgb(${mix(m[1])}, ${mix(m[2])}, ${mix(m[3])})`;
+};
+
+/** Estilo do card de uma demanda: borda na cor do status; se depende do cliente, todo pintado em pastel. */
+export const estiloCardStatus = (status: TaskStatus, borda: 'esquerda' | 'toda' = 'esquerda'): React.CSSProperties => {
+  const cor = (STATUS_META[status] || STATUS_META.tarefa).color;
+  const doCliente = STATUS_DO_CLIENTE.includes(status);
+  return {
+    ...(borda === 'esquerda' ? { borderLeftWidth: '4px', borderLeftColor: cor } : { borderColor: cor }),
+    backgroundColor: doCliente ? corPastel(cor) : '#ffffff',
+    ...(doCliente ? { borderColor: cor } : {}),
+  };
 };

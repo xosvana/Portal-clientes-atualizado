@@ -133,6 +133,18 @@ service cloud.firestore {
             && lastItem('comentarios').publico == true);
     }
 
+    // ---------- Calendários dos clientes (só a administração cria/renomeia/exclui) ----------
+    match /calendarios/{calId} {
+      allow read: if canSeeClient(resource.data.cliente_id);
+      allow write: if isAdmin();
+    }
+
+    // ---------- Configurações gerais (ex.: nomes e cores dos status) ----------
+    match /config/{chave} {
+      allow read: if isActive();
+      allow write: if isAdmin();
+    }
+
     // ---------- Link público de uma demanda ----------
     // Qualquer pessoa com o código lê aquela cópia (sem login); ninguém lista os códigos.
     match /compartilhados/{token} {

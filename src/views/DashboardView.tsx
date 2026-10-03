@@ -3,7 +3,7 @@ import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { NotasPainel } from '../components/NotasPainel';
 import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
-import { STATUS_META, FORMAT_LABELS, Task, ChecklistGoal } from '../types';
+import { STATUS_META, FORMAT_LABELS, Task, ChecklistGoal, estiloCardStatus, corTexto } from '../types';
 import {
   Clock,
   CheckCircle2,
@@ -381,7 +381,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 : 'Correções pedidas pelos clientes e pedidos novos para triagem.'
             }
             contador={aguardandoVoce.length + (isBriefingPending ? 1 : 0)}
-            acoes={role === 'cliente' ? linkVerTodos('aprovacao', 'Ver todos') : linkVerTodos('kanban', 'Kanban')}
+            acoes={role === 'cliente' ? linkVerTodos('aprovacao', 'Ver todos') : linkVerTodos('kanban', 'Ver no Kanban')}
           >
             {/* Briefing Alert if pending for client */}
             {isBriefingPending && (
@@ -436,13 +436,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div
                       key={task.id}
                       onClick={() => onSelectTask(task)}
-                      className="p-4 rounded-2xl bg-neutral-50 hover:bg-[#cfd53f]/10 border border-neutral-200 hover:border-[#cfd53f] transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      style={estiloCardStatus(task.status)}
+                      className="p-4 rounded-2xl border border-neutral-200 hover:shadow-md transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span
-                            className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white uppercase tracking-wider"
-                            style={{ backgroundColor: statusInfo.color }}
+                            className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                            style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}
                           >
                             {statusInfo.label}
                           </span>
@@ -501,7 +502,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div
                     key={task.id}
                     onClick={() => onSelectTask(task)}
-                    className="p-3 rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 transition-colors flex items-center justify-between cursor-pointer gap-2"
+                    style={estiloCardStatus(task.status)}
+                    className="p-3 rounded-xl border border-neutral-200 hover:shadow-md transition-shadow flex items-center justify-between cursor-pointer gap-2"
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <span
@@ -520,8 +522,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                     <div className="flex items-center gap-2 shrink-0">
                       <span
-                        className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white"
-                        style={{ backgroundColor: statusInfo.color }}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}
                       >
                         {statusInfo.label}
                       </span>
