@@ -1,390 +1,264 @@
-import React, { useState } from 'react';
-import { formatarData } from '../utils/datas';
+import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Task, FORMAT_LABELS, estiloCardStatus } from '../types';
-import {
-  CheckCircle2,
-  Edit3,
-  ExternalLink,
-  MessageSquare,
-  Sparkles,
-  ChevronRight,
-  Clock,
-  Layers,
-  ArrowRight,
-  Check,
-} from 'lucide-react';
+import { Task, FORMAT_LABELS, STATUS_META, STATUS_DO_CLIENTE, estiloCardStatus, corTexto } from '../types';
+import { formatarData } from '../utils/datas';
+import { CheckCircle2, ChevronRight, X, History } from 'lucide-react';
 
 interface ApprovalViewProps {
   onSelectTask: (task: Task) => void;
 }
 
+type Tipo = 'todas' | 'aprovacao_copy' | 'aprovacao_final';
+type Ordem = 'antigas' | 'publicacao';
+
+const DIA = 24 * 60 * 60 * 1000;
+const seletor =
+  'text-xs bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-neutral-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#cfd53f]';
+
+/** Há quantos dias está esperando o cliente (null = sem registro: demanda antiga). */
+const diasEsperando = (t: Task) => (t.status_desde ? Math.floor((Date.now() - t.status_desde) / DIA) : null);
+
+const textoEspera = (d: number | null) => (d === null ? 'sem registro' : d === 0 ? 'desde hoje' : d === 1 ? 'há 1 dia' : `há ${d} dias`);
+
+// Comentários que registram a resposta do cliente na aprovação.
+const RESPOSTA = /^(✔ Aprovado|Aprovação confirmada|Solicitação de ajustes|Reprovado)/;
+
 export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
-  const { role, activeClientId, tasks, clients, approveTask, rejectTask, currentTeamMember } = useApp();
+  const { role, visibleTasks, visibleClients, clients } = useApp();
+  const isCliente = role === 'cliente';
+  const [cliente, setCliente] = useState<number | 'todos'>('todos');
+  const [tipo, setTipo] = useState<Tipo>('todas');
+  const [ordem, setOrdem] = useState<Ordem>('antigas');
+  const [de, setDe] = useState('');
+  const [ate, setAte] = useState('');
 
-  const [activeFeedbackTaskId, setActiveFeedbackTaskId] = useState<number | null>(null);
-  // 'ajustes' = pedir ajustes; 'reprovar' = reprovar (mesma volta para correção, registrada como reprovação)
-  const [feedbackTipo, setFeedbackTipo] = useState<'ajustes' | 'reprovar'>('ajustes');
-  const [feedbackText, setFeedbackText] = useState('');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const pendentes = visibleTasks.filter((t) => STATUS_DO_CLIENTE.includes(t.status));
+  const filtradas = pendentes
+    .filter((t) => cliente === 'todos' || t.cliente_id === cliente)
+    .filter((t) => tipo === 'todas' || t.status === tipo)
+    .filter((t) => (!de || t.data >= de) && (!ate || t.data <= ate))
+    .sort((a, b) => {
+      if (ordem === 'publicacao') return a.data.localeCompare(b.data);
+      // Mais antigas primeiro: quem espera há mais tempo; sem registro vai para o fim (por publicação).
+      const da = a.status_desde ?? Infinity;
+      const db = b.status_desde ?? Infinity;
+      return da === db ? a.data.localeCompare(b.data) : da < db ? -1 : 1;
+    });
 
-  // Filter tasks in approval with strict user hierarchy
-  const relevantTasks = tasks.filter((t) => {
-    if (role === 'cliente') {
-      return t.cliente_id === activeClientId;
-    }
-    if (role === 'equipe') {
-      return currentTeamMember?.clientes_ids.includes(t.cliente_id);
-    }
-    return true;
-  });
+  // Agrupa por cliente (ordem alfabética, como a lista de clientes).
+  const grupos = visibleClients
+    .map((c) => ({ c, itens: filtradas.filter((t) => t.cliente_id === c.id) }))
+    .filter((g) => g.itens.length > 0);
 
-  const copyApprovals = relevantTasks.filter((t) => t.status === 'aprovacao_copy');
-  const finalApprovals = relevantTasks.filter((t) => t.status === 'aprovacao_final');
+  const nCopy = pendentes.filter((t) => t.status === 'aprovacao_copy').length;
+  const nFinal = pendentes.filter((t) => t.status === 'aprovacao_final').length;
+  const filtrando = cliente !== 'todos' || tipo !== 'todas' || !!de || !!ate;
 
-  // Recently approved or in correction for history
-  const recentHistory = relevantTasks.filter((t) =>
-    ['design', 'correcao_copy', 'programar', 'correcao_design', 'programado'].includes(t.status)
-  ).slice(0, 4);
+  // Respostas recentes do cliente (aprovou, pediu ajustes, reprovou), pelos comentários das demandas.
+  const recentes = useMemo(
+    () =>
+      visibleTasks
+        .flatMap((t) =>
+          (t.comentarios || []).filter((c) => c.publico && RESPOSTA.test(c.texto || '')).map((c) => ({ t, c }))
+        )
+        .sort((a, b) => (b.c.ts ?? 0) - (a.c.ts ?? 0))
+        .slice(0, 12),
+    [visibleTasks]
+  );
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
-
-  const handleApprove = (taskId: number, taskName: string, isCopy: boolean) => {
-    approveTask(taskId);
-    showToast(
-      isCopy
-        ? `✔ "${taskName}" aprovado! Movido para Design.`
-        : `✔ "${taskName}" aprovado! Movido para Programação.`
-    );
-  };
-
-  const handleRejectSubmit = (taskId: number, taskName: string, isCopy: boolean) => {
-    if (!feedbackText.trim()) return;
-    rejectTask(taskId, feedbackText, feedbackTipo);
-    setActiveFeedbackTaskId(null);
-    setFeedbackText('');
-    showToast(
-      isCopy
-        ? ` "${taskName}" (movido para Correção Copy).`
-        : ` "${taskName}" (movido para Correção Design).`
-    );
-  };
-
-  const renderApprovalCard = (task: Task, isCopy: boolean) => {
-    const client = clients.find((c) => c.id === task.cliente_id);
-    const hasSlides = task.slides && task.slides.length > 0;
-    const isFeedbackOpen = activeFeedbackTaskId === task.id;
-
+  const Linha: React.FC<{ t: Task }> = ({ t }) => {
+    const meta = STATUS_META[t.status];
+    const dias = diasEsperando(t);
     return (
-      <div
-        key={task.id}
-        style={{ ...estiloCardStatus(task.status, 'toda'), borderWidth: 2 }}
-        className="rounded-3xl border-2 overflow-hidden shadow-sm hover:border-[#cfd53f] transition-all space-y-4"
+      <button
+        type="button"
+        onClick={() => onSelectTask(t)}
+        className="w-full text-left px-4 py-3 rounded-xl border hover:shadow-md transition-shadow grid grid-cols-[1fr_auto] sm:grid-cols-[auto_1fr_auto_auto_auto] items-center gap-x-4 gap-y-1"
+        style={estiloCardStatus(t.status)}
       >
-        {/* Card Header */}
-        <div className="bg-white/40 px-6 py-4 border-b border-black/5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-xs uppercase tracking-wider text-neutral-500">
-              {client?.nome_empresa}
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#1d1d1b] text-white">
-              {FORMAT_LABELS[task.formato]}
-            </span>
-          </div>
-          <span className="text-xs font-semibold text-neutral-500 flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-neutral-400" />
-            Publicação: {formatarData(task.data)}
+        <span
+          className="hidden sm:inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase whitespace-nowrap"
+          style={{ backgroundColor: meta.color, color: corTexto(meta.color) }}
+        >
+          {meta.label}
+        </span>
+        <span className="min-w-0">
+          <span className="block text-sm font-bold text-neutral-900 truncate">{t.nome}</span>
+          <span className="block text-[11px] text-neutral-600 sm:hidden">
+            {meta.label} · {FORMAT_LABELS[t.formato]} · {formatarData(t.data)}
           </span>
-        </div>
-
-        {/* Card Content Area */}
-        <div className="px-6 space-y-4">
-          <div>
-            <h3
-              onClick={() => onSelectTask(task)}
-              className="text-lg font-display text-neutral-900 tracking-tight cursor-pointer hover:text-[#0025ff] transition-colors"
-            >
-              {task.nome}
-            </h3>
-            {task.objetivo && (
-              <p className="text-xs text-neutral-500 mt-1">
-                <strong>Objetivo:</strong> {task.objetivo}
-              </p>
-            )}
-          </div>
-
-          {/* Slides / Visual Art Display */}
-          {hasSlides && (
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-                Visual da Demanda ({task.slides.length} lâminas)
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {task.slides.map((s, idx) => (
-                  <div
-                    key={s.id}
-                    className="p-3 bg-neutral-50 rounded-2xl border border-neutral-200 space-y-2 flex flex-col justify-between"
-                  >
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-neutral-200 text-neutral-700 w-fit">
-                      Lâmina #{idx + 1}
-                    </span>
-
-                    {s.imagem ? (
-                      <div className="aspect-square rounded-xl overflow-hidden bg-neutral-900 border border-neutral-200">
-                        <img
-                          src={s.imagem}
-                          alt={`Lâmina ${idx + 1}`}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    ) : (
-                      <div className="aspect-video rounded-xl bg-neutral-100 flex items-center justify-center text-[11px] text-neutral-400 font-medium">
-                        Texto na tela
-                      </div>
-                    )}
-
-                    {s.texto && (
-                      <p className="text-xs text-neutral-800 leading-snug">{s.texto}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Legenda (Copy do post) */}
-          {task.legenda && (
-            <div className="p-4 rounded-2xl bg-neutral-50 border border-neutral-200 space-y-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
-                Legenda Sugerida (Copy)
-              </span>
-              <p className="text-xs text-neutral-800 whitespace-pre-wrap leading-relaxed">
-                {task.legenda}
-              </p>
-            </div>
-          )}
-
-          {/* Drive Link */}
-          {task.link_drive && (
-            <div className="pt-1">
-              <a
-                href={task.link_drive}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0025ff] hover:underline"
-              >
-                Abrir no Google Drive
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          )}
-
-          {/* Inline Feedback Box for Adjustments */}
-          {isFeedbackOpen && (
-            <div className="p-4 bg-orange-50 border border-orange-200 rounded-2xl space-y-3">
-              <div className="flex items-center justify-between text-xs font-bold text-orange-900">
-                <span>{feedbackTipo === 'reprovar' ? 'Por que o conteúdo foi reprovado?' : 'Descreva os ajustes necessários:'}</span>
-                <button
-                  onClick={() => setActiveFeedbackTaskId(null)}
-                  className="text-neutral-400 hover:text-black text-xs"
-                >
-                  Cancelar
-                </button>
-              </div>
-              <textarea
-                rows={3}
-                required
-                placeholder="Ex: Por favor trocar a chamada da lâmina 2 para dar mais destaque ao preço promocional..."
-                value={feedbackText}
-                onChange={(e) => setFeedbackText(e.target.value)}
-                className="w-full text-xs p-3 bg-white border border-orange-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#e8652b]"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleRejectSubmit(task.id, task.nome, isCopy)}
-                  className="bg-[#e8652b] text-white hover:bg-orange-700 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-colors shadow-sm"
-                >
-                  {feedbackTipo === 'reprovar' ? 'Confirmar Reprovação' : 'Enviar Pedido de Ajustes'}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Card Footer: Action Buttons */}
-        <div className="px-6 py-4 bg-white/40 border-t border-black/5 flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => onSelectTask(task)}
-            className="text-xs font-bold text-neutral-500 hover:text-black uppercase tracking-wider"
+        </span>
+        <span className="hidden sm:block text-xs text-neutral-600 whitespace-nowrap">{FORMAT_LABELS[t.formato]}</span>
+        <span className="hidden sm:block text-xs font-semibold text-neutral-700 whitespace-nowrap">Publica {formatarData(t.data)}</span>
+        <span className="flex items-center gap-2 justify-end">
+          <span
+            className={`text-[11px] font-bold whitespace-nowrap ${
+              dias !== null && dias >= 3 ? 'text-rose-700' : dias === null ? 'text-neutral-400 font-normal' : 'text-neutral-700'
+            }`}
+            title={isCliente ? 'Desde quando está esperando a sua aprovação' : 'Desde quando está com o cliente'}
           >
-            Abrir Detalhes / Comentários
-          </button>
-
-          {/* Quem aprova é o cliente: a agência e a equipe só acompanham. */}
-          {role !== 'cliente' ? (
-            <span className="text-xs font-bold text-neutral-500 bg-white border border-neutral-200 px-3 py-1.5 rounded-full">
-              ⏳ Aguardando o cliente
-            </span>
-          ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => {
-                const abrir = !(isFeedbackOpen && feedbackTipo === 'reprovar');
-                setActiveFeedbackTaskId(abrir ? task.id : null);
-                setFeedbackTipo('reprovar');
-                setFeedbackText('');
-              }}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider border-2 border-rose-600 bg-white hover:bg-rose-50 text-rose-700 transition-colors"
-            >
-              ✖ Reprovar
-            </button>
-
-            <button
-              onClick={() => {
-                const abrir = !(isFeedbackOpen && feedbackTipo === 'ajustes');
-                setActiveFeedbackTaskId(abrir ? task.id : null);
-                setFeedbackTipo('ajustes');
-                setFeedbackText('');
-              }}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider border-2 border-neutral-900 bg-white hover:bg-neutral-100 text-neutral-900 transition-colors"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              ✎ Pedir Ajustes
-            </button>
-
-            <button
-              onClick={() => handleApprove(task.id, task.nome, isCopy)}
-              className="flex items-center gap-1.5 px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider bg-[#cfd53f] hover:bg-[#e2e28e] text-[#1d1d1b] transition-transform hover:-translate-y-0.5 shadow-sm"
-            >
-              <Check className="w-4 h-4" />
-              ✔ Aprovar Conteúdo
-            </button>
-          </div>
-          )}
-        </div>
-      </div>
+            {textoEspera(dias)}
+          </span>
+          <ChevronRight className="w-4 h-4 text-neutral-400" />
+        </span>
+      </button>
     );
   };
 
   return (
-    <div className="space-y-8 pb-12">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1d1d1b] text-white px-5 py-3 rounded-2xl shadow-2xl border border-[#cfd53f] flex items-center gap-2 text-xs font-bold animate-bounce">
-          <CheckCircle2 className="w-4 h-4 text-[#cfd53f]" />
-          {toastMessage}
+    <div className="space-y-5 pb-12">
+      {/* Cabeçalho */}
+      <div className="bg-[#1d1d1b] text-white p-6 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <span className="text-[#cfd53f] text-xs font-bold uppercase tracking-widest">{isCliente ? 'Para você aprovar' : 'Com o cliente'}</span>
+          <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">Aprovações</h1>
+          <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-xl">
+            {isCliente
+              ? 'Abra cada item para ver o conteúdo completo e aprovar, pedir ajustes ou reprovar.'
+              : 'O que está esperando a aprovação dos clientes. Quem aprova é o cliente; clique para abrir a demanda.'}
+          </p>
+        </div>
+        <div className="flex gap-2 shrink-0">
+          {[
+            [nCopy, STATUS_META.aprovacao_copy.label],
+            [nFinal, STATUS_META.aprovacao_final.label],
+          ].map(([n, rot]) => (
+            <div key={rot as string} className="bg-neutral-900 border border-neutral-800 rounded-2xl px-4 py-2 text-center">
+              <div className="font-display text-2xl leading-none">{n}</div>
+              <div className="text-[10px] font-bold uppercase text-neutral-500 mt-1">{rot}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Filtros */}
+      <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm flex flex-wrap items-center gap-x-4 gap-y-2.5">
+        {!isCliente && (
+          <label className="flex items-center gap-1.5">
+            <span className="text-xs text-neutral-500 font-semibold">Cliente:</span>
+            <select value={cliente} onChange={(e) => setCliente(e.target.value === 'todos' ? 'todos' : Number(e.target.value))} className={seletor}>
+              <option value="todos">Todos</option>
+              {visibleClients
+                .filter((c) => pendentes.some((t) => t.cliente_id === c.id))
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome_empresa} ({pendentes.filter((t) => t.cliente_id === c.id).length})
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+        <div className="flex flex-wrap items-center gap-1 bg-neutral-100 p-1 rounded-xl">
+          {(
+            [
+              ['todas', `Todas (${pendentes.length})`],
+              ['aprovacao_copy', `${STATUS_META.aprovacao_copy.label} (${nCopy})`],
+              ['aprovacao_final', `${STATUS_META.aprovacao_final.label} (${nFinal})`],
+            ] as Array<[Tipo, string]>
+          ).map(([id, rot]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTipo(id)}
+              className={`px-3 py-1 rounded-lg text-xs font-bold ${tipo === id ? 'bg-[#1d1d1b] text-white' : 'text-neutral-500 hover:text-neutral-900'}`}
+            >
+              {rot}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center gap-1.5">
+          <span className="text-xs text-neutral-500 font-semibold">Ordem:</span>
+          <select value={ordem} onChange={(e) => setOrdem(e.target.value as Ordem)} className={seletor}>
+            <option value="antigas">Esperando há mais tempo</option>
+            <option value="publicacao">Data de publicação</option>
+          </select>
+        </label>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-neutral-500 font-semibold">Publicação de:</span>
+          <input type="date" value={de} max={ate || undefined} onChange={(e) => setDe(e.target.value)} className={seletor} />
+          <span className="text-xs text-neutral-500 font-semibold">até:</span>
+          <input type="date" value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} className={seletor} />
+        </div>
+        {filtrando && (
+          <button
+            type="button"
+            onClick={() => {
+              setCliente('todos');
+              setTipo('todas');
+              setDe('');
+              setAte('');
+            }}
+            className="flex items-center gap-1 text-xs font-bold text-neutral-500 hover:text-black"
+          >
+            <X className="w-3.5 h-3.5" /> Limpar filtros
+          </button>
+        )}
+      </div>
+
+      {/* Lista */}
+      {filtradas.length === 0 ? (
+        <div className="bg-white p-10 rounded-3xl border border-neutral-200 text-center space-y-2">
+          <CheckCircle2 className="w-8 h-8 text-[#3e8e41] mx-auto" />
+          <p className="text-sm font-bold text-neutral-700">
+            {pendentes.length === 0 ? (isCliente ? 'Nada esperando a sua aprovação.' : 'Nada esperando os clientes.') : 'Nada com esses filtros.'}
+          </p>
+        </div>
+      ) : isCliente ? (
+        <div className="bg-white p-4 rounded-3xl border border-neutral-200 shadow-sm space-y-2">
+          {filtradas.map((t) => (
+            <Linha key={t.id} t={t} />
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {grupos.map(({ c, itens }) => (
+            <section key={c.id} className="bg-white p-4 rounded-3xl border border-neutral-200 shadow-sm space-y-2">
+              <h2 className="flex items-center justify-between gap-2 px-1">
+                <span className="font-display text-lg uppercase tracking-tight text-neutral-900">{c.nome_empresa}</span>
+                <span className="text-xs font-bold text-neutral-500">
+                  {itens.length} {itens.length === 1 ? 'demanda' : 'demandas'}
+                </span>
+              </h2>
+              {itens.map((t) => (
+                <Linha key={t.id} t={t} />
+              ))}
+            </section>
+          ))}
         </div>
       )}
 
-      {/* Top Banner */}
-      <div className="bg-[#1d1d1b] text-white p-6 sm:p-8 rounded-3xl shadow-lg">
-        <span className="text-[#cfd53f] font-sans text-xs font-bold uppercase tracking-widest">
-          Painel de Validação
-        </span>
-        <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-          Central de <span className="text-[#cfd53f]">Aprovações</span>
-        </h1>
-        <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-xl">
-          {role === 'cliente'
-            ? 'Revise e valide copys e peças finais. Ao aprovar, a demanda avança automaticamente para a próxima fase do fluxo de produção.'
-            : 'Acompanhe o que está com o cliente para aprovação. Quem aprova, pede ajustes ou reprova é o cliente.'}
-        </p>
-      </div>
-
-      {/* Section 1: Aprovação Copy */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b-2 border-neutral-200">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-[#e0a800]" />
-              <h2 className="text-xl font-display text-neutral-900 uppercase tracking-tight">
-                1. Aprovação Copy ({copyApprovals.length})
-              </h2>
-            </div>
-            <p className="text-xs text-neutral-500">
-              Textos, roteiros e direcionamento antes da criação das artes.
-            </p>
-          </div>
-          {copyApprovals.length > 0 && (
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#e0a800]/20 text-[#9c7500]">
-              {copyApprovals.length} {role === 'cliente' ? 'aguardando você' : 'com o cliente'}
-            </span>
-          )}
-        </div>
-
-        {copyApprovals.length === 0 ? (
-          <div className="bg-white p-8 rounded-3xl border border-neutral-200 text-center text-neutral-500 text-xs font-medium space-y-1">
-            <CheckCircle2 className="w-8 h-8 text-[#3e8e41] mx-auto mb-2" />
-            <p className="font-bold text-neutral-700">Tudo limpo em Aprovação Copy!</p>
-            <p>Nenhuma copy aguardando revisão no momento.</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {copyApprovals.map((task) => renderApprovalCard(task, true))}
-          </div>
-        )}
-      </section>
-
-      {/* Section 2: Aprovação Final */}
-      <section className="space-y-4 pt-4">
-        <div className="flex items-center justify-between pb-2 border-b-2 border-neutral-200">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-[#c9b400]" />
-              <h2 className="text-xl font-display text-neutral-900 uppercase tracking-tight">
-                2. Aprovação Final ({finalApprovals.length})
-              </h2>
-            </div>
-            <p className="text-xs text-neutral-500">
-              Artes prontas com design definitivo e legenda para liberação da programação.
-            </p>
-          </div>
-          {finalApprovals.length > 0 && (
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#c9b400]/20 text-[#857700]">
-              {finalApprovals.length} {role === 'cliente' ? 'aguardando você' : 'com o cliente'}
-            </span>
-          )}
-        </div>
-
-        {finalApprovals.length === 0 ? (
-          <div className="bg-white p-8 rounded-3xl border border-neutral-200 text-center text-neutral-500 text-xs font-medium space-y-1">
-            <CheckCircle2 className="w-8 h-8 text-[#3e8e41] mx-auto mb-2" />
-            <p className="font-bold text-neutral-700">Tudo limpo em Aprovação Final!</p>
-            <p>Nenhuma arte aguardando validação final.</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {finalApprovals.map((task) => renderApprovalCard(task, false))}
-          </div>
-        )}
-      </section>
-
-      {/* Recent Activity / Validated items */}
-      {recentHistory.length > 0 && (
-        <section className="space-y-3 pt-6 border-t border-neutral-200">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-400">
-            Itens Validados Recentemente
+      {/* Respostas recentes do cliente */}
+      {recentes.length > 0 && (
+        <section className="bg-white p-4 sm:p-5 rounded-3xl border border-neutral-200 shadow-sm space-y-3">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
+            <History className="w-4 h-4 text-[#ba327f]" /> Respondidas recentemente
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {recentHistory.map((t) => (
-              <div
-                key={t.id}
-                onClick={() => onSelectTask(t)}
-                className="p-3 bg-white rounded-2xl border border-neutral-200 hover:border-neutral-300 text-xs transition-colors cursor-pointer space-y-1"
-              >
-                <div className="flex items-center justify-between text-[10px]">
-                  <span className="font-bold text-neutral-400">{formatarData(t.data)}</span>
-                  <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.2 rounded">
-                    {t.status}
+          <div className="divide-y divide-neutral-100">
+            {recentes.map(({ t, c }) => {
+              const resp = /^(✔|Aprovação)/.test(c.texto) ? 'Aprovou' : /^Reprovado/.test(c.texto) ? 'Reprovou' : 'Pediu ajustes';
+              const cor =
+                resp === 'Aprovou' ? 'text-emerald-700 bg-emerald-50' : resp === 'Reprovou' ? 'text-rose-700 bg-rose-50' : 'text-orange-700 bg-orange-50';
+              const detalhe = c.texto.includes(':') ? c.texto.replace(/^[^:]*:\s*/, '') : '';
+              return (
+                <button
+                  key={`${t.id}-${c.id}`}
+                  type="button"
+                  onClick={() => onSelectTask(t)}
+                  className="w-full text-left py-2.5 flex items-start gap-3 hover:bg-neutral-50 rounded-lg px-1"
+                >
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase whitespace-nowrap ${cor}`}>{resp}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-bold text-neutral-900 truncate">{t.nome}</span>
+                    <span className="block text-[11px] text-neutral-500 truncate">
+                      {!isCliente && `${clients.find((x) => x.id === t.cliente_id)?.nome_empresa} · `}
+                      {c.autor_nome} · {formatarData(c.criado_em)}
+                      {detalhe && ` · ${detalhe}`}
+                    </span>
                   </span>
-                </div>
-                <div className="font-bold text-neutral-900 truncate">{t.nome}</div>
-              </div>
-            ))}
+                  <ChevronRight className="w-4 h-4 text-neutral-300 shrink-0 mt-0.5" />
+                </button>
+              );
+            })}
           </div>
         </section>
       )}

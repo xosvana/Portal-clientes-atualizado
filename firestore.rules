@@ -106,11 +106,11 @@ service cloud.firestore {
       allow update: if isAdmin()
         // Equipe (do cliente): só status, Drive, anexos e comentários públicos.
         || (staffFor(resource.data.cliente_id)
-            && changed().hasOnly(['status', 'link_drive', 'arquivos', 'comentarios'])
+            && changed().hasOnly(['status', 'status_desde', 'link_drive', 'arquivos', 'comentarios'])
             && publicCommentOk(['admin', 'equipe']))
         // Cliente: aprovar / pedir ajustes nas etapas de aprovação, e comentar.
         || (ownsClient(resource.data.cliente_id)
-            && changed().hasOnly(['status', 'comentarios'])
+            && changed().hasOnly(['status', 'status_desde', 'comentarios'])
             && clientStatusChangeOk()
             && publicCommentOk(['cliente']));
 

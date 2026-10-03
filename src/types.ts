@@ -100,6 +100,7 @@ export interface Task {
   arquivos?: UploadedAttachment[];
   criado_em: string;
   share_token?: string; // link público ativo (coleção "compartilhados")
+  status_desde?: number; // quando entrou no status atual (ms) — para "há quantos dias"
   calendarios?: number[]; // ids dos calendários do cliente em que a demanda está (pode estar em vários)
 }
 

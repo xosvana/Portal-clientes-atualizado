@@ -817,7 +817,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
     );
     const taskRef = doc(db, 'tasks', String(taskId));
-    await setDoc(taskRef, { status: newStatus }, { merge: true }).catch((err) =>
+    await setDoc(taskRef, { status: newStatus, status_desde: Date.now() }, { merge: true }).catch((err) =>
       handleFirestoreError(err, OperationType.UPDATE, 'tasks')
     );
 
@@ -896,7 +896,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     const taskRef = doc(db, 'tasks', String(taskId));
-    await setDoc(taskRef, { status: nextStatus, comentarios: arrayUnion(newComment) }, { merge: true }).catch((err) =>
+    await setDoc(taskRef, { status: nextStatus, status_desde: Date.now(), comentarios: arrayUnion(newComment) }, { merge: true }).catch((err) =>
       handleFirestoreError(err, OperationType.UPDATE, 'tasks')
     );
 
@@ -956,6 +956,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       taskRef,
       {
         status: nextStatus,
+        status_desde: Date.now(),
         comentarios: arrayUnion(newComment),
       },
       { merge: true }
@@ -995,6 +996,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...taskData,
       id: newId,
       criado_em: todayStr,
+      status_desde: Date.now(),
       slides: taskData.slides || [],
       comentarios: taskData.comentarios || [],
       arquivos: taskData.arquivos || [],
@@ -1034,6 +1036,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       alert(`As lâminas e anexos desta demanda passaram do limite de tamanho. Use imagens menores ou links. ${LINK_DRIVE_DICA}`);
       return false;
     }
+    // Mudou o status: guarda desde quando (para "há quantos dias está com o cliente").
+    if (antes && updates.status && updates.status !== antes.status) updates = { ...updates, status_desde: Date.now() };
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, ...updates } : t))
     );
@@ -1149,7 +1153,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const bulkUpdateStatus = async (ids: number[], status: TaskStatus) => {
-    const alvo = await gravarEmLote(ids, () => ({ status }));
+    const alvo = await gravarEmLote(ids, (t) => (t.status === status ? { status } : { status, status_desde: Date.now() }));
     // Entrar em aprovação avisa o cliente de cada demanda; o resto vira um registro só.
     if (status === 'aprovacao_copy' || status === 'aprovacao_final') {
       alvo.filter((t) => t.status !== status).forEach((t) => avisarMudancaStatus(t, status));
@@ -1277,6 +1281,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
       ],
       criado_em: todayStr,
+      status_desde: Date.now(),
     };
 
     setTasks((prev) => [newTask, ...prev]);

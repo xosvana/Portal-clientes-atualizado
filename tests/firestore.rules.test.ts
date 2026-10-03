@@ -186,6 +186,10 @@ describe('cliente', () => {
     await assertSucceeds(updateDoc(doc(db, 'tasks/101'), { status: 'design' }));
     await assertSucceeds(updateDoc(doc(db, 'tasks/102'), { status: 'programar' }));
   });
+  it('ao aprovar, grava desde quando está no status novo', async () => {
+    await assertSucceeds(updateDoc(doc(as('u-c1'), 'tasks/101'), { status: 'design', status_desde: Date.now() }));
+    await assertSucceeds(updateDoc(doc(as('u-equipe'), 'tasks/102'), { status: 'programar', status_desde: Date.now() }));
+  });
   it('pede ajustes com comentário público', async () => {
     await assertSucceeds(
       updateDoc(doc(as('u-c1'), 'tasks/101'), {
