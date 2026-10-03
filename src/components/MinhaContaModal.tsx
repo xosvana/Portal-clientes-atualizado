@@ -54,7 +54,7 @@ export const MinhaContaModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
               {currentUser?.nome} · @{currentUser?.usuario} · {papel}
             </p>
           </div>
-          <button onClick={onClose} className="text-neutral-400 hover:text-black p-1" title="Fechar">
+          <button onClick={onClose} className="text-neutral-400 hover:text-black p-1" title="Fechar" aria-label="Fechar">
             <X className="w-5 h-5" />
           </button>
         </div>

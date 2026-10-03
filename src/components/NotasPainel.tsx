@@ -97,7 +97,7 @@ export const NotasPainel: React.FC = () => {
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
               <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">Enviar nota</h3>
-              <button type="button" onClick={() => setAberto(false)} className="text-neutral-400 hover:text-black p-1">
+              <button type="button" onClick={() => setAberto(false)} className="text-neutral-400 hover:text-black p-1" title="Fechar" aria-label="Fechar">
                 <X className="w-5 h-5" />
               </button>
             </div>
