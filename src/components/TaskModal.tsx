@@ -338,6 +338,41 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
               </div>
             </div>
 
+            {/* Solicitação: o que o cliente pediu (só em demandas que vieram de um pedido do cliente) */}
+            {!isNew && task?.origem === 'cliente' && (
+              <div className="bg-white p-4 rounded-2xl border-2 border-[#ba327f] shadow-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#ba327f] mb-1">Solicitação</label>
+                    {isAdminRole ? (
+                      <textarea
+                        rows={3}
+                        placeholder="O que o cliente pediu..."
+                        value={descricao}
+                        onChange={(e) => setDescricao(e.target.value)}
+                        className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#ba327f]"
+                      />
+                    ) : (
+                      <p className="text-xs text-neutral-800 leading-relaxed whitespace-pre-line">{descricao || 'Não informado.'}</p>
+                    )}
+                  </div>
+                  <div className="sm:w-44">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#ba327f] mb-1">Prazo desejado</label>
+                    {isAdminRole ? (
+                      <input
+                        type="date"
+                        value={previsaoEntrega}
+                        onChange={(e) => setPrevisaoEntrega(e.target.value)}
+                        className="w-full text-xs font-semibold bg-neutral-100 border border-neutral-300 rounded-xl px-3 py-1.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#ba327f]"
+                      />
+                    ) : (
+                      <p className="text-xs font-semibold text-neutral-800 py-1.5">{formatarData(previsaoEntrega) || 'A definir'}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Task Name */}
             <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
               <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
@@ -460,64 +495,23 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
               )}
             </div>
 
-            {/* Pedido / descrição, conteúdo e prazo desejado (vêm do pedido do cliente e do portal antigo) */}
-            {(isAdminRole || descricao || conteudo || previsaoEntrega) && (
-              <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                      Descrição / Pedido
-                    </label>
-                    {isAdminRole ? (
-                      <textarea
-                        rows={3}
-                        placeholder="O que foi pedido, contexto, referências..."
-                        value={descricao}
-                        onChange={(e) => setDescricao(e.target.value)}
-                        className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                      />
-                    ) : (
-                      <p className="text-xs text-neutral-700 leading-relaxed whitespace-pre-line">
-                        {descricao || 'Não informado.'}
-                      </p>
-                    )}
-                  </div>
-                  <div className="sm:w-44">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                      Prazo desejado
-                    </label>
-                    {isAdminRole ? (
-                      <input
-                        type="date"
-                        value={previsaoEntrega}
-                        onChange={(e) => setPrevisaoEntrega(e.target.value)}
-                        className="w-full text-xs font-semibold bg-neutral-100 border border-neutral-300 rounded-xl px-3 py-1.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                      />
-                    ) : (
-                      <p className="text-xs font-semibold text-neutral-800 py-1.5">
-                        {formatarData(previsaoEntrega) || 'A definir'}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                {(isAdminRole || conteudo) && (
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
-                      Conteúdo / Roteiro
-                    </label>
-                    {isAdminRole ? (
-                      <textarea
-                        rows={3}
-                        placeholder="Roteiro, texto das telas, pauta..."
-                        value={conteudo}
-                        onChange={(e) => setConteudo(e.target.value)}
-                        className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                      />
-                    ) : (
-                      <div className="text-xs text-neutral-800 leading-relaxed bg-neutral-50 p-3 rounded-xl whitespace-pre-line border border-neutral-100">
-                        {conteudo}
-                      </div>
-                    )}
+            {/* Conteúdo / roteiro (agência) */}
+            {(isAdminRole || conteudo) && (
+              <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
+                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
+                  Conteúdo / Roteiro
+                </label>
+                {isAdminRole ? (
+                  <textarea
+                    rows={3}
+                    placeholder="Roteiro, texto das telas, pauta..."
+                    value={conteudo}
+                    onChange={(e) => setConteudo(e.target.value)}
+                    className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                  />
+                ) : (
+                  <div className="text-xs text-neutral-800 leading-relaxed bg-neutral-50 p-3 rounded-xl whitespace-pre-line border border-neutral-100">
+                    {conteudo}
                   </div>
                 )}
               </div>
