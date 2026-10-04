@@ -268,11 +268,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
         </div>
-
-        {/* Decorative corner branding */}
-        <div className="absolute right-4 bottom-2 opacity-10 font-display text-8xl text-white select-none pointer-events-none hidden sm:block">
-          vic.
-        </div>
       </section>
 
       {/* Notas da administração */}
