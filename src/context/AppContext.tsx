@@ -799,7 +799,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Simplified Audit Log Dispatcher (persisted to Firestore)
   const logAuditAction = async (data: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
-    const newId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    const newId = `log_${crypto.randomUUID()}`;
     const newEntry: AuditLogEntry = {
       ...data,
       id: newId,
@@ -905,7 +905,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Como no portal antigo: a aprovação fica registrada nos comentários da demanda.
     const newComment: TaskComment = {
-      id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `c_${crypto.randomUUID()}`,
       autor_tipo: role,
       autor_nome: activeStaffName,
       texto: feedback && feedback.trim() ? `✔ Aprovado pelo cliente: "${feedback.trim()}"` : '✔ Aprovado pelo cliente.',
@@ -959,7 +959,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nextStatus: TaskStatus = targetTask.status === 'aprovacao_copy' ? 'correcao_copy' : 'correcao_design';
 
     const newComment: TaskComment = {
-      id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `c_${crypto.randomUUID()}`,
       autor_tipo: role,
       autor_nome: activeStaffName,
       texto: `${reprovado ? 'Reprovado' : 'Solicitação de ajustes'}: ${feedback}`,
@@ -1372,7 +1372,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (role === 'cliente') isPublic = true;
 
     const newComment: TaskComment = {
-      id: `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `c_${crypto.randomUUID()}`,
       autor_tipo: role,
       autor_nome: activeStaffName,
       texto: texto.trim() || '(imagem)',
@@ -1580,7 +1580,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const step = jornada.find((j) => j.id === stepId);
     if (!step || !texto.trim()) return;
     const c: TaskComment = {
-      id: `jc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `jc_${crypto.randomUUID()}`,
       autor_tipo: role,
       autor_nome: activeStaffName,
       autor_uid: currentUser?.id,
@@ -1614,7 +1614,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const createRelatorio = async (data: { cliente_id: number; mes: string; titulo: string; url: string; tipo?: 'link' | 'arquivo' }) => {
     if (role !== 'admin') return;
     const rel: Relatorio = {
-      id: `rel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `rel_${crypto.randomUUID()}`,
       cliente_id: data.cliente_id,
       mes: data.mes,
       titulo: data.titulo.trim(),
@@ -1648,7 +1648,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const createNota = async (texto: string, clienteIds: number[], equipeIds: number[]) => {
     if (role !== 'admin' || !texto.trim() || (clienteIds.length === 0 && equipeIds.length === 0)) return;
     const nota: Nota = {
-      id: `nota_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `nota_${crypto.randomUUID()}`,
       texto: texto.trim().slice(0, 5000),
       autor_nome: activeStaffName,
       autor_uid: currentUser?.id,
@@ -1727,7 +1727,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const newFile: JornadaArquivo = {
       ...file,
-      id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      id: `file_${crypto.randomUUID()}`,
       stepId,
       cliente_id: step.cliente_id,
       criado_em: agora(),
@@ -2260,7 +2260,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addNotification = async (notifData: Omit<AppNotification, 'id' | 'createdAt' | 'read'>) => {
-    const newId = `notif_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`;
+    const newId = `notif_${crypto.randomUUID()}`;
     const newNotif = {
       ...notifData,
       id: newId,

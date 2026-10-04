@@ -48,7 +48,7 @@ export const EditarMembroModal: React.FC<EditarMembroModalProps> = ({ member, on
             <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">Editar Colaborador</h3>
             <p className="text-xs text-neutral-500">{membro.nome}</p>
           </div>
-          <button onClick={onClose} className="text-neutral-400 hover:text-black p-1" title="Fechar">
+          <button onClick={onClose} className="text-neutral-400 hover:text-black p-1" title="Fechar" aria-label="Fechar">
             <X className="w-5 h-5" />
           </button>
         </div>
