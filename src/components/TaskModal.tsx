@@ -797,7 +797,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                       helperText="imagens ou PDF/planilhas até 500 KB (maior: link do Drive)"
                       onFileUploaded={(uploaded) => {
                         addTaskAttachment(task.id, {
-                          id: `att_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+                          id: `att_${crypto.randomUUID()}`,
                           nome: uploaded.nome,
                           url: uploaded.url,
                           tamanho: uploaded.tamanho,
