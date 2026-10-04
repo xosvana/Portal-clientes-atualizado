@@ -2265,6 +2265,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...notifData,
       id: newId,
       createdAt: agora(),
+      ts: Date.now(),
       readBy: [] as string[],
       dismissedBy: [] as string[],
     };
@@ -2275,6 +2276,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  const quandoNotif = (n: AppNotification) => n.ts ?? (Number(n.id.split('_')[1]) || 0);
+
   // Lida e "limpar" valem só para quem clicou (readBy / dismissedBy guardam o uid).
   const myUid = currentUser?.id ?? '';
 
@@ -2282,7 +2285,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     () =>
       rawNotifications
         .map((n) => ({ ...n, read: (n.readBy || []).includes(myUid) }))
-        .sort((a, b) => b.id.localeCompare(a.id)),
+        // Mais recentes primeiro. Os ids agora são aleatórios: ordena pelo ts (os antigos têm o horário no id).
+        .sort((a, b) => quandoNotif(b) - quandoNotif(a)),
     [rawNotifications, myUid]
   );
 

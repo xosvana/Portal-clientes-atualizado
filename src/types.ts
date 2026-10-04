@@ -266,6 +266,7 @@ export interface AppNotification {
   targetRoles: UserRole[];
   targetClientId?: number;
   createdAt: string;
+  ts?: number; // momento da criação (ms), para ordenar
   // Calculado por pessoa a partir de readBy (não é gravado no banco).
   read: boolean;
   readBy?: string[];
