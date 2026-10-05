@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Lock, User, Eye, EyeOff, ArrowRight, AlertCircle, KeyRound } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, AlertCircle } from 'lucide-react';
 
 interface LoginViewProps {
   onLoginSuccess?: () => void;
 }
+
+const campo =
+  'w-full px-4 py-3 bg-white border border-neutral-300 rounded-xl text-sm text-[#1d1d1b] placeholder-neutral-400 focus:outline-none focus:border-[#1d1d1b] focus:ring-2 focus:ring-[#cfd53f] transition-colors';
 
 export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const { login } = useApp();
@@ -36,102 +39,76 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#1d1d1b] text-white flex flex-col justify-between p-4 sm:p-8 font-sans selection:bg-[#cfd53f] selection:text-[#1d1d1b] relative overflow-hidden">
-      {/* Background Decorative Elements */}
-      <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-[#0025ff]/10 blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -left-32 w-96 h-96 rounded-full bg-[#ba327f]/10 blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-[#cfd53f]/5 blur-3xl pointer-events-none" />
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 font-sans selection:bg-[#cfd53f] selection:text-[#1d1d1b]">
+      {/* Marca */}
+      <section className="bg-[#1d1d1b] text-white px-6 py-10 sm:px-12 lg:px-16 lg:py-14 flex flex-col justify-between gap-10">
+        <img src="/logo-branca.png" alt="VIC Brands" className="h-12 sm:h-14 w-auto self-start object-contain" />
 
-      {/* Header Brand */}
-      <header className="max-w-5xl mx-auto w-full flex items-center justify-between z-10">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[#cfd53f] text-[#1d1d1b] flex items-center justify-center font-display text-xl font-black shadow-lg">
-            V
-          </div>
-          <div>
-            <span className="font-display text-lg tracking-tight uppercase block leading-none">
-              VIC <span className="text-[#cfd53f]">BRANDS</span>
-            </span>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">
-              Portal do Cliente & Agência
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-900 border border-neutral-800 text-neutral-300">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Sistema Ativo
-          </span>
-        </div>
-      </header>
-
-      {/* Main Login Card */}
-      <main className="max-w-md w-full mx-auto my-auto py-8 z-10 space-y-6">
-        <div className="text-center space-y-2">
-          <span className="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest bg-[#cfd53f]/20 text-[#cfd53f] border border-[#cfd53f]/30 inline-block">
-            Área de Acesso Seguro
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-display uppercase tracking-tight text-white leading-none">
-            Acesse o <span className="text-[#cfd53f]">Portal</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-neutral-400 max-w-sm mx-auto">
-            Acompanhe calendários editoriais, esteira de aprovação e entregas estratégicas de marca.
+        <div className="space-y-5 max-w-lg">
+          <p className="font-display text-4xl sm:text-5xl lg:text-6xl leading-[0.95] tracking-tight">
+            Tudo da sua marca em um só lugar<span className="text-[#cfd53f]">.</span>
+          </p>
+          <p className="text-sm text-neutral-400 leading-relaxed max-w-md">
+            Calendário, aprovações, entregas e a jornada da sua marca com a VIC Brands.
           </p>
         </div>
 
-        {/* Form Container */}
-        <div className="bg-neutral-900/90 backdrop-blur-md p-6 sm:p-8 rounded-3xl border border-neutral-800 shadow-2xl space-y-5">
-          {errorMessage && (
-            <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 p-3.5 rounded-2xl text-xs flex items-center gap-2.5 animate-fadeIn">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
+        <p className="hidden lg:block text-xs text-neutral-500">© {new Date().getFullYear()} VIC Brands</p>
+      </section>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-400">
-                Usuário de Acesso (@login)
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-500">
-                  <User className="w-4 h-4" />
-                </div>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={usuario}
-                  onChange={(e) => setUsuario(e.target.value)}
-                  autoComplete="username"
-                  placeholder="seu usuário"
-                  className="w-full pl-10 pr-4 py-3 bg-neutral-950 border border-neutral-700 rounded-2xl text-sm text-white placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-[#cfd53f] focus:border-transparent transition-all font-medium"
-                />
+      {/* Formulário */}
+      <main className="bg-[#efefef] px-6 py-10 sm:px-12 flex flex-col justify-center">
+        <div className="w-full max-w-sm mx-auto space-y-8">
+          <div className="space-y-1.5">
+            <h1 className="font-display text-3xl tracking-tight text-[#1d1d1b]">Entrar</h1>
+            <p className="text-sm text-neutral-500">Use o usuário e a senha que a VIC Brands enviou para você.</p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            {errorMessage && (
+              <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-800 px-3.5 py-3 rounded-xl text-sm flex items-center gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMessage}</span>
               </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label htmlFor="login-usuario" className="block text-sm font-semibold text-[#1d1d1b]">
+                Usuário
+              </label>
+              <input
+                id="login-usuario"
+                type="text"
+                autoFocus
+                value={usuario}
+                onChange={(e) => setUsuario(e.target.value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="seu usuário"
+                className={campo}
+              />
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-400">
+              <label htmlFor="login-senha" className="block text-sm font-semibold text-[#1d1d1b]">
                 Senha
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-500">
-                  <Lock className="w-4 h-4" />
-                </div>
                 <input
+                  id="login-senha"
                   type={showPassword ? 'text' : 'password'}
-                  required
                   autoComplete="current-password"
                   value={senha}
                   onChange={(e) => setSenha(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-10 pr-11 py-3 bg-neutral-950 border border-neutral-700 rounded-2xl text-sm text-white placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-[#cfd53f] focus:border-transparent transition-all font-medium"
+                  placeholder="sua senha"
+                  className={`${campo} pr-11`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-neutral-400 hover:text-white transition-colors"
+                  className="absolute inset-y-0 right-0 px-3.5 flex items-center text-neutral-500 hover:text-[#1d1d1b]"
+                  aria-label={showPassword ? 'Esconder senha' : 'Mostrar senha'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -141,35 +118,23 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3.5 px-6 rounded-2xl bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-display text-base uppercase tracking-wider font-bold transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5 flex items-center justify-center gap-2 mt-2 disabled:opacity-50"
+              className="w-full py-3.5 px-6 rounded-xl bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              {isLoading ? (
-                <span>Entrando...</span>
-              ) : (
+              {isLoading ? 'Entrando…' : (
                 <>
-                  <span>Entrar no Portal</span>
-                  <ArrowRight className="w-4 h-4" />
+                  Entrar <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
           </form>
 
-          <p className="pt-4 border-t border-neutral-800 text-[11px] text-neutral-500 text-center">
+          <p className="text-sm text-neutral-500">
             Esqueceu a senha? Fale com a equipe da VIC Brands.
           </p>
-        </div>
 
-        {/* Security badge */}
-        <div className="flex items-center justify-center gap-2 text-[11px] text-neutral-500">
-          <KeyRound className="w-3.5 h-3.5 text-neutral-400" />
-          <span>Sessão segura com isolamento multi-tenant e controle de papéis</span>
+          <p className="lg:hidden text-xs text-neutral-400">© {new Date().getFullYear()} VIC Brands</p>
         </div>
       </main>
-
-      {/* Footer */}
-      <footer className="max-w-5xl mx-auto w-full text-center text-[11px] text-neutral-600 py-2 border-t border-neutral-900 z-10">
-        © {new Date().getFullYear()} VIC Brands · Todos os direitos reservados.
-      </footer>
     </div>
   );
 };
