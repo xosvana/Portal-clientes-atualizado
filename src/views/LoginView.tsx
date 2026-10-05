@@ -40,20 +40,81 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 font-sans selection:bg-[#cfd53f] selection:text-[#1d1d1b]">
-      {/* Marca */}
-      <section className="bg-[#1d1d1b] text-white px-6 py-10 sm:px-12 lg:px-16 lg:py-14 flex flex-col justify-between gap-10">
-        <img src="/logo-branca.png" alt="VIC Brands" className="h-12 sm:h-14 w-auto self-start object-contain" />
+      {/* Marca: prévia do portal flutuando (conteúdo ilustrativo) */}
+      <section className="relative overflow-hidden bg-[#1d1d1b] text-white px-6 py-10 sm:px-12 lg:px-16 lg:py-14 flex flex-col justify-between gap-10 lg:min-h-screen">
+        <img src="/logo-branca.png" alt="VIC Brands" className="login-entra relative z-10 h-12 sm:h-14 w-auto self-start object-contain" />
 
-        <div className="space-y-5 max-w-lg">
-          <p className="font-display text-4xl sm:text-5xl lg:text-6xl leading-[0.95] tracking-tight">
-            Tudo da sua marca em um só lugar<span className="text-[#cfd53f]">.</span>
+        {/* Cartões (só no computador) */}
+        <div aria-hidden="true" className="hidden lg:block relative flex-1 min-h-[360px] select-none pointer-events-none">
+          {/* Demanda aprovada */}
+          <div
+            className="login-cartao absolute left-[4%] top-[6%] w-72 rounded-2xl bg-white text-[#1d1d1b] p-3.5 shadow-2xl"
+            style={{ '--giro': '-4deg', '--atraso': '150ms' } as React.CSSProperties}
+          >
+            <div className="h-24 rounded-xl mb-3 bg-gradient-to-br from-[#ba327f] via-[#7b3fe4] to-[#0025ff]" />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold truncate">Carrossel de lançamento</span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#cfd53f] shrink-0">✔ Aprovado</span>
+            </div>
+            <span className="text-[10px] text-neutral-500">Post · publica sexta</span>
+          </div>
+
+          {/* Calendário */}
+          <div
+            className="login-cartao absolute right-[2%] top-[0%] w-56 rounded-2xl bg-[#2a2a27] border border-white/10 p-3.5 shadow-2xl"
+            style={{ '--giro': '3deg', '--atraso': '300ms' } as React.CSSProperties}
+          >
+            <div className="flex items-center justify-between mb-2.5">
+              <span className="text-xs font-bold">Outubro</span>
+              <span className="text-[10px] text-neutral-400">12 posts</span>
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {Array.from({ length: 21 }, (_, i) => {
+                const cor = [2, 6, 9, 13, 16, 19].includes(i)
+                  ? i === 9
+                    ? 'bg-[#cfd53f]'
+                    : i % 2
+                    ? 'bg-[#ba327f]'
+                    : 'bg-[#0025ff]'
+                  : 'bg-white/10';
+                return <span key={i} className={`h-5 rounded-md ${cor}`} />;
+              })}
+            </div>
+          </div>
+
+          {/* Jornada */}
+          <div
+            className="login-cartao absolute right-[10%] top-[48%] w-60 rounded-2xl bg-white text-[#1d1d1b] p-4 shadow-2xl"
+            style={{ '--giro': '-2deg', '--atraso': '450ms' } as React.CSSProperties}
+          >
+            <div className="flex items-center justify-between text-xs font-bold mb-2">
+              <span>Jornada da marca</span>
+              <span className="text-neutral-500">6/8</span>
+            </div>
+            <div className="h-2 rounded-full bg-neutral-200 overflow-hidden">
+              <div className="h-full w-3/4 rounded-full bg-[#cfd53f]" />
+            </div>
+            <span className="block mt-2 text-[10px] text-neutral-500">Próxima etapa: Key Visual</span>
+          </div>
+
+          {/* Comentário do cliente */}
+          <div
+            className="login-cartao absolute left-[12%] top-[62%] max-w-[240px] rounded-2xl rounded-bl-md bg-[#cfd53f] text-[#1d1d1b] px-4 py-3 shadow-2xl"
+            style={{ '--giro': '2deg', '--atraso': '600ms' } as React.CSSProperties}
+          >
+            <span className="block text-[10px] font-bold opacity-60">Cliente</span>
+            <span className="text-sm font-semibold">Amei! Pode programar 💚</span>
+          </div>
+        </div>
+
+        <div className="login-entra relative z-10 space-y-4 max-w-lg" style={{ '--atraso': '200ms' } as React.CSSProperties}>
+          <p className="font-display text-4xl sm:text-5xl leading-[0.95] tracking-tight">
+            Tudo da sua marca em um só lugar<span className="login-pulsa text-[#cfd53f]">.</span>
           </p>
           <p className="text-sm text-neutral-400 leading-relaxed max-w-md">
             Calendário, aprovações, entregas e a jornada da sua marca com a VIC Brands.
           </p>
         </div>
-
-        <p className="hidden lg:block text-xs text-neutral-500">© {new Date().getFullYear()} VIC Brands</p>
       </section>
 
       {/* Formulário */}
@@ -132,7 +193,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             Esqueceu a senha? Fale com a equipe da VIC Brands.
           </p>
 
-          <p className="lg:hidden text-xs text-neutral-400">© {new Date().getFullYear()} VIC Brands</p>
+          <p className="text-xs text-neutral-400">© {new Date().getFullYear()} VIC Brands</p>
         </div>
       </main>
     </div>

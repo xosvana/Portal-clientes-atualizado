@@ -47,3 +47,32 @@ h1, h2, h3, .font-display {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Tela de login: cartões que flutuam e entram suaves (desliga para quem prefere menos movimento) */
+@keyframes login-flutua {
+  0%, 100% { transform: translateY(0) rotate(var(--giro, 0deg)); }
+  50% { transform: translateY(-10px) rotate(var(--giro, 0deg)); }
+}
+@keyframes login-entra {
+  from { opacity: 0; transform: translateY(24px) rotate(var(--giro, 0deg)); }
+  to { opacity: 1; transform: translateY(0) rotate(var(--giro, 0deg)); }
+}
+@keyframes login-pulsa {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.login-cartao {
+  transform: rotate(var(--giro, 0deg));
+  animation: login-entra 700ms cubic-bezier(0.22, 1, 0.36, 1) both, login-flutua 7s ease-in-out infinite;
+  animation-delay: var(--atraso, 0ms), calc(var(--atraso, 0ms) + 700ms);
+}
+.login-entra {
+  animation: login-entra 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--atraso, 0ms);
+}
+.login-pulsa {
+  animation: login-pulsa 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-cartao, .login-entra, .login-pulsa { animation: none; }
+}
