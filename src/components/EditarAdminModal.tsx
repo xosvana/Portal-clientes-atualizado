@@ -5,6 +5,7 @@ import { UserAccount } from '../types';
 import { ErroCadastro } from './NovaSenhaField';
 import { TrocarAcesso } from './TrocarAcesso';
 import { CredencialPessoa } from './CredencialCliente';
+import { CampoWhatsapp } from './CampoWhatsapp';
 
 const inputClass =
   'w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]';
@@ -50,6 +51,7 @@ export const EditarAdminModal: React.FC<{ admin: UserAccount; onClose: () => voi
         </div>
 
         <CredencialPessoa uid={uid} usuario={admin.usuario} />
+        <CampoWhatsapp uid={uid} />
 
         <form
           onSubmit={(e) => {

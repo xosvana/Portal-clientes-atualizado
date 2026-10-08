@@ -3,16 +3,28 @@ import { formatarData } from '../utils/datas';
 import { StickyNote, Send, Trash2, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BlocoRecolhivel } from './BlocoRecolhivel';
+import { CampoMencao, TextoComMencoes, mencoesNoTexto } from './CampoMencao';
 
 /** Notas: a administração envia recados; clientes e equipe veem os que são para eles. */
 export const NotasPainel: React.FC = () => {
-  const { role, notas, clients, team, createNota, deleteNota } = useApp();
+  const { role, notas, clients, team, usuarios, createNota, deleteNota, pessoasMarcaveis } = useApp();
   const [aberto, setAberto] = useState(false);
   const [texto, setTexto] = useState('');
   const [clienteIds, setClienteIds] = useState<number[]>([]);
   const [equipeIds, setEquipeIds] = useState<number[]>([]);
   const [enviando, setEnviando] = useState(false);
   const isAdmin = role === 'admin';
+  const pessoas = isAdmin ? pessoasMarcaveis('todos') : [];
+
+  // Quem é marcado no texto vira destinatário (cliente ou equipe); a administração só recebe o aviso.
+  const aoEscrever = (v: string) => {
+    setTexto(v);
+    for (const m of mencoesNoTexto(v, pessoas)) {
+      const u = usuarios.find((x) => x.id === m.uid);
+      if (u?.role === 'cliente' && u.cliente_id !== undefined && !clienteIds.includes(u.cliente_id)) setClienteIds((l) => [...l, u.cliente_id!]);
+      if (u?.role === 'equipe' && u.equipe_id !== undefined && !equipeIds.includes(u.equipe_id)) setEquipeIds((l) => [...l, u.equipe_id!]);
+    }
+  };
 
   const toggle = (list: number[], set: (v: number[]) => void, id: number) =>
     set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -27,7 +39,7 @@ export const NotasPainel: React.FC = () => {
     e.preventDefault();
     if (!texto.trim() || (clienteIds.length === 0 && equipeIds.length === 0)) return;
     setEnviando(true);
-    await createNota(texto, clienteIds, equipeIds);
+    await createNota(texto, clienteIds, equipeIds, mencoesNoTexto(texto, pessoas));
     setEnviando(false);
     setTexto('');
     setClienteIds([]);
@@ -82,7 +94,7 @@ export const NotasPainel: React.FC = () => {
                   </button>
                 )}
               </div>
-              <p className="text-neutral-800 mt-1 whitespace-pre-line leading-relaxed">{n.texto}</p>
+              <TextoComMencoes texto={n.texto} mencoes={n.mencoes} className="text-neutral-800 mt-1 whitespace-pre-line leading-relaxed" />
             </li>
           ))}
         </ul>
@@ -102,13 +114,15 @@ export const NotasPainel: React.FC = () => {
               </button>
             </div>
 
-            <textarea
+            <CampoMencao
+              multilinha
               rows={4}
               required
               maxLength={5000}
               value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              placeholder="Escreva o recado..."
+              onChange={aoEscrever}
+              pessoas={pessoas}
+              placeholder="Escreva o recado... (@ para marcar alguém)"
               className="w-full text-sm bg-neutral-50 border border-neutral-300 rounded-2xl p-3 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
             />
 

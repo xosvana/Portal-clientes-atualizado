@@ -5,6 +5,7 @@ import { TeamMember } from '../types';
 import { ErroCadastro } from './NovaSenhaField';
 import { TrocarAcesso } from './TrocarAcesso';
 import { CredencialPessoa } from './CredencialCliente';
+import { CampoWhatsapp } from './CampoWhatsapp';
 
 interface EditarMembroModalProps {
   member: TeamMember;
@@ -17,7 +18,7 @@ const labelClass = 'block text-xs font-bold uppercase tracking-wider text-neutra
 
 /** Edição de um colaborador pela administração: nome, cargo, acesso e exclusão. */
 export const EditarMembroModal: React.FC<EditarMembroModalProps> = ({ member, onClose }) => {
-  const { updateTeamMemberInfo, setTeamMemberAtivo, deleteTeamMember, promoverParaAdmin, team } = useApp();
+  const { updateTeamMemberInfo, setTeamMemberAtivo, deleteTeamMember, promoverParaAdmin, team, usuarios } = useApp();
   const membro = team.find((t) => t.id === member.id) || member;
   const [nome, setNome] = useState(member.nome);
   const [cargo, setCargo] = useState(member.cargo);
@@ -54,6 +55,7 @@ export const EditarMembroModal: React.FC<EditarMembroModalProps> = ({ member, on
         </div>
 
         <CredencialPessoa uid={membro.uid} usuario={membro.usuario} />
+        <CampoWhatsapp uid={membro.uid || usuarios.find((u) => u.role === 'equipe' && u.equipe_id === membro.id)?.id} />
 
         <form
           onSubmit={(e) => {

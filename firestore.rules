@@ -276,15 +276,33 @@ service cloud.firestore {
     match /notifications/{notifId} {
       allow read: if isAdmin()
         || (isEquipe() && 'equipe' in resource.data.targetRoles && staffFor(resource.data.get('targetClientId', null)))
-        || (ownsClient(resource.data.get('targetClientId', null)) && 'cliente' in resource.data.targetRoles);
+        || (ownsClient(resource.data.get('targetClientId', null)) && 'cliente' in resource.data.targetRoles)
+        // Aviso pessoal (marcação com @): quem foi marcado lê.
+        || mentioned();
       allow create: if isAdmin()
         || staffFor(request.resource.data.get('targetClientId', null))
         || ownsClient(request.resource.data.get('targetClientId', null));
       // Cada pessoa só marca como lida / dispensa para si mesma.
       allow update: if (canSeeClient(resource.data.get('targetClientId', null))
-          || (isAdmin() && 'admin' in resource.data.targetRoles))
+          || (isAdmin() && 'admin' in resource.data.targetRoles)
+          || mentioned())
         && changed().hasOnly(['readBy', 'dismissedBy']);
       allow delete: if isAdmin();
+    }
+
+    function mentioned() { return isActive() && request.auth.uid in resource.data.get('targetUids', []); }
+
+    // ---------- Fila de avisos por WhatsApp (marcações com @) ----------
+    // A agência enfileira; o robô de envio (conta de administração) lê, envia e marca como enviado.
+    match /avisos_whatsapp/{avisoId} {
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['id', 'uid_destino', 'texto', 'autor_uid', 'autor_nome', 'ts', 'status'])
+        && request.resource.data.autor_uid == request.auth.uid
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.uid_destino is string
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() <= 1000;
+      allow read, update, delete: if isAdmin();
     }
 
     // ---------- Log de auditoria (só cresce) ----------

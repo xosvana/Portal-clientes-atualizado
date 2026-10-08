@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { AcoesDemanda } from './AcoesDemanda';
 import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, corTexto, NovaDemandaDefaults } from '../types';
 import { FileUploader } from './FileUploader';
+import { CampoMencao, TextoComMencoes, mencoesNoTexto } from './CampoMencao';
 import { VisualizadorArquivo, ArquivoVisualizavel, tipoVisualizacao } from './VisualizadorArquivo';
 import { compressImageFile } from '../utils/fileUpload';
 import {
@@ -99,6 +100,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
     calendarios,
     shareTask,
     revokeShare,
+    pessoasMarcaveis,
   } = useApp();
 
   // Versão sempre atualizada da demanda (comentários e anexos chegam em tempo real).
@@ -222,7 +224,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
     e.preventDefault();
     if (!task || (!newCommentText.trim() && !comentarioImagem)) return;
 
-    await addComment(task.id, newCommentText, isClientRole ? true : isCommentPublic, comentarioImagem || undefined);
+    const publico = isClientRole ? true : isCommentPublic;
+    // Comentário interno só marca gente da agência (o cliente não o veria).
+    const marcaveis = pessoasMarcaveis(publico ? task.cliente_id : null);
+    await addComment(task.id, newCommentText, publico, comentarioImagem || undefined, mencoesNoTexto(newCommentText, marcaveis));
     setNewCommentText('');
     setComentarioImagem(null);
   };
@@ -675,7 +680,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                             </span>
                           </div>
                           {!(comm.imagem && comm.texto === '(imagem)') && (
-                            <p className="text-neutral-700 leading-snug whitespace-pre-line break-words">{comm.texto}</p>
+                            <TextoComMencoes texto={comm.texto} mencoes={comm.mencoes} className="text-neutral-700 leading-snug whitespace-pre-line break-words" />
                           )}
                           {comm.imagem && (
                             <button type="button" onClick={() => setVendo({ nome: `Imagem de ${comm.autor_nome}`, url: comm.imagem! })} title="Ver ampliada">
@@ -689,12 +694,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
 
                   <form onSubmit={handleAddCommentSubmit} className="space-y-2 pt-2 border-t border-neutral-100">
                     <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        placeholder="Escrever um comentário..."
+                      <CampoMencao
+                        paraCima
+                        placeholder={isClientRole ? 'Escrever um comentário...' : 'Escrever um comentário... (@ para marcar)'}
                         value={newCommentText}
-                        onChange={(e) => setNewCommentText(e.target.value)}
-                        className="flex-1 min-w-0 text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                        onChange={setNewCommentText}
+                        pessoas={task ? pessoasMarcaveis(isClientRole || isCommentPublic ? task.cliente_id : null) : []}
+                        className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                       />
                       <label className="flex items-center px-2.5 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-600 cursor-pointer shrink-0" title="Anexar imagem ao comentário">
                         <ImageIcon className="w-3.5 h-3.5" />

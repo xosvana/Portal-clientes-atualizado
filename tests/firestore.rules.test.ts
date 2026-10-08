@@ -495,3 +495,40 @@ describe('admin', () => {
     await assertFails(setDoc(doc(as('u-admin'), 'test/connection'), { ok: true }));
   });
 });
+
+describe('marcações com @', () => {
+  const aviso = (alvo: string, cliente?: number) => ({
+    id: 'nm', title: 'Admin marcou você', targetRoles: [], targetUids: [alvo], ...(cliente ? { targetClientId: cliente } : {}),
+  });
+
+  it('quem foi marcado lê e marca como lido o aviso pessoal; os outros não', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'notifications/nm'), aviso('u-c2'));
+    });
+    const db = as('u-c2');
+    await assertSucceeds(getDoc(doc(db, 'notifications/nm')));
+    await assertSucceeds(getDocs(query(collection(db, 'notifications'), where('targetUids', 'array-contains', 'u-c2'))));
+    await assertSucceeds(updateDoc(doc(db, 'notifications/nm'), { readBy: arrayUnion('u-c2') }));
+    await assertFails(updateDoc(doc(db, 'notifications/nm'), { title: 'x' }));
+    await assertFails(getDoc(doc(as('u-c1'), 'notifications/nm')));
+    await assertFails(getDocs(query(collection(as('u-c1'), 'notifications'), where('targetUids', 'array-contains', 'u-c2'))));
+  });
+
+  it('equipe marcada em demanda de cliente que não é dela recebe o aviso', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'notifications/nm'), aviso('u-equipe', 2));
+    });
+    await assertSucceeds(getDoc(doc(as('u-equipe'), 'notifications/nm')));
+  });
+
+  it('fila do WhatsApp: a agência enfileira, o cliente não; só a administração lê', async () => {
+    const item = (autor: string) => ({ id: 'wa1', uid_destino: 'u-equipe', texto: 'Oi', autor_uid: autor, autor_nome: 'X', ts: 1, status: 'pendente' });
+    await assertSucceeds(setDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa1'), item('u-equipe')));
+    await assertFails(setDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa2'), { ...item('u-equipe'), id: 'wa2', status: 'enviado' }));
+    await assertFails(setDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa3'), { ...item('u-admin'), id: 'wa3' }));
+    await assertFails(setDoc(doc(as('u-c1'), 'avisos_whatsapp/wa4'), { ...item('u-c1'), id: 'wa4' }));
+    await assertFails(getDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa1')));
+    await assertSucceeds(getDoc(doc(as('u-admin'), 'avisos_whatsapp/wa1')));
+    await assertSucceeds(updateDoc(doc(as('u-admin'), 'avisos_whatsapp/wa1'), { status: 'enviado' }));
+  });
+});

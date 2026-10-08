@@ -40,8 +40,16 @@ export interface TaskSlide {
   imagem_nome?: string;
 }
 
+/** Pessoa marcada com @ (recebe aviso no portal e, se tiver número, no WhatsApp). */
+export interface Mencao {
+  uid: string;
+  nome: string;
+  tipo: UserRole;
+}
+
 export interface TaskComment {
   id: string;
+  mencoes?: Mencao[];
   autor_tipo: 'admin' | 'equipe' | 'cliente';
   autor_nome: string;
   autor_uid?: string;
@@ -79,6 +87,7 @@ export interface UserAccount {
   equipe_id?: number;
   cargo?: string;
   ativo?: boolean;
+  whatsapp?: string; // número para avisos de marcação (@)
 }
 
 export interface Task {
@@ -217,6 +226,7 @@ export interface Nota {
   autor_uid?: string;
   cliente_ids: number[];
   equipe_ids: number[];
+  mencoes?: Mencao[];
   criado_em: string;
   ts: number;
 }
@@ -265,6 +275,7 @@ export interface AppNotification {
   type: NotificationType;
   targetRoles: UserRole[];
   targetClientId?: number;
+  targetUids?: string[]; // aviso pessoal (ex.: marcação com @): só essas pessoas recebem
   createdAt: string;
   ts?: number; // momento da criação (ms), para ordenar
   // Calculado por pessoa a partir de readBy (não é gravado no banco).

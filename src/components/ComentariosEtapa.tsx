@@ -3,19 +3,22 @@ import { formatarData } from '../utils/datas';
 import { MessageSquare, Send, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { JornadaStep } from '../types';
+import { CampoMencao, TextoComMencoes, mencoesNoTexto } from './CampoMencao';
 
 /** Conversa entre agência e cliente dentro de uma etapa da jornada. */
 export const ComentariosEtapa: React.FC<{ step: JornadaStep }> = ({ step }) => {
-  const { addJornadaComment, deleteJornadaComment, currentUser, role } = useApp();
+  const { addJornadaComment, deleteJornadaComment, currentUser, role, pessoasMarcaveis } = useApp();
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
   const comentarios = step.comentarios || [];
+  // A conversa da etapa é vista pelo cliente: dá para marcar a agência e o próprio cliente.
+  const pessoas = pessoasMarcaveis(step.cliente_id);
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!texto.trim()) return;
     setEnviando(true);
-    await addJornadaComment(step.id, texto);
+    await addJornadaComment(step.id, texto, mencoesNoTexto(texto, pessoas));
     setTexto('');
     setEnviando(false);
   };
@@ -57,7 +60,7 @@ export const ComentariosEtapa: React.FC<{ step: JornadaStep }> = ({ step }) => {
                     </button>
                   )}
                 </div>
-                <p className="text-neutral-700 mt-1 whitespace-pre-line leading-relaxed">{c.texto}</p>
+                <TextoComMencoes texto={c.texto} mencoes={c.mencoes} className="text-neutral-700 mt-1 whitespace-pre-line leading-relaxed" />
               </li>
             );
           })}
@@ -65,12 +68,14 @@ export const ComentariosEtapa: React.FC<{ step: JornadaStep }> = ({ step }) => {
       )}
 
       <form onSubmit={enviar} className="flex items-end gap-2">
-        <textarea
-          rows={2}
+        <CampoMencao
+          multilinha
+          paraCima
           value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          placeholder={role === 'cliente' ? 'Escreva uma dúvida ou recado para a VIC...' : 'Escreva para o cliente...'}
-          className="flex-1 text-xs bg-white border border-neutral-300 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+          onChange={setTexto}
+          pessoas={pessoas}
+          placeholder={role === 'cliente' ? 'Escreva uma dúvida ou recado para a VIC...' : 'Escreva para o cliente... (@ para marcar)'}
+          className="w-full text-xs bg-white border border-neutral-300 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
         />
         <button
           type="submit"

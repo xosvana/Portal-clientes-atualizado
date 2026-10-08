@@ -5,6 +5,7 @@ import { Client } from '../types';
 import { ErroCadastro } from './NovaSenhaField';
 import { TrocarAcesso } from './TrocarAcesso';
 import { CredencialCliente } from './CredencialCliente';
+import { CampoWhatsapp } from './CampoWhatsapp';
 
 interface EditarClienteModalProps {
   client: Client;
@@ -19,7 +20,7 @@ const labelClass = 'block text-xs font-bold uppercase tracking-wider text-neutra
 
 /** Edição do cadastro do cliente pela administração: dados, acesso e exclusão. */
 export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client: clientProp, onClose, abrirAcesso }) => {
-  const { updateClientInfo, setClientAtivo, deleteClient, clients } = useApp();
+  const { updateClientInfo, setClientAtivo, deleteClient, clients, usuarios } = useApp();
   // Versão ao vivo (o login muda na hora quando a senha/login são trocados aqui).
   const client = clients.find((c) => c.id === clientProp.id) || clientProp;
   const [nome, setNome] = useState(client.nome_empresa);
@@ -72,6 +73,7 @@ export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client: 
         </div>
 
         <CredencialCliente client={client} />
+        <CampoWhatsapp uid={client.uid || usuarios.find((u) => u.role === 'cliente' && u.cliente_id === client.id)?.id} />
 
         <form onSubmit={handleSalvar} className="space-y-4">
           <div>

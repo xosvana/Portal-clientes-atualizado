@@ -12,3 +12,6 @@ dist-ssr/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Configuração local do robô de avisos (tem senha)
+avisos-whatsapp/config.local.json

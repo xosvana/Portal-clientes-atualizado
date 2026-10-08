@@ -22,6 +22,7 @@ import {
   Calendario,
   Credencial,
   ConfigStatus,
+  Mencao,
   STATUS_META,
   aplicarConfigStatus,
 } from '../types';
@@ -189,7 +190,7 @@ interface AppContextType {
     previsao_entrega?: string;
     arquivo?: UploadedAttachment;
   }) => Promise<Task | undefined>;
-  addComment: (taskId: number, texto: string, isPublic?: boolean, imagem?: string) => Promise<void>;
+  addComment: (taskId: number, texto: string, isPublic?: boolean, imagem?: string, mencoes?: Mencao[]) => Promise<void>;
   addTaskAttachment: (taskId: number, file: UploadedAttachment) => Promise<void>;
   removeTaskAttachment: (taskId: number, attachmentId: string) => Promise<void>;
   toggleGoal: (goalId: number) => Promise<void>;
@@ -232,13 +233,18 @@ interface AppContextType {
   changeAccess: (tipo: 'cliente' | 'equipe' | 'admin', idOuUid: number | string, novoUsuario: string, novaSenha: string) => Promise<void>;
   /** Administradores (perfis com papel admin); só a administração recebe. */
   administradores: UserAccount[];
+  /** Perfis de todos (só a agência recebe): para marcar pessoas com @ e guardar o WhatsApp. */
+  usuarios: UserAccount[];
+  /** Quem pode ser marcado com @. cliente: só o cliente da demanda/etapa; 'todos': todos os clientes; sem: nenhum. */
+  pessoasMarcaveis: (clientes: number | 'todos' | null) => Mencao[];
+  setWhatsapp: (uid: string, numero: string) => Promise<void>;
   createAdmin: (dados: { nome: string; usuario: string }, senha: string) => Promise<void>;
   updateAdminNome: (uid: string, nome: string) => Promise<void>;
   setAdminAtivo: (uid: string, ativo: boolean) => Promise<void>;
   deleteAdmin: (uid: string) => Promise<void>;
   promoverParaAdmin: (memberId: number) => Promise<void>;
   rebaixarParaEquipe: (uid: string, cargo: string) => Promise<void>;
-  addJornadaComment: (stepId: number, texto: string) => Promise<void>;
+  addJornadaComment: (stepId: number, texto: string, mencoes?: Mencao[]) => Promise<void>;
   deleteJornadaComment: (commentId: string) => Promise<void>;
   deleteTaskComment: (taskId: number, comment: TaskComment) => Promise<void>;
   relatorios: Relatorio[];
@@ -247,7 +253,7 @@ interface AppContextType {
   shareTask: (taskId: number) => Promise<string | undefined>;
   revokeShare: (taskId: number) => Promise<void>;
   notas: Nota[];
-  createNota: (texto: string, clienteIds: number[], equipeIds: number[]) => Promise<void>;
+  createNota: (texto: string, clienteIds: number[], equipeIds: number[], mencoes?: Mencao[]) => Promise<void>;
   deleteNota: (id: string) => Promise<void>;
   jornadaComentarios: TaskComment[];
   markNotificationAsRead: (id: string) => Promise<void>;
@@ -376,9 +382,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [relatorios, setRelatorios] = useState<Relatorio[]>([]);
   const [calendarios, setCalendarios] = useState<Calendario[]>([]);
   const [credenciais, setCredenciais] = useState<Credencial[]>([]);
-  const [administradores, setAdministradores] = useState<UserAccount[]>([]);
+  const [usuarios, setUsuarios] = useState<UserAccount[]>([]);
+  const administradores = useMemo(
+    () =>
+      usuarios
+        .filter((u) => u.role === 'admin')
+        .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR')),
+    [usuarios]
+  );
   const [configStatus, setConfigStatusState] = useState<ConfigStatus>({});
   const [rawNotifications, setRawNotifications] = useState<AppNotification[]>([]);
+  const [notifMencoes, setNotifMencoes] = useState<AppNotification[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
   const resetData = () => {
@@ -397,8 +411,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRelatorios([]);
     setCalendarios([]);
     setCredenciais([]);
-    setAdministradores([]);
+    setUsuarios([]);
     setRawNotifications([]);
+    setNotifMencoes([]);
     setAuditLogs([]);
   };
 
@@ -521,7 +536,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (currentUser.role !== 'cliente') {
       unsubs.push(listen<TeamMember>(collection(db, 'team'), 'team', setTeam, byIdAsc));
+      // Perfis de todos: administradores, quem pode ser marcado com @ e o WhatsApp de cada um.
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'users'),
+          (snap) => setUsuarios(snap.docs.map((d) => ({ ...(d.data() as UserAccount), id: d.id }))),
+          (error) => handleFirestoreError(error, OperationType.LIST, 'users')
+        )
+      );
     }
+
+    // Avisos pessoais (marcações com @) chegam para qualquer papel.
+    unsubs.push(
+      listen<AppNotification>(
+        query(collection(db, 'notifications'), where('targetUids', 'array-contains', currentUser.id)),
+        'notifications',
+        setNotifMencoes
+      )
+    );
 
     if (currentUser.role === 'cliente') {
       const cid = currentUser.cliente_id ?? -1;
@@ -567,18 +599,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubs.push(listen<InternalTask>(collection(db, 'internal_tasks'), 'internal_tasks', setInternalTasks, byIdDesc));
       unsubs.push(listen<ChecklistGoal>(collection(db, 'goals'), 'goals', setGoals, byIdDesc));
       unsubs.push(listen<Credencial>(collection(db, 'credenciais'), 'credenciais', setCredenciais));
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'users'), where('role', '==', 'admin')),
-          (snap) =>
-            setAdministradores(
-              snap.docs
-                .map((d) => ({ ...(d.data() as UserAccount), id: d.id }))
-                .sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'))
-            ),
-          (error) => handleFirestoreError(error, OperationType.LIST, 'users')
-        )
-      );
       unsubs.push(listen<Nota>(collection(db, 'notas'), 'notas', setNotas, byTsDesc));
     } else {
       // Equipe: as próprias demandas internas, as metas e as notas destinadas a ela.
@@ -1365,7 +1385,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Sem indicação explícita, o comentário da agência nasce interno; o do cliente é sempre público.
   // imagem: data URL já comprimida (o cliente pode anexar uma imagem junto com o comentário).
-  const addComment = async (taskId: number, texto: string, isPublic: boolean = false, imagem?: string) => {
+  const addComment = async (taskId: number, texto: string, isPublic: boolean = false, imagem?: string, mencoes: Mencao[] = []) => {
     if (!texto.trim() && !imagem) return;
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
@@ -1381,6 +1401,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       autor_uid: currentUser?.id,
       publico: isPublic,
       ...(imagem ? { imagem } : {}),
+      // Comentário interno não marca cliente (ele não veria o comentário).
+      ...(mencoes.length ? { mencoes: isPublic ? mencoes : mencoes.filter((m) => m.tipo !== 'cliente') } : {}),
     };
 
     if (isPublic) {
@@ -1412,6 +1434,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       type: 'comment_added',
       targetRoles: isPublic ? ['admin', 'equipe', 'cliente'] : ['admin', 'equipe'],
       targetClientId: targetTask.cliente_id,
+      actionTab: 'calendario',
+    });
+    await avisarMencoes(newComment.mencoes || [], {
+      onde: `na demanda "${targetTask.nome}"`,
+      texto: newComment.texto,
+      taskId,
+      clienteId: targetTask.cliente_id,
       actionTab: 'calendario',
     });
   };
@@ -1576,7 +1605,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // ---------- Comentários da jornada (agência e cliente conversam em cada etapa) ----------
-  const addJornadaComment = async (stepId: number, texto: string) => {
+  const addJornadaComment = async (stepId: number, texto: string, mencoes: Mencao[] = []) => {
     const step = jornada.find((j) => j.id === stepId);
     if (!step || !texto.trim()) return;
     const c: TaskComment = {
@@ -1588,6 +1617,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       criado_em: agora(),
       ts: Date.now(),
       publico: true,
+      ...(mencoes.length ? { mencoes } : {}),
     };
     await setDoc(doc(db, 'jornada_comentarios', c.id), { ...c, stepId, cliente_id: step.cliente_id }).catch((err) =>
       handleFirestoreError(err, OperationType.CREATE, 'jornada_comentarios')
@@ -1602,6 +1632,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetClientId: step.cliente_id,
       actionTab: 'jornada',
     });
+    await avisarMencoes(mencoes, { onde: `na etapa "${step.titulo}" da jornada`, texto: c.texto, clienteId: step.cliente_id, actionTab: 'jornada' });
   };
 
   const deleteJornadaComment = async (commentId: string) => {
@@ -1645,7 +1676,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // ---------- Notas (recados da administração) ----------
-  const createNota = async (texto: string, clienteIds: number[], equipeIds: number[]) => {
+  const createNota = async (texto: string, clienteIds: number[], equipeIds: number[], mencoes: Mencao[] = []) => {
     if (role !== 'admin' || !texto.trim() || (clienteIds.length === 0 && equipeIds.length === 0)) return;
     const nota: Nota = {
       id: `nota_${crypto.randomUUID()}`,
@@ -1654,6 +1685,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       autor_uid: currentUser?.id,
       cliente_ids: clienteIds,
       equipe_ids: equipeIds,
+      ...(mencoes.length ? { mencoes } : {}),
       criado_em: agora(),
       ts: Date.now(),
     };
@@ -1672,6 +1704,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         actionTab: 'dashboard',
       });
     }
+    await avisarMencoes(mencoes, { onde: 'numa nota', texto: nota.texto, actionTab: 'dashboard' });
   };
 
   const deleteNota = async (id: string) => {
@@ -2282,6 +2315,68 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  // ---------- Marcações com @ ----------
+  // Quem pode ser marcado: administração e equipe ativas e, conforme o lugar, o cliente da demanda/etapa ou todos.
+  const pessoasMarcaveis = (clientes: number | 'todos' | null): Mencao[] => {
+    if (role === 'cliente') return [];
+    const ativos = usuarios.filter((u) => u.ativo !== false && u.id && u.id !== currentUser?.id);
+    const agencia = ativos
+      .filter((u) => u.role === 'admin' || u.role === 'equipe')
+      .map((u) => ({ uid: u.id!, nome: u.nome || u.usuario, tipo: u.role }));
+    const doCliente = ativos
+      .filter((u) => u.role === 'cliente' && u.cliente_id !== undefined && (clientes === 'todos' || u.cliente_id === clientes))
+      .map((u) => ({ uid: u.id!, nome: clients.find((c) => c.id === u.cliente_id)?.nome_empresa || u.nome, tipo: 'cliente' as const }));
+    const porNome = (a: Mencao, b: Mencao) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' });
+    return [...agencia.sort(porNome), ...doCliente.sort(porNome)];
+  };
+
+  // Avisa cada pessoa marcada: no sininho do portal e, se ela tiver WhatsApp cadastrado, na fila de mensagens.
+  const avisarMencoes = async (
+    mencoes: Mencao[],
+    ctx: { onde: string; texto: string; taskId?: number; clienteId?: number; actionTab: string }
+  ) => {
+    if (role === 'cliente') return;
+    const unicos = mencoes.filter((m, i) => m.uid !== currentUser?.id && mencoes.findIndex((x) => x.uid === m.uid) === i);
+    for (const m of unicos) {
+      await addNotification({
+        taskId: ctx.taskId,
+        clientId: ctx.clienteId,
+        clientName: clients.find((c) => c.id === ctx.clienteId)?.nome_empresa,
+        title: `${activeStaffName} marcou você`,
+        message: `${ctx.onde}: "${ctx.texto.slice(0, 100)}"`,
+        type: 'comment_added',
+        targetRoles: [],
+        targetUids: [m.uid],
+        targetClientId: ctx.clienteId,
+        actionTab: m.tipo === 'cliente' && ctx.actionTab === 'calendario' ? 'aprovacao' : ctx.actionTab,
+      });
+      if (!usuarios.find((u) => u.id === m.uid)?.whatsapp) continue;
+      const id = `wa_${crypto.randomUUID()}`;
+      const texto =
+        `🔔 *Portal VIC Brands*\n*${activeStaffName}* marcou você ${ctx.onde}:\n\n` +
+        `“${ctx.texto.slice(0, 400)}”\n\nVeja no portal: https://cliente.agenciavic.com.br`;
+      await setDoc(doc(db, 'avisos_whatsapp', id), {
+        id,
+        uid_destino: m.uid,
+        texto,
+        autor_uid: currentUser?.id,
+        autor_nome: activeStaffName,
+        ts: Date.now(),
+        status: 'pendente',
+      }).catch((err) => handleFirestoreError(err, OperationType.CREATE, 'avisos_whatsapp'));
+    }
+  };
+
+  // WhatsApp de alguém (só a administração grava). Guarda só os dígitos, com DDI 55 quando faltar.
+  const setWhatsapp = async (uid: string, numero: string) => {
+    if (role !== 'admin') return;
+    let digitos = numero.replace(/\D/g, '');
+    if (digitos.length === 10 || digitos.length === 11) digitos = `55${digitos}`;
+    await setDoc(doc(db, 'users', uid), { whatsapp: digitos || deleteField() }, { merge: true }).catch((err) =>
+      handleFirestoreError(err, OperationType.UPDATE, 'users')
+    );
+  };
+
   const quandoNotif = (n: AppNotification) => n.ts ?? (Number(n.id.split('_')[1]) || 0);
 
   // Lida e "limpar" valem só para quem clicou (readBy / dismissedBy guardam o uid).
@@ -2289,17 +2384,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const notifications = useMemo(
     () =>
-      rawNotifications
+      [...rawNotifications, ...notifMencoes.filter((m) => !rawNotifications.some((n) => n.id === m.id))]
         .map((n) => ({ ...n, read: (n.readBy || []).includes(myUid) }))
         // Mais recentes primeiro. Os ids agora são aleatórios: ordena pelo ts (os antigos têm o horário no id).
         .sort((a, b) => quandoNotif(b) - quandoNotif(a)),
-    [rawNotifications, myUid]
+    [rawNotifications, notifMencoes, myUid]
   );
 
   // User notifications filtered by role & tenant
   const userNotifications = useMemo(() => {
     return notifications.filter((n) => {
       if ((n.dismissedBy || []).includes(myUid)) return false;
+      // Aviso pessoal (marcação com @): só para quem foi marcado.
+      if (n.targetUids?.length) return n.targetUids.includes(myUid);
       if (role === 'cliente') {
         return n.targetRoles.includes('cliente') && n.targetClientId === currentUser?.cliente_id;
       }
@@ -2419,6 +2516,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         changeOwnPassword,
         changeAccess,
         administradores,
+        usuarios,
+        pessoasMarcaveis,
+        setWhatsapp,
         createAdmin,
         updateAdminNome,
         setAdminAtivo,
