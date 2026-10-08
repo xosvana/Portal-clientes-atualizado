@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Task, NovaDemandaDefaults, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, TaskStatus, estiloCardStatus, corTexto } from '../types';
+import { Task, TaskFormat, NovaDemandaDefaults, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, TaskStatus, estiloCardStatus, corTexto } from '../types';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { StatusConfigModal } from '../components/StatusConfigModal';
-import { FiltroStatus } from '../components/FiltroStatus';
+import { FiltroMulti } from '../components/FiltroMulti';
 import { formatarData } from '../utils/datas';
 import { ChevronLeft, ChevronRight, Plus, Palette, Pencil, Trash2, X } from 'lucide-react';
 
@@ -68,13 +68,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   const isStaff = role !== 'cliente';
 
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedClientFilter, setSelectedClientFilter] = useState<number | 'all'>(
-    role === 'cliente' ? activeClientId : preselectedClientId || 'all'
+  // Filtros com várias escolhas; lista vazia = todos.
+  const [selectedClientFilter, setSelectedClientFilter] = useState<number[]>(
+    role === 'cliente' ? [activeClientId] : preselectedClientId ? [preselectedClientId] : []
   );
-  // Vários status de uma vez; vazio = todos.
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<TaskStatus[]>([]);
   const pedeConcluidos = selectedStatusFilter.includes('concluido');
-  const [selectedFormatFilter, setSelectedFormatFilter] = useState<string>('all');
+  const [selectedFormatFilter, setSelectedFormatFilter] = useState<TaskFormat[]>([]);
   // Calendário do cliente: 0 = todos, -1 = sem calendário, id = só aquele.
   const [calFiltro, setCalFiltro] = useState<number>(0);
   // Período (listas e Kanban): datas AAAA-MM-DD, vazio = sem limite.
@@ -122,7 +122,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
   // Calendários do cliente em foco (só quando há um cliente escolhido).
-  const clienteDosCalendarios = role === 'cliente' ? activeClientId : selectedClientFilter === 'all' ? null : selectedClientFilter;
+  // Os calendários do cliente aparecem quando um cliente só está escolhido.
+  const clienteDosCalendarios = role === 'cliente' ? activeClientId : selectedClientFilter.length === 1 ? selectedClientFilter[0] : null;
   const calsDoCliente = clienteDosCalendarios ? calendarios.filter((c) => c.cliente_id === clienteDosCalendarios) : [];
   const calFiltroValido = calFiltro !== 0 && clienteDosCalendarios != null && (calFiltro === -1 || calsDoCliente.some((c) => c.id === calFiltro));
 
@@ -130,9 +131,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   const filteredTasks = tasks.filter((t) => {
     if (role === 'cliente' && (t.status === 'tarefa' || t.cliente_id !== activeClientId)) return false;
     if (role === 'equipe' && !currentTeamMember?.clientes_ids.includes(t.cliente_id)) return false;
-    if (selectedClientFilter !== 'all' && t.cliente_id !== selectedClientFilter) return false;
+    if (selectedClientFilter.length > 0 && !selectedClientFilter.includes(t.cliente_id)) return false;
     if (selectedStatusFilter.length > 0 && !selectedStatusFilter.includes(t.status)) return false;
-    if (selectedFormatFilter !== 'all' && t.formato !== selectedFormatFilter) return false;
+    if (selectedFormatFilter.length > 0 && !selectedFormatFilter.includes(t.formato)) return false;
     if (calFiltroValido) {
       const cs = t.calendarios || [];
       if (calFiltro === -1 ? cs.length > 0 : !cs.includes(calFiltro)) return false;
@@ -348,47 +349,49 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             {isStaff && (
-              <label className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <span className="text-xs text-neutral-500 font-semibold">Cliente:</span>
-                <select
-                  value={selectedClientFilter}
-                  onChange={(e) => {
-                    setSelectedClientFilter(e.target.value === 'all' ? 'all' : Number(e.target.value));
+                <FiltroMulti
+                  todos={`Todos os Clientes (${visibleClients.length})`}
+                  plural="clientes"
+                  opcoes={visibleClients.map((c) => ({ valor: c.id, rotulo: c.nome_empresa }))}
+                  valor={selectedClientFilter}
+                  onChange={(v) => {
+                    setSelectedClientFilter(v);
                     setCalFiltro(0);
                   }}
                   className={seletor}
-                >
-                  <option value="all">Todos os Clientes ({visibleClients.length})</option>
-                  {visibleClients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome_empresa}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                />
+              </div>
             )}
 
             <div className="flex items-center gap-1.5">
               <span className="text-xs text-neutral-500 font-semibold">Status:</span>
-              <FiltroStatus
-                opcoes={ORDEM_STATUS.filter((k) => role !== 'cliente' || STATUS_META[k].isClientVisible)}
+              <FiltroMulti
+                todos="Todos os Status"
+                plural="status"
+                opcoes={ORDEM_STATUS.filter((k) => role !== 'cliente' || STATUS_META[k].isClientVisible).map((k) => ({
+                  valor: k,
+                  rotulo: STATUS_META[k].label,
+                  cor: STATUS_META[k].color,
+                }))}
                 valor={selectedStatusFilter}
                 onChange={setSelectedStatusFilter}
                 className={seletor}
               />
             </div>
 
-            <label className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5">
               <span className="text-xs text-neutral-500 font-semibold">Formato:</span>
-              <select value={selectedFormatFilter} onChange={(e) => setSelectedFormatFilter(e.target.value)} className={seletor}>
-                <option value="all">Todos os Formatos</option>
-                {Object.entries(FORMAT_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <FiltroMulti
+                todos="Todos os Formatos"
+                plural="formatos"
+                opcoes={(Object.entries(FORMAT_LABELS) as [TaskFormat, string][]).map(([k, v]) => ({ valor: k, rotulo: v }))}
+                valor={selectedFormatFilter}
+                onChange={setSelectedFormatFilter}
+                className={seletor}
+              />
+            </div>
 
             {/* Data: nas grades, ir para um dia; nas listas e no Kanban, um período */}
             {ehGrade ? (
