@@ -5,6 +5,7 @@ import { AcoesDemanda } from './AcoesDemanda';
 import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, corTexto, NovaDemandaDefaults } from '../types';
 import { FileUploader } from './FileUploader';
 import { CampoMencao, TextoComMencoes, mencoesNoTexto } from './CampoMencao';
+import { EditavelComLinks, TextoComLinks } from './TextoComLinks';
 import { VisualizadorArquivo, ArquivoVisualizavel, tipoVisualizacao } from './VisualizadorArquivo';
 import { compressImageFile } from '../utils/fileUpload';
 import {
@@ -522,21 +523,31 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                         <div className="min-w-0 space-y-1">
                           {slides.length > 1 && <span className="text-[10px] font-black text-neutral-400">#{idx + 1}</span>}
                           {isAdminRole ? (
-                            <TextoAuto
-                              placeholder="Escreva aqui. Para pôr uma imagem: arraste, cole (Ctrl+V) ou use o ícone."
-                              value={slide.texto || ''}
-                              onChange={(e) => handleUpdateSlide(idx, 'texto', e.target.value)}
-                              onPaste={(e) => {
-                                const f = imagemDoEvento(e.clipboardData.items, e.clipboardData.files);
-                                if (f) {
-                                  e.preventDefault();
-                                  imagemNoItem(idx, f);
-                                }
-                              }}
-                              className="w-full text-xs bg-white border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                            // Com link no texto: mostra o link clicável; clicar no resto volta a editar.
+                            <EditavelComLinks
+                              valor={slide.texto || ''}
+                              className="w-full text-xs bg-white border border-neutral-300 rounded-xl p-2.5 text-neutral-800 leading-relaxed"
+                              renderEditor={({ autoFocus, onFocus, onBlur }) => (
+                                <TextoAuto
+                                  autoFocus={autoFocus}
+                                  onFocus={onFocus}
+                                  onBlur={onBlur}
+                                  placeholder="Escreva aqui. Para pôr uma imagem: arraste, cole (Ctrl+V) ou use o ícone."
+                                  value={slide.texto || ''}
+                                  onChange={(e) => handleUpdateSlide(idx, 'texto', e.target.value)}
+                                  onPaste={(e) => {
+                                    const f = imagemDoEvento(e.clipboardData.items, e.clipboardData.files);
+                                    if (f) {
+                                      e.preventDefault();
+                                      imagemNoItem(idx, f);
+                                    }
+                                  }}
+                                  className="w-full text-xs bg-white border border-neutral-300 rounded-xl p-2.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                                />
+                              )}
                             />
                           ) : (
-                            slide.texto && <p className="text-xs text-neutral-800 whitespace-pre-line leading-relaxed">{slide.texto}</p>
+                            slide.texto && <TextoComLinks texto={slide.texto} className="text-xs text-neutral-800 whitespace-pre-line leading-relaxed break-words" />
                           )}
                         </div>
 

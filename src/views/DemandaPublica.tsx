@@ -4,6 +4,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { ExternalLink, FileText } from 'lucide-react';
 import { db } from '../firebase';
 import { DemandaCompartilhada, FORMAT_LABELS } from '../types';
+import { comLinks } from '../components/TextoComLinks';
 
 /** Página pública de uma demanda (/d/{token}): só o conteúdo, sem comentários e sem login. */
 export const DemandaPublica: React.FC<{ token: string }> = ({ token }) => {
@@ -68,9 +69,9 @@ export const DemandaPublica: React.FC<{ token: string }> = ({ token }) => {
                   <div key={s.id || i} className="bg-white rounded-3xl border border-neutral-200 overflow-hidden">
                     {s.imagem && <img src={s.imagem} alt={s.imagem_nome || `Lâmina ${i + 1}`} className="w-full object-contain bg-neutral-100" />}
                     {s.texto && (
-                      <p className="p-4 text-sm whitespace-pre-line">
+                      <p className="p-4 text-sm whitespace-pre-line break-words">
                         <strong className="text-neutral-400 mr-1">{i + 1}.</strong>
-                        {s.texto}
+                        {comLinks(s.texto)}
                       </p>
                     )}
                   </div>

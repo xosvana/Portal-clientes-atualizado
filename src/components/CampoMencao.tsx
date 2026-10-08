@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Mencao } from '../types';
+import { comLinks } from './TextoComLinks';
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ROTULO_TIPO: Record<Mencao['tipo'], string> = { admin: 'Administração', equipe: 'Equipe', cliente: 'Cliente' };
@@ -129,7 +130,8 @@ export const CampoMencao: React.FC<Props> = ({ value, onChange, pessoas, multili
 
 /** Mostra o texto com os "@Nome" marcados em destaque. */
 export const TextoComMencoes: React.FC<{ texto: string; mencoes?: Mencao[]; className?: string }> = ({ texto, mencoes, className }) => {
-  if (!mencoes?.length) return <p className={className}>{texto}</p>;
+  // Links no texto ficam clicáveis.
+  if (!mencoes?.length) return <p className={className}>{comLinks(texto)}</p>;
   const nomes = [...new Set(mencoes.map((m) => m.nome))].sort((a, b) => b.length - a.length);
   const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const partes = texto.split(new RegExp(`(@(?:${nomes.map(escapar).join('|')}))`, 'gi'));
@@ -141,7 +143,7 @@ export const TextoComMencoes: React.FC<{ texto: string; mencoes?: Mencao[]; clas
             {parte}
           </span>
         ) : (
-          <React.Fragment key={i}>{parte}</React.Fragment>
+          <React.Fragment key={i}>{comLinks(parte)}</React.Fragment>
         )
       )}
     </p>
