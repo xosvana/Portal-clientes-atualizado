@@ -2127,11 +2127,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ['comentarios_internos', 'cliente_id'],
       ['jornada_comentarios', 'cliente_id'],
       ['relatorios', 'cliente_id'],
-      ['compartilhados', 'cliente_id'], // links públicos param de funcionar
       ['goals', 'cliente_id'],
       ['internal_tasks', 'cliente_id'],
       ['notifications', 'targetClientId'],
     ];
+    // Links públicos param de funcionar. "compartilhados" não pode ser listada (nem pela administração):
+    // apaga cada cópia pelo código guardado na demanda.
+    const comLink = await getDocs(query(collection(db, 'tasks'), where('cliente_id', '==', clientId)));
+    for (const d of comLink.docs) {
+      const token = (d.data() as Task).share_token;
+      if (token) await deleteDoc(doc(db, 'compartilhados', token));
+    }
     for (const [name, field] of porCliente) {
       const snap = await getDocs(query(collection(db, name), where(field, '==', clientId)));
       for (const d of snap.docs) await deleteDoc(d.ref);
