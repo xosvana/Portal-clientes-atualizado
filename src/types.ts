@@ -13,6 +13,13 @@ export interface Client {
   liberado: boolean;
   contato?: string;
   uid?: string; // conta de login do cliente (Firebase Authentication)
+  grupo_whatsapp?: string; // grupo do WhatsApp do cliente (id "...@g.us"): recebe os avisos de marcação públicos
+}
+
+/** Grupo do WhatsApp da agência (lista atualizada pelo robô de avisos em whatsapp/grupos). */
+export interface GrupoWhatsapp {
+  id: string;
+  nome: string;
 }
 
 export type TaskFormat = 'story' | 'post' | 'carrossel' | 'video' | 'campanha' | 'captacao' | 'midia_offline';

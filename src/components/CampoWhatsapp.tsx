@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
-/** WhatsApp da pessoa: para onde vão os avisos quando ela é marcada com @. Só a administração edita. */
+/** WhatsApp da pessoa: para marcá-la (@) nos avisos enviados aos grupos. Só a administração edita. */
 export const CampoWhatsapp: React.FC<{ uid?: string }> = ({ uid }) => {
   const { usuarios, setWhatsapp, role } = useApp();
   const atual = usuarios.find((u) => u.id === uid)?.whatsapp || '';
@@ -43,7 +43,7 @@ export const CampoWhatsapp: React.FC<{ uid?: string }> = ({ uid }) => {
         </button>
       </div>
       <p className="text-[11px] text-neutral-500">
-        {salvo ? 'Salvo.' : 'Quando for marcada com @, a pessoa recebe o aviso também por aqui. Vazio = só no portal.'}
+        {salvo ? 'Salvo.' : 'Usado para marcar a pessoa (@) nos avisos que vão para os grupos do WhatsApp. Vazio = aparece só o nome.'}
       </p>
     </div>
   );

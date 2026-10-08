@@ -521,14 +521,20 @@ describe('marcações com @', () => {
     await assertSucceeds(getDoc(doc(as('u-equipe'), 'notifications/nm')));
   });
 
-  it('fila do WhatsApp: a agência enfileira, o cliente não; só a administração lê', async () => {
-    const item = (autor: string) => ({ id: 'wa1', uid_destino: 'u-equipe', texto: 'Oi', autor_uid: autor, autor_nome: 'X', ts: 1, status: 'pendente' });
+  it('fila do WhatsApp: a agência enfileira (cliente só nos dela), o cliente não; só a administração lê', async () => {
+    const item = (autor: string, extra = {}) => ({ id: 'wa1', uids_destino: ['u-equipe'], nomes_destino: ['Bia'], destino: 'interno', texto: 'Oi', autor_uid: autor, autor_nome: 'X', ts: 1, status: 'pendente', ...extra });
     await assertSucceeds(setDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa1'), item('u-equipe')));
-    await assertFails(setDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa2'), { ...item('u-equipe'), id: 'wa2', status: 'enviado' }));
-    await assertFails(setDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa3'), { ...item('u-admin'), id: 'wa3' }));
-    await assertFails(setDoc(doc(as('u-c1'), 'avisos_whatsapp/wa4'), { ...item('u-c1'), id: 'wa4' }));
+    await assertFails(setDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa2'), item('u-equipe', { id: 'wa2', status: 'enviado' })));
+    await assertFails(setDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa3'), item('u-admin', { id: 'wa3' })));
+    await assertFails(setDoc(doc(as('u-c1'), 'avisos_whatsapp/wa4'), item('u-c1', { id: 'wa4' })));
+    // grupo de cliente: só de quem a equipe atende
+    await assertSucceeds(setDoc(doc(as('u-admin'), 'avisos_whatsapp/wa5'), item('u-admin', { id: 'wa5', destino: 'cliente', cliente_id: 2 })));
+    await assertFails(setDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa6'), item('u-equipe', { id: 'wa6', destino: 'cliente', cliente_id: 3 })));
     await assertFails(getDoc(doc(as('u-equipe'), 'avisos_whatsapp/wa1')));
     await assertSucceeds(getDoc(doc(as('u-admin'), 'avisos_whatsapp/wa1')));
     await assertSucceeds(updateDoc(doc(as('u-admin'), 'avisos_whatsapp/wa1'), { status: 'enviado' }));
+    await assertSucceeds(setDoc(doc(as('u-admin'), 'whatsapp/grupos'), { grupos: [] }));
+    await assertFails(getDoc(doc(as('u-equipe'), 'whatsapp/grupos')));
   });
+
 });

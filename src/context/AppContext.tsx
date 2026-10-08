@@ -23,6 +23,7 @@ import {
   Credencial,
   ConfigStatus,
   Mencao,
+  GrupoWhatsapp,
   STATUS_META,
   aplicarConfigStatus,
 } from '../types';
@@ -221,8 +222,10 @@ interface AppContextType {
   createTeamMember: (data: Omit<TeamMember, 'id'>, senha: string) => Promise<TeamMember>;
   updateClientInfo: (
     clientId: number,
-    data: Partial<Pick<Client, 'nome_empresa' | 'plano' | 'briefing_tipo' | 'contato'>>
+    data: Partial<Pick<Client, 'nome_empresa' | 'plano' | 'briefing_tipo' | 'contato' | 'grupo_whatsapp'>>
   ) => Promise<void>;
+  /** Grupos do WhatsApp da agência (só a administração recebe). */
+  gruposWhatsapp: GrupoWhatsapp[];
   setClientAtivo: (clientId: number, ativo: boolean) => Promise<void>;
   deleteClient: (clientId: number) => Promise<void>;
   updateTeamMemberInfo: (memberId: number, data: Partial<Pick<TeamMember, 'nome' | 'cargo'>>) => Promise<void>;
@@ -393,6 +396,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [configStatus, setConfigStatusState] = useState<ConfigStatus>({});
   const [rawNotifications, setRawNotifications] = useState<AppNotification[]>([]);
   const [notifMencoes, setNotifMencoes] = useState<AppNotification[]>([]);
+  const [gruposWhatsapp, setGruposWhatsapp] = useState<GrupoWhatsapp[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
   const resetData = () => {
@@ -412,6 +416,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCalendarios([]);
     setCredenciais([]);
     setUsuarios([]);
+    setGruposWhatsapp([]);
     setRawNotifications([]);
     setNotifMencoes([]);
     setAuditLogs([]);
@@ -599,6 +604,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubs.push(listen<InternalTask>(collection(db, 'internal_tasks'), 'internal_tasks', setInternalTasks, byIdDesc));
       unsubs.push(listen<ChecklistGoal>(collection(db, 'goals'), 'goals', setGoals, byIdDesc));
       unsubs.push(listen<Credencial>(collection(db, 'credenciais'), 'credenciais', setCredenciais));
+      unsubs.push(
+        onSnapshot(
+          doc(db, 'whatsapp', 'grupos'),
+          (snap) => setGruposWhatsapp(((snap.data()?.grupos as GrupoWhatsapp[]) || []).slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))),
+          (error) => handleFirestoreError(error, OperationType.GET, 'whatsapp')
+        )
+      );
       unsubs.push(listen<Nota>(collection(db, 'notas'), 'notas', setNotas, byTsDesc));
     } else {
       // Equipe: as próprias demandas internas, as metas e as notas destinadas a ela.
@@ -1439,6 +1451,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await avisarMencoes(newComment.mencoes || [], {
       onde: `na demanda "${targetTask.nome}"`,
       texto: newComment.texto,
+      publico: isPublic,
       taskId,
       clienteId: targetTask.cliente_id,
       actionTab: 'calendario',
@@ -1632,7 +1645,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       targetClientId: step.cliente_id,
       actionTab: 'jornada',
     });
-    await avisarMencoes(mencoes, { onde: `na etapa "${step.titulo}" da jornada`, texto: c.texto, clienteId: step.cliente_id, actionTab: 'jornada' });
+    await avisarMencoes(mencoes, { onde: `na etapa "${step.titulo}" da jornada`, texto: c.texto, publico: true, clienteId: step.cliente_id, actionTab: 'jornada' });
   };
 
   const deleteJornadaComment = async (commentId: string) => {
@@ -1704,7 +1717,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         actionTab: 'dashboard',
       });
     }
-    await avisarMencoes(mencoes, { onde: 'numa nota', texto: nota.texto, actionTab: 'dashboard' });
+    await avisarMencoes(mencoes, { onde: 'numa nota', texto: nota.texto, publico: false, actionTab: 'dashboard' });
   };
 
   const deleteNota = async (id: string) => {
@@ -2128,11 +2141,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateClientInfo = async (
     clientId: number,
-    data: Partial<Pick<Client, 'nome_empresa' | 'plano' | 'briefing_tipo' | 'contato'>>
+    data: Partial<Pick<Client, 'nome_empresa' | 'plano' | 'briefing_tipo' | 'contato' | 'grupo_whatsapp'>>
   ) => {
     const client = clients.find((c) => c.id === clientId);
     if (!client) return;
-    await setDoc(doc(db, 'clients', String(clientId)), data, { merge: true });
+    const gravar = data.grupo_whatsapp === '' ? { ...data, grupo_whatsapp: deleteField() } : data;
+    await setDoc(doc(db, 'clients', String(clientId)), gravar, { merge: true });
     if (data.nome_empresa) {
       const uid = await findUid('cliente_id', clientId, client.uid);
       if (uid) await setDoc(doc(db, 'users', uid), { nome: data.nome_empresa }, { merge: true });
@@ -2330,13 +2344,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return [...agencia.sort(porNome), ...doCliente.sort(porNome)];
   };
 
-  // Avisa cada pessoa marcada: no sininho do portal e, se ela tiver WhatsApp cadastrado, na fila de mensagens.
+  // Avisa quem foi marcado: no sininho do portal (cada um) e numa mensagem só no grupo do WhatsApp
+  // (comentário que o cliente vê → grupo do cliente; interno ou nota → grupo da equipe).
   const avisarMencoes = async (
     mencoes: Mencao[],
-    ctx: { onde: string; texto: string; taskId?: number; clienteId?: number; actionTab: string }
+    ctx: { onde: string; texto: string; publico: boolean; taskId?: number; clienteId?: number; actionTab: string }
   ) => {
     if (role === 'cliente') return;
     const unicos = mencoes.filter((m, i) => m.uid !== currentUser?.id && mencoes.findIndex((x) => x.uid === m.uid) === i);
+    if (unicos.length === 0) return;
     for (const m of unicos) {
       await addNotification({
         taskId: ctx.taskId,
@@ -2350,21 +2366,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         targetClientId: ctx.clienteId,
         actionTab: m.tipo === 'cliente' && ctx.actionTab === 'calendario' ? 'aprovacao' : ctx.actionTab,
       });
-      if (!usuarios.find((u) => u.id === m.uid)?.whatsapp) continue;
-      const id = `wa_${crypto.randomUUID()}`;
-      const texto =
-        `🔔 *Portal VIC Brands*\n*${activeStaffName}* marcou você ${ctx.onde}:\n\n` +
-        `“${ctx.texto.slice(0, 400)}”\n\nVeja no portal: https://cliente.agenciavic.com.br`;
-      await setDoc(doc(db, 'avisos_whatsapp', id), {
-        id,
-        uid_destino: m.uid,
-        texto,
-        autor_uid: currentUser?.id,
-        autor_nome: activeStaffName,
-        ts: Date.now(),
-        status: 'pendente',
-      }).catch((err) => handleFirestoreError(err, OperationType.CREATE, 'avisos_whatsapp'));
     }
+    // "{marcados}" vira @número de cada um no WhatsApp (ou o nome, para quem não tem número cadastrado).
+    const id = `wa_${crypto.randomUUID()}`;
+    const texto =
+      `🔔 *Portal VIC Brands*\n*${activeStaffName}* marcou {marcados} ${ctx.onde}:\n\n` +
+      `“${ctx.texto.slice(0, 400)}”\n\nVeja no portal: https://cliente.agenciavic.com.br`;
+    const paraCliente = ctx.publico && ctx.clienteId !== undefined;
+    await setDoc(doc(db, 'avisos_whatsapp', id), {
+      id,
+      uids_destino: unicos.map((m) => m.uid),
+      nomes_destino: unicos.map((m) => m.nome),
+      destino: paraCliente ? 'cliente' : 'interno',
+      ...(paraCliente ? { cliente_id: ctx.clienteId } : {}),
+      texto,
+      autor_uid: currentUser?.id,
+      autor_nome: activeStaffName,
+      ts: Date.now(),
+      status: 'pendente',
+    }).catch((err) => handleFirestoreError(err, OperationType.CREATE, 'avisos_whatsapp'));
   };
 
   // WhatsApp de alguém (só a administração grava). Guarda só os dígitos, com DDI 55 quando faltar.
@@ -2517,6 +2537,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         changeAccess,
         administradores,
         usuarios,
+        gruposWhatsapp,
         pessoasMarcaveis,
         setWhatsapp,
         createAdmin,

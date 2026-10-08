@@ -294,15 +294,24 @@ service cloud.firestore {
 
     // ---------- Fila de avisos por WhatsApp (marcações com @) ----------
     // A agência enfileira; o robô de envio (conta de administração) lê, envia e marca como enviado.
+    // Vai para o grupo do cliente (comentário que ele vê) ou para o grupo interno da equipe.
     match /avisos_whatsapp/{avisoId} {
       allow create: if isStaff()
-        && request.resource.data.keys().hasOnly(['id', 'uid_destino', 'texto', 'autor_uid', 'autor_nome', 'ts', 'status'])
+        && request.resource.data.keys().hasOnly(['id', 'uids_destino', 'nomes_destino', 'destino', 'cliente_id', 'texto', 'autor_uid', 'autor_nome', 'ts', 'status'])
         && request.resource.data.autor_uid == request.auth.uid
         && request.resource.data.status == 'pendente'
-        && request.resource.data.uid_destino is string
+        && request.resource.data.uids_destino is list
+        && request.resource.data.uids_destino.size() <= 20
         && request.resource.data.texto is string
-        && request.resource.data.texto.size() <= 1000;
+        && request.resource.data.texto.size() <= 1200
+        && (request.resource.data.destino == 'interno'
+            || (request.resource.data.destino == 'cliente' && staffFor(request.resource.data.cliente_id)));
       allow read, update, delete: if isAdmin();
+    }
+
+    // Lista dos grupos do WhatsApp da agência (o robô atualiza; a administração escolhe o grupo de cada cliente).
+    match /whatsapp/{doc} {
+      allow read, write: if isAdmin();
     }
 
     // ---------- Log de auditoria (só cresce) ----------

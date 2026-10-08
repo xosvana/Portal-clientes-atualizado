@@ -20,13 +20,17 @@ const labelClass = 'block text-xs font-bold uppercase tracking-wider text-neutra
 
 /** Edição do cadastro do cliente pela administração: dados, acesso e exclusão. */
 export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client: clientProp, onClose, abrirAcesso }) => {
-  const { updateClientInfo, setClientAtivo, deleteClient, clients, usuarios } = useApp();
+  const { updateClientInfo, setClientAtivo, deleteClient, clients, usuarios, gruposWhatsapp } = useApp();
   // Versão ao vivo (o login muda na hora quando a senha/login são trocados aqui).
   const client = clients.find((c) => c.id === clientProp.id) || clientProp;
   const [nome, setNome] = useState(client.nome_empresa);
   const [plano, setPlano] = useState<Client['plano']>(client.plano);
   const [briefingTipo, setBriefingTipo] = useState<'posicionamento' | 'redes'>(client.briefing_tipo || 'redes');
   const [contato, setContato] = useState(client.contato || '');
+  const [grupo, setGrupo] = useState(client.grupo_whatsapp || '');
+  // Sugestão: grupo cujo nome contém o nome do cliente (ex.: "Marketing | TORC").
+  const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const sugerido = gruposWhatsapp.find((g) => semAcento(g.nome).includes(semAcento(client.nome_empresa).split(' ')[0]));
   const [confirmacao, setConfirmacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -55,6 +59,7 @@ export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client: 
         plano,
         briefing_tipo: briefingTipo,
         contato: contato.trim() || undefined,
+        grupo_whatsapp: grupo,
       })
     );
   };
@@ -107,6 +112,31 @@ export const EditarClienteModal: React.FC<EditarClienteModalProps> = ({ client: 
           <div>
             <label className={labelClass}>E-mail de contato</label>
             <input type="email" value={contato} onChange={(e) => setContato(e.target.value)} className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass}>Grupo do WhatsApp</label>
+            <select value={grupo} onChange={(e) => setGrupo(e.target.value)} className={inputClass}>
+              <option value="">Nenhum (avisos vão para o grupo da equipe)</option>
+              {grupo && !gruposWhatsapp.some((g) => g.id === grupo) && <option value={grupo}>Grupo atual</option>}
+              {gruposWhatsapp.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.nome}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-neutral-500 mt-1">
+              {gruposWhatsapp.length === 0
+                ? 'A lista de grupos aparece quando o robô de avisos estiver ligado.'
+                : 'Quem for marcado (@) em comentários que o cliente vê é avisado neste grupo.'}
+              {!grupo && sugerido && (
+                <>
+                  {' '}
+                  <button type="button" onClick={() => setGrupo(sugerido.id)} className="font-bold text-[#ba327f] hover:underline">
+                    Usar "{sugerido.nome}"
+                  </button>
+                </>
+              )}
+            </p>
           </div>
 
           <ErroCadastro message={erro} />

@@ -2,6 +2,7 @@
   "usuario": "claude",
   "senha": "SENHA-DA-CONTA-NO-PORTAL",
   "sessao": "vic-agencia",
+  "grupo_interno": "ID-DO-GRUPO-DA-EQUIPE@g.us",
   "openwa_url": "http://localhost:2785",
   "chave_openwa": "C:\\Users\\agenc\\OpenWA\\data\\.api-key"
 }
