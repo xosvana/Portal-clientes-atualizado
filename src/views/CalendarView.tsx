@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { Task, NovaDemandaDefaults, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, TaskStatus, estiloCardStatus, corTexto } from '../types';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { StatusConfigModal } from '../components/StatusConfigModal';
+import { FiltroStatus } from '../components/FiltroStatus';
 import { formatarData } from '../utils/datas';
 import { ChevronLeft, ChevronRight, Plus, Palette, Pencil, Trash2, X } from 'lucide-react';
 
@@ -70,7 +71,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   const [selectedClientFilter, setSelectedClientFilter] = useState<number | 'all'>(
     role === 'cliente' ? activeClientId : preselectedClientId || 'all'
   );
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
+  // Vários status de uma vez; vazio = todos.
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<TaskStatus[]>([]);
+  const pedeConcluidos = selectedStatusFilter.includes('concluido');
   const [selectedFormatFilter, setSelectedFormatFilter] = useState<string>('all');
   // Calendário do cliente: 0 = todos, -1 = sem calendário, id = só aquele.
   const [calFiltro, setCalFiltro] = useState<number>(0);
@@ -128,7 +131,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
     if (role === 'cliente' && (t.status === 'tarefa' || t.cliente_id !== activeClientId)) return false;
     if (role === 'equipe' && !currentTeamMember?.clientes_ids.includes(t.cliente_id)) return false;
     if (selectedClientFilter !== 'all' && t.cliente_id !== selectedClientFilter) return false;
-    if (selectedStatusFilter !== 'all' && t.status !== selectedStatusFilter) return false;
+    if (selectedStatusFilter.length > 0 && !selectedStatusFilter.includes(t.status)) return false;
     if (selectedFormatFilter !== 'all' && t.formato !== selectedFormatFilter) return false;
     if (calFiltroValido) {
       const cs = t.calendarios || [];
@@ -142,13 +145,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   const comPeriodo = filteredTasks.filter(noPeriodo);
 
   // Concluídas ficam no arquivo "Concluídos" (a não ser que o filtro de status peça por elas).
-  const ativos = (selectedStatusFilter === 'concluido' ? comPeriodo : comPeriodo.filter((t) => t.status !== 'concluido')).sort((a, b) =>
+  const ativos = (pedeConcluidos ? comPeriodo : comPeriodo.filter((t) => t.status !== 'concluido')).sort((a, b) =>
     a.data.localeCompare(b.data)
   );
   const concluidos = comPeriodo.filter((t) => t.status === 'concluido').sort((a, b) => b.data.localeCompare(a.data));
 
   const tasksByDay: Record<string, Task[]> = {};
-  (selectedStatusFilter === 'concluido' ? filteredTasks : filteredTasks.filter((t) => t.status !== 'concluido')).forEach((t) => {
+  (pedeConcluidos ? filteredTasks : filteredTasks.filter((t) => t.status !== 'concluido')).forEach((t) => {
     (tasksByDay[t.data] ||= []).push(t);
   });
 
@@ -365,17 +368,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
               </label>
             )}
 
-            <label className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5">
               <span className="text-xs text-neutral-500 font-semibold">Status:</span>
-              <select value={selectedStatusFilter} onChange={(e) => setSelectedStatusFilter(e.target.value)} className={seletor}>
-                <option value="all">Todos os Status</option>
-                {ORDEM_STATUS.filter((k) => role !== 'cliente' || STATUS_META[k].isClientVisible).map((k) => (
-                  <option key={k} value={k}>
-                    {STATUS_META[k].label}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <FiltroStatus
+                opcoes={ORDEM_STATUS.filter((k) => role !== 'cliente' || STATUS_META[k].isClientVisible)}
+                valor={selectedStatusFilter}
+                onChange={setSelectedStatusFilter}
+                className={seletor}
+              />
+            </div>
 
             <label className="flex items-center gap-1.5">
               <span className="text-xs text-neutral-500 font-semibold">Formato:</span>
