@@ -23,6 +23,7 @@ import {
   Credencial,
   ConfigStatus,
   Mencao,
+  Midia,
   GrupoWhatsapp,
   STATUS_META,
   aplicarConfigStatus,
@@ -189,9 +190,13 @@ interface AppContextType {
     formato: TaskFormat;
     descricao: string;
     previsao_entrega?: string;
-    arquivo?: UploadedAttachment;
+    arquivos?: UploadedAttachment[];
+    imagens?: string[];
   }) => Promise<Task | undefined>;
-  addComment: (taskId: number, texto: string, isPublic?: boolean, imagem?: string, mencoes?: Mencao[]) => Promise<void>;
+  /** imagens: data URLs comprimidas; cada uma vira um documento em "midias" (quantas quiser). */
+  addComment: (taskId: number, texto: string, isPublic?: boolean, imagens?: string[], mencoes?: Mencao[]) => Promise<void>;
+  /** Imagens dos comentários de uma demanda (id → data URL). */
+  carregarMidias: (taskId: number, clienteId: number) => Promise<Record<string, string>>;
   addTaskAttachment: (taskId: number, file: UploadedAttachment) => Promise<void>;
   removeTaskAttachment: (taskId: number, attachmentId: string) => Promise<void>;
   toggleGoal: (goalId: number) => Promise<void>;
@@ -1182,6 +1187,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         handleFirestoreError(err, OperationType.DELETE, 'compartilhados')
       );
     }
+    // Imagens dos comentários (documentos à parte).
+    if (t) {
+      const midias = await getDocs(query(collection(db, 'midias'), where('cliente_id', '==', t.cliente_id), where('taskId', '==', taskId))).catch(() => null);
+      for (const d of midias?.docs || []) await deleteDoc(d.ref).catch(() => undefined);
+    }
     await Promise.all(
       internalComments
         .filter((c) => c.taskId === taskId)
@@ -1301,7 +1311,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     formato: TaskFormat;
     descricao: string;
     previsao_entrega?: string;
-    arquivo?: UploadedAttachment;
+    arquivos?: UploadedAttachment[];
+    imagens?: string[];
   }): Promise<Task | undefined> => {
     const client = clients.find((c) => c.id === data.clientId);
     if (client && !client.liberado) {
@@ -1311,6 +1322,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const todayStr = hojeLocal();
     const newId = Date.now();
+    // Imagens enviadas com o pedido: cada uma num documento próprio, ligadas ao primeiro comentário.
+    const imagensIds = data.imagens?.length ? await salvarMidias(data.imagens, data.clientId, newId, true) : [];
     const newTask: Task = {
       id: newId,
       cliente_id: data.clientId,
@@ -1323,9 +1336,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       objetivo: `Solicitado pelo cliente: ${data.descricao}`,
       previsao_entrega: data.previsao_entrega,
       slides: [],
-      arquivos: data.arquivo
-        ? [{ ...data.arquivo, autor_nome: client?.nome_empresa || activeStaffName, autor_tipo: 'cliente' as const, criado_em: agora(), ts: Date.now() }]
-        : [],
+      arquivos: (data.arquivos || []).map((a) => ({
+        ...a,
+        autor_nome: client?.nome_empresa || activeStaffName,
+        autor_tipo: 'cliente' as const,
+        criado_em: agora(),
+        ts: Date.now(),
+      })),
       comentarios: [
         {
           id: `c_${Date.now()}`,
@@ -1334,11 +1351,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           texto: `Nova solicitação enviada. Prazo desejado: ${formatarData(data.previsao_entrega) || 'A definir'}`,
           criado_em: agora(), ts: Date.now(), autor_uid: currentUser?.id,
           publico: true,
+          ...(imagensIds.length ? { imagens: imagensIds } : {}),
         },
       ],
       criado_em: todayStr,
       status_desde: Date.now(),
     };
+    if (!cabeNoDocumento(newTask)) {
+      alert(`Os arquivos passaram do limite de tamanho do pedido. Envie os maiores por um link. ${LINK_DRIVE_DICA}`);
+      return;
+    }
 
     setTasks((prev) => [newTask, ...prev]);
 
@@ -1397,32 +1419,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Sem indicação explícita, o comentário da agência nasce interno; o do cliente é sempre público.
   // imagem: data URL já comprimida (o cliente pode anexar uma imagem junto com o comentário).
-  const addComment = async (taskId: number, texto: string, isPublic: boolean = false, imagem?: string, mencoes: Mencao[] = []) => {
-    if (!texto.trim() && !imagem) return;
+  // Grava cada imagem num documento próprio e devolve os ids (para o comentário guardar só a referência).
+  const salvarMidias = async (urls: string[], clienteId: number, taskId: number, publico: boolean): Promise<string[]> => {
+    const ids: string[] = [];
+    for (const url of urls) {
+      const m: Midia = { id: `img_${crypto.randomUUID()}`, cliente_id: clienteId, taskId, publico, url, autor_uid: currentUser?.id, ts: Date.now() };
+      const ok = await setDoc(doc(db, 'midias', m.id), m)
+        .then(() => true)
+        .catch((err) => {
+          handleFirestoreError(err, OperationType.CREATE, 'midias');
+          return false;
+        });
+      if (ok) ids.push(m.id);
+    }
+    return ids;
+  };
+
+  const carregarMidias = async (taskId: number, clienteId: number): Promise<Record<string, string>> => {
+    // O cliente só pode pedir as públicas (as regras recusam a consulta sem esse filtro).
+    const filtros = [where('cliente_id', '==', clienteId), where('taskId', '==', taskId)];
+    if (role === 'cliente') filtros.push(where('publico', '==', true));
+    const snap = await getDocs(query(collection(db, 'midias'), ...filtros)).catch((err) => {
+      handleFirestoreError(err, OperationType.LIST, 'midias');
+      return null;
+    });
+    const mapa: Record<string, string> = {};
+    snap?.forEach((d) => {
+      const m = d.data() as Midia;
+      mapa[m.id] = m.url;
+    });
+    return mapa;
+  };
+
+  const addComment = async (taskId: number, texto: string, isPublic: boolean = false, imagens: string[] = [], mencoes: Mencao[] = []) => {
+    if (!texto.trim() && imagens.length === 0) return;
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
     if (role === 'cliente') isPublic = true;
+    const imagensIds = imagens.length ? await salvarMidias(imagens, targetTask.cliente_id, taskId, isPublic) : [];
 
     const newComment: TaskComment = {
       id: `c_${crypto.randomUUID()}`,
       autor_tipo: role,
       autor_nome: activeStaffName,
-      texto: texto.trim() || '(imagem)',
+      texto: texto.trim() || (imagensIds.length > 1 ? '(imagens)' : '(imagem)'),
       criado_em: agora(),
       ts: Date.now(),
       autor_uid: currentUser?.id,
       publico: isPublic,
-      ...(imagem ? { imagem } : {}),
+      ...(imagensIds.length ? { imagens: imagensIds } : {}),
       // Comentário interno não marca cliente (ele não veria o comentário).
       ...(mencoes.length ? { mencoes: isPublic ? mencoes : mencoes.filter((m) => m.tipo !== 'cliente') } : {}),
     };
 
     if (isPublic) {
-      const raw = rawTasks.find((t) => t.id === taskId);
-      if (imagem && !cabeNoDocumento({ ...raw, comentarios: [...(raw?.comentarios || []), newComment] })) {
-        alert(`Esta demanda já está no limite de tamanho. Envie a imagem por um link (Drive). ${LINK_DRIVE_DICA}`);
-        return;
-      }
       const taskRef = doc(db, 'tasks', String(taskId));
       await setDoc(taskRef, { comentarios: arrayUnion(newComment) }, { merge: true }).catch((err) =>
         handleFirestoreError(err, OperationType.UPDATE, 'tasks')
@@ -2172,6 +2222,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ['jornada', 'cliente_id'],
       ['jornada_arquivos', 'cliente_id'],
       ['comentarios_internos', 'cliente_id'],
+      ['midias', 'cliente_id'],
       ['jornada_comentarios', 'cliente_id'],
       ['relatorios', 'cliente_id'],
       ['goals', 'cliente_id'],
@@ -2512,6 +2563,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         saveConfigStatus,
         createClientRequest,
         addComment,
+        carregarMidias,
         addTaskAttachment,
         removeTaskAttachment,
         toggleGoal,

@@ -538,3 +538,32 @@ describe('marcações com @', () => {
   });
 
 });
+
+describe('imagens dos comentários (midias)', () => {
+  const midia = (id: string, cliente_id: number, publico: boolean, autor: string) => ({ id, cliente_id, taskId: 101, publico, url: 'data:image/jpeg;base64,AAAA', autor_uid: autor, ts: 1 });
+
+  it('cliente anexa quantas quiser na demanda dele (só públicas) e lê só as públicas', async () => {
+    const db = as('u-c1');
+    for (let i = 0; i < 5; i++) await assertSucceeds(setDoc(doc(db, `midias/m${i}`), midia(`m${i}`, 1, true, 'u-c1')));
+    await assertFails(setDoc(doc(db, 'midias/x1'), midia('x1', 1, false, 'u-c1')));
+    await assertFails(setDoc(doc(db, 'midias/x2'), midia('x2', 2, true, 'u-c1')));
+    await assertFails(setDoc(doc(db, 'midias/x3'), midia('x3', 1, true, 'u-admin')));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'midias/interna'), midia('interna', 1, false, 'u-admin'));
+    });
+    await assertSucceeds(getDocs(query(collection(db, 'midias'), where('cliente_id', '==', 1), where('taskId', '==', 101), where('publico', '==', true))));
+    await assertFails(getDocs(query(collection(db, 'midias'), where('cliente_id', '==', 1), where('taskId', '==', 101))));
+    await assertFails(getDoc(doc(db, 'midias/interna')));
+    await assertFails(deleteDoc(doc(db, 'midias/m0')));
+  });
+
+  it('equipe lê as do cliente dela (inclusive internas); outro cliente não', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'midias/interna'), midia('interna', 1, false, 'u-admin'));
+    });
+    await assertSucceeds(getDocs(query(collection(as('u-equipe'), 'midias'), where('cliente_id', '==', 1), where('taskId', '==', 101))));
+    await assertSucceeds(setDoc(doc(as('u-equipe'), 'midias/e1'), midia('e1', 1, false, 'u-equipe')));
+    await assertFails(getDoc(doc(as('u-c2'), 'midias/interna')));
+    await assertSucceeds(deleteDoc(doc(as('u-admin'), 'midias/interna')));
+  });
+});

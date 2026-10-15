@@ -525,7 +525,7 @@ const FERRAMENTAS = {
     const id = inteiro(a.tarefa_id, 'tarefa_id');
     const [t, nomes, internos] = await Promise.all([tarefaOuErro(env, id), nomesStatus(env), consultar(env, 'comentarios_internos', [['taskId', 'EQUAL', id]])]);
     const c = await obter(env, 'clients', t.cliente_id);
-    const coment = (x) => ({ autor: x.autor_nome, autor_tipo: x.autor_tipo, quando: x.criado_em, texto: x.texto, tem_imagem: x.imagem ? true : undefined });
+    const coment = (x) => ({ autor: x.autor_nome, autor_tipo: x.autor_tipo, quando: x.criado_em, texto: x.texto, imagens: x.imagens?.length || (x.imagem ? 1 : undefined) });
     const porTs = (x, y) => (x.ts || 0) - (y.ts || 0);
     return {
       ...tarefaResumo(t, nomes, null, hoje()),

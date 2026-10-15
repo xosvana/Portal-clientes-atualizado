@@ -23,12 +23,13 @@ type Props = {
   required?: boolean;
   /** Lista de sugestões abre para cima (campos no pé da tela). */
   paraCima?: boolean;
+  onPaste?: (e: React.ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
 };
 
 /**
  * Campo de texto que marca pessoas: digitar "@" abre a lista; ↑/↓ escolhe, Enter/Tab confirma, Esc fecha.
  */
-export const CampoMencao: React.FC<Props> = ({ value, onChange, pessoas, multilinha, rows = 2, placeholder, className, maxLength, required, paraCima }) => {
+export const CampoMencao: React.FC<Props> = ({ value, onChange, pessoas, multilinha, rows = 2, placeholder, className, maxLength, required, paraCima, onPaste }) => {
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const [busca, setBusca] = useState<{ inicio: number; termo: string } | null>(null);
   const [ativo, setAtivo] = useState(0);
@@ -87,6 +88,7 @@ export const CampoMencao: React.FC<Props> = ({ value, onChange, pessoas, multili
     required,
     className,
     onKeyDown,
+    onPaste,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       onChange(e.target.value);
       atualizarBusca(e.target.value, e.target.selectionStart ?? e.target.value.length);

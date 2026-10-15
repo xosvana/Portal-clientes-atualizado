@@ -39,7 +39,9 @@ export const RequestsView: React.FC<RequestsViewProps> = ({ onSelectTask }) => {
   const [formato, setFormato] = useState<TaskFormat>('post');
   const [descricao, setDescricao] = useState('');
   const [previsaoEntrega, setPrevisaoEntrega] = useState('');
-  const [uploadedAttachment, setUploadedAttachment] = useState<UploadedAttachment | null>(null);
+  // Quantos anexos quiser: imagens vão à parte (sem limite); documentos ficam no pedido.
+  const [imagens, setImagens] = useState<{ nome: string; url: string }[]>([]);
+  const [documentos, setDocumentos] = useState<UploadedAttachment[]>([]);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Filter requests with strict hierarchy isolation
@@ -67,13 +69,15 @@ export const RequestsView: React.FC<RequestsViewProps> = ({ onSelectTask }) => {
       formato,
       descricao,
       previsao_entrega: previsaoEntrega || undefined,
-      arquivo: uploadedAttachment || undefined,
+      imagens: imagens.map((i) => i.url),
+      arquivos: documentos,
     });
 
     setNome('');
     setDescricao('');
     setPrevisaoEntrega('');
-    setUploadedAttachment(null);
+    setImagens([]);
+    setDocumentos([]);
     setSuccessMessage('Solicitação enviada com sucesso! Ela entrou na fila de triagem da agência.');
     setTimeout(() => setSuccessMessage(null), 5000);
   };
@@ -205,40 +209,63 @@ export const RequestsView: React.FC<RequestsViewProps> = ({ onSelectTask }) => {
                 <label className="block text-xs font-bold uppercase tracking-wider text-neutral-500 mb-1">
                   Anexo de Referência / Briefing (Opcional)
                 </label>
-                {uploadedAttachment ? (
-                  <div className="flex items-center justify-between p-2 bg-neutral-100 border border-neutral-300 rounded-xl">
+                {imagens.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {imagens.map((img, i) => (
+                      <span key={i} className="relative">
+                        <img src={img.url} alt={img.nome} title={img.nome} className="h-14 w-14 object-cover rounded-lg border border-neutral-300" />
+                        <button
+                          type="button"
+                          onClick={() => setImagens((l) => l.filter((_, j) => j !== i))}
+                          className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] leading-none flex items-center justify-center"
+                          title="Remover esta imagem"
+                          aria-label={`Remover ${img.nome}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {documentos.map((d, i) => (
+                  <div key={d.id} className="flex items-center justify-between p-2 mb-1.5 bg-neutral-100 border border-neutral-300 rounded-xl">
                     <div className="flex items-center gap-1.5 truncate">
                       <Paperclip className="w-3.5 h-3.5 text-[#0025ff] shrink-0" />
-                      <span className="text-xs font-bold text-neutral-800 truncate">
-                        {uploadedAttachment.nome}
-                      </span>
+                      <span className="text-xs font-bold text-neutral-800 truncate">{d.nome}</span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setUploadedAttachment(null)}
+                      onClick={() => setDocumentos((l) => l.filter((_, j) => j !== i))}
                       className="text-[11px] font-bold text-rose-500 hover:underline shrink-0 ml-2"
                     >
                       Remover
                     </button>
                   </div>
-                ) : (
-                  <FileUploader
-                    compact
-                    label=""
-                    helperText="Foto ou doc"
-                    buttonText="Anexar Arquivo ou Foto"
-                    onFileUploaded={(f) => {
-                      setUploadedAttachment({
-                        id: `att_${Date.now()}`,
-                        nome: f.nome,
-                        url: f.url,
-                        tamanho: f.tamanho,
-                        tipo_mime: f.tipo_mime,
-                        criado_em: hojeLocal(),
-                      });
-                    }}
-                  />
-                )}
+                ))}
+                <FileUploader
+                  compact
+                  multiple
+                  label=""
+                  helperText="Fotos ou docs"
+                  buttonText={imagens.length || documentos.length ? 'Anexar mais' : 'Anexar Arquivos ou Fotos'}
+                  onFileUploaded={(f) => {
+                    if (f.url.startsWith('data:image/')) {
+                      setImagens((l) => [...l, { nome: f.nome, url: f.url }]);
+                    } else {
+                      setDocumentos((l) => [
+                        ...l,
+                        {
+                          id: `att_${crypto.randomUUID()}`,
+                          nome: f.nome,
+                          url: f.url,
+                          tamanho: f.tamanho,
+                          tipo_mime: f.tipo_mime,
+                          criado_em: hojeLocal(),
+                        },
+                      ]);
+                    }
+                  }}
+                />
               </div>
             </div>
 

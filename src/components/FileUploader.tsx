@@ -10,6 +10,8 @@ interface FileUploaderProps {
   helperText?: string;
   buttonText?: string;
   compact?: boolean;
+  /** Aceita vários arquivos de uma vez (cada um chama onFileUploaded). */
+  multiple?: boolean;
 }
 
 export const FileUploader: React.FC<FileUploaderProps> = ({
@@ -20,6 +22,7 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
   helperText = 'imagens (comprimidas automaticamente) ou PDF/docs até 500 KB. Maior que isso: link do Drive.',
   buttonText = 'Selecionar do Computador',
   compact = false,
+  multiple = false,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -59,12 +62,16 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
     }
   };
 
+  const processarLista = async (files: FileList | null) => {
+    if (!files || !files[0]) return;
+    const lista = multiple ? Array.from(files) : [files[0]];
+    for (const f of lista) await handleProcessFile(f);
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleProcessFile(e.dataTransfer.files[0]);
-    }
+    processarLista(e.dataTransfer.files);
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -83,12 +90,9 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
           ref={inputRef}
           type="file"
           accept={accept}
+          multiple={multiple}
           className="hidden"
-          onChange={(e) => {
-            if (e.target.files && e.target.files[0]) {
-              handleProcessFile(e.target.files[0]);
-            }
-          }}
+          onChange={(e) => processarLista(e.target.files)}
         />
         <button
           type="button"
@@ -133,12 +137,9 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
           ref={inputRef}
           type="file"
           accept={accept}
+          multiple={multiple}
           className="hidden"
-          onChange={(e) => {
-            if (e.target.files && e.target.files[0]) {
-              handleProcessFile(e.target.files[0]);
-            }
-          }}
+          onChange={(e) => processarLista(e.target.files)}
         />
 
         <div className="flex flex-col items-center justify-center gap-1.5">

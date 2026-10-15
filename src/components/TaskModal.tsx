@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { AcoesDemanda } from './AcoesDemanda';
@@ -102,6 +102,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
     shareTask,
     revokeShare,
     pessoasMarcaveis,
+    carregarMidias,
   } = useApp();
 
   // Versão sempre atualizada da demanda (comentários e anexos chegam em tempo real).
@@ -121,7 +122,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
   const [slides, setSlides] = useState(task?.slides || []);
   const [cals, setCals] = useState<number[]>(task?.calendarios || defaults?.calendarios || []);
   const [newCommentText, setNewCommentText] = useState('');
-  const [comentarioImagem, setComentarioImagem] = useState<string | null>(null);
+  // Imagens a anexar no próximo comentário (quantas quiser; cada uma é guardada à parte).
+  const [comentarioImagens, setComentarioImagens] = useState<string[]>([]);
+  const [lendoImagens, setLendoImagens] = useState(false);
+  // Imagens já anexadas nos comentários (id → imagem), carregadas ao abrir a demanda.
+  const [midias, setMidias] = useState<Record<string, string>>({});
   const [salvando, setSalvando] = useState(false);
   // Comentário da agência nasce interno; marcar a caixa torna visível para o cliente.
   const [isCommentPublic, setIsCommentPublic] = useState(false);
@@ -223,28 +228,47 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
 
   const handleAddCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!task || (!newCommentText.trim() && !comentarioImagem)) return;
+    if (!task || (!newCommentText.trim() && comentarioImagens.length === 0)) return;
 
     const publico = isClientRole ? true : isCommentPublic;
     // Comentário interno só marca gente da agência (o cliente não o veria).
     const marcaveis = pessoasMarcaveis(publico ? task.cliente_id : null);
-    await addComment(task.id, newCommentText, publico, comentarioImagem || undefined, mencoesNoTexto(newCommentText, marcaveis));
+    const imagens = comentarioImagens;
     setNewCommentText('');
-    setComentarioImagem(null);
+    setComentarioImagens([]);
+    await addComment(task.id, newCommentText, publico, imagens, mencoesNoTexto(newCommentText, marcaveis));
   };
 
-  const escolherImagemComentario = async (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      alert('Envie uma imagem (JPG ou PNG). Para outros arquivos, use um link do Google Drive no comentário.');
-      return;
+  // Várias imagens de uma vez (escolhidas, arrastadas ou coladas); cada uma é comprimida.
+  const escolherImagensComentario = async (files?: FileList | File[] | null) => {
+    const lista = Array.from(files || []);
+    if (lista.length === 0) return;
+    const naoImagens = lista.filter((f) => !f.type.startsWith('image/'));
+    if (naoImagens.length) alert('Só imagens (JPG, PNG ou WEBP). Para outros arquivos, use um link do Google Drive no comentário.');
+    setLendoImagens(true);
+    for (const file of lista.filter((f) => f.type.startsWith('image/'))) {
+      try {
+        const url = await compressImageFile(file);
+        setComentarioImagens((atuais) => [...atuais, url]);
+      } catch {
+        alert(`Não foi possível ler a imagem "${file.name}". Tente outra.`);
+      }
     }
-    try {
-      setComentarioImagem(await compressImageFile(file));
-    } catch {
-      alert('Não foi possível ler essa imagem. Tente outra.');
-    }
+    setLendoImagens(false);
   };
+
+  // Busca as imagens dos comentários que ainda não foram carregadas.
+  const idsImagens = (task?.comentarios || []).flatMap((c) => c.imagens || []);
+  const faltamImagens = idsImagens.some((id) => !(id in midias));
+  useEffect(() => {
+    if (!task || !faltamImagens) return;
+    let ativo = true;
+    carregarMidias(task.id, task.cliente_id).then((m) => ativo && setMidias((atual) => ({ ...atual, ...m })));
+    return () => {
+      ativo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [task?.id, idsImagens.join(',')]);
 
   const currentClient = clients.find((c) => c.id === clientId) || clients[0];
   const statusInfo = STATUS_META[status] || STATUS_META.tarefa;
@@ -690,8 +714,26 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                               )}
                             </span>
                           </div>
-                          {!(comm.imagem && comm.texto === '(imagem)') && (
+                          {!((comm.imagem || comm.imagens?.length) && (comm.texto === '(imagem)' || comm.texto === '(imagens)')) && (
                             <TextoComMencoes texto={comm.texto} mencoes={comm.mencoes} className="text-neutral-700 leading-snug whitespace-pre-line break-words" />
+                          )}
+                          {!!comm.imagens?.length && (
+                            <div className="mt-1 flex flex-wrap gap-1.5">
+                              {comm.imagens.map((id, i) =>
+                                midias[id] ? (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    onClick={() => setVendo({ nome: `Imagem ${i + 1} de ${comm.autor_nome}`, url: midias[id] })}
+                                    title="Ver ampliada"
+                                  >
+                                    <img src={midias[id]} alt={`Imagem ${i + 1} de ${comm.autor_nome}`} className="h-20 w-20 object-cover rounded-lg border border-neutral-200 bg-white cursor-zoom-in" />
+                                  </button>
+                                ) : (
+                                  <span key={id} className="h-20 w-20 rounded-lg border border-neutral-200 bg-neutral-100 animate-pulse" />
+                                )
+                              )}
+                            </div>
                           )}
                           {comm.imagem && (
                             <button type="button" onClick={() => setVendo({ nome: `Imagem de ${comm.autor_nome}`, url: comm.imagem! })} title="Ver ampliada">
@@ -710,36 +752,55 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                         placeholder={isClientRole ? 'Escrever um comentário...' : 'Escrever um comentário... (@ para marcar)'}
                         value={newCommentText}
                         onChange={setNewCommentText}
+                        onPaste={(e) => {
+                          const imgs = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
+                          if (imgs.length) {
+                            e.preventDefault();
+                            escolherImagensComentario(imgs);
+                          }
+                        }}
                         pessoas={task ? pessoasMarcaveis(isClientRole || isCommentPublic ? task.cliente_id : null) : []}
                         className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                       />
-                      <label className="flex items-center px-2.5 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-600 cursor-pointer shrink-0" title="Anexar imagem ao comentário">
+                      <label className="flex items-center px-2.5 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-600 cursor-pointer shrink-0" title="Anexar imagens ao comentário (pode escolher várias)">
                         <ImageIcon className="w-3.5 h-3.5" />
                         <input
                           type="file"
+                          multiple
                           accept="image/png,image/jpeg,image/webp"
                           className="hidden"
                           onChange={(e) => {
-                            escolherImagemComentario(e.target.files?.[0]);
+                            escolherImagensComentario(e.target.files);
                             e.target.value = '';
                           }}
                         />
                       </label>
                       <button
                         type="submit"
-                        disabled={!newCommentText.trim() && !comentarioImagem}
+                        disabled={lendoImagens || (!newCommentText.trim() && comentarioImagens.length === 0)}
                         className="bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] px-3 rounded-xl disabled:opacity-40 shrink-0"
                         aria-label="Enviar comentário"
                       >
                         <Send className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    {comentarioImagem && (
-                      <div className="flex items-center gap-2">
-                        <img src={comentarioImagem} alt="Imagem a enviar" className="h-12 rounded-lg border border-neutral-200" />
-                        <button type="button" onClick={() => setComentarioImagem(null)} className="text-[11px] font-bold text-rose-600 hover:underline">
-                          Remover imagem
-                        </button>
+                    {(comentarioImagens.length > 0 || lendoImagens) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {comentarioImagens.map((url, i) => (
+                          <span key={i} className="relative">
+                            <img src={url} alt={`Imagem ${i + 1} a enviar`} className="h-12 w-12 object-cover rounded-lg border border-neutral-200" />
+                            <button
+                              type="button"
+                              onClick={() => setComentarioImagens((l) => l.filter((_, j) => j !== i))}
+                              className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center"
+                              title="Remover esta imagem"
+                              aria-label={`Remover imagem ${i + 1}`}
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </span>
+                        ))}
+                        {lendoImagens && <span className="text-[11px] text-neutral-500">Preparando imagens…</span>}
                       </div>
                     )}
                     {!isClientRole && (

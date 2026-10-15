@@ -64,11 +64,23 @@ export interface TaskComment {
   criado_em: string;
   ts?: number; // momento da criação (ms), usado para ordenar
   publico: boolean;
-  imagem?: string; // data URL comprimida anexada ao comentário (ex.: o cliente mostrando um ajuste)
+  imagem?: string; // (comentários antigos) uma imagem dentro do próprio comentário
+  imagens?: string[]; // ids das imagens anexadas, cada uma guardada à parte em "midias"
   // Nos comentários guardados em coleções próprias ("comentarios_internos", "jornada_comentarios").
   taskId?: number;
   stepId?: number;
   cliente_id?: number;
+}
+
+/** Imagem anexada a um comentário, guardada num documento próprio (assim não há limite de quantidade). */
+export interface Midia {
+  id: string;
+  cliente_id: number;
+  taskId: number;
+  publico: boolean; // false = de comentário interno (o cliente não vê)
+  url: string; // data URL comprimida
+  autor_uid?: string;
+  ts: number;
 }
 
 export interface UploadedAttachment {

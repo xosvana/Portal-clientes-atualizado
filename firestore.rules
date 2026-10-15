@@ -169,6 +169,21 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // ---------- Imagens dos comentários (uma por documento, sem limite de quantidade) ----------
+    // As de comentário interno (publico == false) o cliente não lê.
+    match /midias/{midiaId} {
+      allow read: if staffFor(resource.data.cliente_id)
+        || (ownsClient(resource.data.cliente_id) && resource.data.publico == true);
+      allow create: if request.resource.data.autor_uid == request.auth.uid
+        && request.resource.data.url is string
+        && request.resource.data.url.size() < 1000000
+        && (staffFor(request.resource.data.cliente_id)
+            || (ownsClient(request.resource.data.cliente_id) && request.resource.data.publico == true));
+      allow update: if false;
+      allow delete: if isAdmin()
+        || (staffFor(resource.data.cliente_id) && resource.data.autor_uid == request.auth.uid);
+    }
+
     // ---------- Comentários internos (nunca chegam ao cliente) ----------
     match /comentarios_internos/{commentId} {
       allow read: if staffFor(resource.data.cliente_id);
