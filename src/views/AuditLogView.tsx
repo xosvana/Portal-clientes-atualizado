@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { AuditActionType, AuditLogEntry } from '../types';
+import { AuditActionType, AuditLogEntry, Task, estaAtrasada } from '../types';
 import { FiltroMulti } from '../components/FiltroMulti';
 import { hojeLocal } from '../utils/datas';
 import {
@@ -29,7 +29,14 @@ interface AuditLogViewProps {
 
 export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId, onOpenTaskById }) => {
   const { auditLogs, clients, role, activeClientId, currentClient, tasks } = useApp();
-  const idsDemandas = useMemo(() => new Set(tasks.map((t) => t.id)), [tasks]);
+  const demandasPorId = useMemo(() => new Map<number, Task>(tasks.map((t) => [t.id, t])), [tasks]);
+  // Demanda do registro está atrasada hoje? (mesmo critério do Painel e do Kanban)
+  const hoje = hojeLocal(new Date());
+  const atrasadaDoLog = (log: AuditLogEntry) => {
+    const t = log.taskId != null ? demandasPorId.get(log.taskId) : undefined;
+    return t && estaAtrasada(t, hoje) ? t : undefined;
+  };
+  const [soAtrasadas, setSoAtrasadas] = useState(false);
 
   const [selectedClientId, setSelectedClientId] = useState<number | 'all'>(
     role === 'cliente' ? activeClientId : preselectedClientId || 'all'
@@ -87,6 +94,8 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId,
         if (!dia || (de && dia < de) || (ate && dia > ate)) return false;
       }
 
+      if (soAtrasadas && !atrasadaDoLog(log)) return false;
+
       // Search term filter
       if (searchTerm.trim()) {
         const query = searchTerm.toLowerCase();
@@ -103,7 +112,7 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId,
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auditLogs, role, activeClientId, selectedClientId, selectedAction, searchTerm, pessoas, de, ate]);
+  }, [auditLogs, role, activeClientId, selectedClientId, selectedAction, searchTerm, pessoas, de, ate, soAtrasadas, demandasPorId, hoje]);
 
   // Metrics
   const stats = useMemo(() => {
@@ -352,13 +361,24 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId,
               {rotulo}
             </button>
           ))}
-          {(de || ate || pessoas.length > 0) && (
+          <button
+            type="button"
+            onClick={() => setSoAtrasadas((v) => !v)}
+            aria-pressed={soAtrasadas}
+            className={`px-2.5 py-1 rounded-full border font-bold ${
+              soAtrasadas ? 'bg-red-600 border-red-600 text-white' : 'border-red-300 text-red-700 hover:bg-red-50'
+            }`}
+          >
+            ⏰ Só atrasadas
+          </button>
+          {(de || ate || pessoas.length > 0 || soAtrasadas) && (
             <button
               type="button"
               onClick={() => {
                 setDe('');
                 setAte('');
                 setPessoas([]);
+                setSoAtrasadas(false);
               }}
               className="font-bold text-[#ba327f] hover:underline ml-1"
             >
@@ -397,8 +417,9 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId,
               const badge = getActionBadge(log.action);
               const IconComponent = badge.icon;
               // Clicar abre a demanda, se o registro for de uma e ela ainda existir.
-              const abrivel = !!onOpenTaskById && log.taskId != null && idsDemandas.has(log.taskId);
+              const abrivel = !!onOpenTaskById && log.taskId != null && demandasPorId.has(log.taskId);
               const abrir = () => abrivel && onOpenTaskById!(log.taskId!);
+              const atrasada = atrasadaDoLog(log);
 
               return (
                 <div
@@ -450,6 +471,15 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId,
                         {log.taskName && (
                           <span className={`text-[11px] font-semibold text-[#0025ff] bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100 truncate max-w-xs ${abrivel ? 'underline-offset-2 hover:underline' : ''}`}>
                             📌 {log.taskName}
+                          </span>
+                        )}
+
+                        {atrasada && (
+                          <span
+                            title="A data da demanda já passou e ela ainda depende da agência"
+                            className="text-[10px] font-black uppercase tracking-wide text-red-700 bg-red-100 px-2 py-0.5 rounded-full border border-red-200"
+                          >
+                            ⏰ Atrasada · {atrasada.data.split('-').reverse().slice(0, 2).join('/')}
                           </span>
                         )}
                       </div>
