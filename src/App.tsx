@@ -215,7 +215,7 @@ const AppContent: React.FC = () => {
         {currentTab === 'equipe' && <TeamView />}
 
         {currentTab === 'auditoria' && (
-          <AuditLogView preselectedClientId={calendarClientFilter} />
+          <AuditLogView preselectedClientId={calendarClientFilter} onOpenTaskById={handleOpenTaskById} />
         )}
       </main>
 

@@ -23,10 +23,13 @@ import {
 
 interface AuditLogViewProps {
   preselectedClientId?: number | null;
+  /** Abre a demanda do registro (quando ela ainda existe). */
+  onOpenTaskById?: (taskId: number) => void;
 }
 
-export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId }) => {
-  const { auditLogs, clients, role, activeClientId, currentClient } = useApp();
+export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId, onOpenTaskById }) => {
+  const { auditLogs, clients, role, activeClientId, currentClient, tasks } = useApp();
+  const idsDemandas = useMemo(() => new Set(tasks.map((t) => t.id)), [tasks]);
 
   const [selectedClientId, setSelectedClientId] = useState<number | 'all'>(
     role === 'cliente' ? activeClientId : preselectedClientId || 'all'
@@ -393,11 +396,32 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId 
             {filteredLogs.map((log) => {
               const badge = getActionBadge(log.action);
               const IconComponent = badge.icon;
+              // Clicar abre a demanda, se o registro for de uma e ela ainda existir.
+              const abrivel = !!onOpenTaskById && log.taskId != null && idsDemandas.has(log.taskId);
+              const abrir = () => abrivel && onOpenTaskById!(log.taskId!);
 
               return (
                 <div
                   key={log.id}
-                  className="p-4 rounded-2xl border border-neutral-200 bg-neutral-50/70 hover:bg-neutral-50 transition-all flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                  {...(abrivel
+                    ? {
+                        role: 'button',
+                        tabIndex: 0,
+                        title: 'Abrir demanda',
+                        onClick: abrir,
+                        onKeyDown: (e: React.KeyboardEvent) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            abrir();
+                          }
+                        },
+                      }
+                    : {})}
+                  className={`p-4 rounded-2xl border border-neutral-200 bg-neutral-50/70 transition-all flex flex-col sm:flex-row sm:items-start justify-between gap-4 ${
+                    abrivel
+                      ? 'cursor-pointer hover:bg-white hover:border-[#cfd53f] hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[#cfd53f]'
+                      : 'hover:bg-neutral-50'
+                  }`}
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
                     {/* Event Icon */}
@@ -424,7 +448,7 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId 
                         )}
 
                         {log.taskName && (
-                          <span className="text-[11px] font-semibold text-[#0025ff] bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100 truncate max-w-xs">
+                          <span className={`text-[11px] font-semibold text-[#0025ff] bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100 truncate max-w-xs ${abrivel ? 'underline-offset-2 hover:underline' : ''}`}>
                             📌 {log.taskName}
                           </span>
                         )}
