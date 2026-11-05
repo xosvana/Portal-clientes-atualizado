@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { AuditActionType, AuditLogEntry } from '../types';
+import { FiltroMulti } from '../components/FiltroMulti';
+import { hojeLocal } from '../utils/datas';
 import {
   History,
   CheckCircle2,
@@ -31,6 +33,24 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId 
   );
   const [selectedAction, setSelectedAction] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  // Quem fez (nomes da agência; vazio = todos) e período (AAAA-MM-DD, vazio = sem limite).
+  const [pessoas, setPessoas] = useState<string[]>([]);
+  const [de, setDe] = useState('');
+  const [ate, setAte] = useState('');
+
+  // Pessoas da agência que aparecem no log (o registro guarda o nome de quem fez).
+  const pessoasNoLog = useMemo(
+    () =>
+      [...new Set(auditLogs.filter((l) => l.actorRole !== 'cliente' && l.actorName).map((l) => l.actorName))].sort((a, b) =>
+        a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })
+      ),
+    [auditLogs]
+  );
+  const CLIENTES = '__clientes__';
+  const diaDoLog = (log: AuditLogEntry) => {
+    const d = new Date(log.timestamp);
+    return isNaN(d.getTime()) ? '' : hojeLocal(d);
+  };
 
   // Filter logs based on role isolation and user selections
   const filteredLogs = useMemo(() => {
@@ -52,6 +72,18 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId 
         if (selectedAction === 'workflow_change' && log.action !== 'workflow_change') return false;
       }
 
+      // Quem fez
+      if (pessoas.length > 0) {
+        const doCliente = log.actorRole === 'cliente';
+        if (!(doCliente ? pessoas.includes(CLIENTES) : pessoas.includes(log.actorName))) return false;
+      }
+
+      // Período (dia local do registro)
+      if (de || ate) {
+        const dia = diaDoLog(log);
+        if (!dia || (de && dia < de) || (ate && dia > ate)) return false;
+      }
+
       // Search term filter
       if (searchTerm.trim()) {
         const query = searchTerm.toLowerCase();
@@ -67,7 +99,8 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId 
 
       return true;
     });
-  }, [auditLogs, role, activeClientId, selectedClientId, selectedAction, searchTerm]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auditLogs, role, activeClientId, selectedClientId, selectedAction, searchTerm, pessoas, de, ate]);
 
   // Metrics
   const stats = useMemo(() => {
@@ -249,6 +282,21 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId 
             </select>
           </div>
 
+          {/* Quem fez (só para a agência) */}
+          {role !== 'cliente' && (
+            <div className="flex items-center gap-2">
+              <User className="w-4 h-4 text-neutral-400 shrink-0" />
+              <FiltroMulti
+                todos="Todas as pessoas"
+                plural="pessoas"
+                opcoes={[...pessoasNoLog.map((n) => ({ valor: n, rotulo: n })), { valor: CLIENTES, rotulo: 'Clientes (qualquer um)' }]}
+                valor={pessoas}
+                onChange={setPessoas}
+                className="text-xs font-semibold bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+              />
+            </div>
+          )}
+
           {/* Search Box */}
           <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-2.5" />
@@ -260,6 +308,60 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId 
               className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl pl-9 pr-3 py-2 text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
             />
           </div>
+        </div>
+
+        {/* Período */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Clock className="w-4 h-4 text-neutral-400 shrink-0" />
+          <span className="font-semibold text-neutral-500">De</span>
+          <input
+            type="date"
+            value={de}
+            max={ate || undefined}
+            onChange={(e) => setDe(e.target.value)}
+            className="bg-neutral-50 border border-neutral-300 rounded-xl px-2.5 py-1.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+          />
+          <span className="font-semibold text-neutral-500">até</span>
+          <input
+            type="date"
+            value={ate}
+            min={de || undefined}
+            onChange={(e) => setAte(e.target.value)}
+            className="bg-neutral-50 border border-neutral-300 rounded-xl px-2.5 py-1.5 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+          />
+          {[
+            ['Hoje', 0],
+            ['7 dias', 6],
+            ['30 dias', 29],
+          ].map(([rotulo, dias]) => (
+            <button
+              key={rotulo as string}
+              type="button"
+              onClick={() => {
+                const hoje = new Date();
+                const ini = new Date();
+                ini.setDate(hoje.getDate() - (dias as number));
+                setDe(hojeLocal(ini));
+                setAte(hojeLocal(hoje));
+              }}
+              className="px-2.5 py-1 rounded-full border border-neutral-300 font-bold text-neutral-600 hover:bg-neutral-100"
+            >
+              {rotulo}
+            </button>
+          ))}
+          {(de || ate || pessoas.length > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                setDe('');
+                setAte('');
+                setPessoas([]);
+              }}
+              className="font-bold text-[#ba327f] hover:underline ml-1"
+            >
+              Limpar filtros
+            </button>
+          )}
         </div>
       </div>
 
