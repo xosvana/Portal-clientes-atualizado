@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Task, TaskFormat, NovaDemandaDefaults, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, TaskStatus, estiloCardStatus, corTexto } from '../types';
+import { Task, TaskFormat, NovaDemandaDefaults, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, TaskStatus, estiloCardStatus, corTexto, estaAtrasada } from '../types';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { StatusConfigModal } from '../components/StatusConfigModal';
 import { FiltroMulti } from '../components/FiltroMulti';
@@ -80,6 +80,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   // Período (listas e Kanban): datas AAAA-MM-DD, vazio = sem limite.
   const [de, setDe] = useState('');
   const [ate, setAte] = useState('');
+  // Mostrar só as atrasadas (data passou e ainda depende da agência).
+  const [soAtrasadas, setSoAtrasadas] = useState(false);
   const [viewMode, setViewModeState] = useState<ViewMode>(initialViewMode || lerVisao() || 'month');
   const [configAberta, setConfigAberta] = useState(false);
   // Seleção para ações em lote (Lista e Concluídos)
@@ -127,8 +129,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   const calsDoCliente = clienteDosCalendarios ? calendarios.filter((c) => c.cliente_id === clienteDosCalendarios) : [];
   const calFiltroValido = calFiltro !== 0 && clienteDosCalendarios != null && (calFiltro === -1 || calsDoCliente.some((c) => c.id === calFiltro));
 
+  const hojeKey = toKey(new Date());
+  const atrasada = (t: Task) => estaAtrasada(t, hojeKey);
+
   // Filtros comuns a todas as visões
-  const filteredTasks = tasks.filter((t) => {
+  const tarefasFiltradas = tasks.filter((t) => {
     if (role === 'cliente' && (t.status === 'tarefa' || t.cliente_id !== activeClientId)) return false;
     if (role === 'equipe' && !currentTeamMember?.clientes_ids.includes(t.cliente_id)) return false;
     if (selectedClientFilter.length > 0 && !selectedClientFilter.includes(t.cliente_id)) return false;
@@ -140,6 +145,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
     }
     return true;
   });
+  // Quantas atrasadas há com os filtros atuais (o número do botão "Atrasadas").
+  const totalAtrasadas = tarefasFiltradas.filter(atrasada).length;
+  const filteredTasks = soAtrasadas ? tarefasFiltradas.filter(atrasada) : tarefasFiltradas;
 
   // Período só vale para Lista, Kanban e Concluídos (as grades já mostram um dia/semana/mês).
   const noPeriodo = (t: Task) => (ehGrade ? true : (!de || t.data >= de) && (!ate || t.data <= ate));
@@ -186,6 +194,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   const TaskChip: React.FC<{ t: Task; grande?: boolean }> = ({ t, grande }) => {
     const client = clients.find((c) => c.id === t.cliente_id);
     const statusInfo = STATUS_META[t.status] || STATUS_META.tarefa;
+    const atr = atrasada(t);
     return (
       <div
         draggable={isAdmin}
@@ -193,18 +202,30 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
           if (isAdmin) e.dataTransfer.setData('text/calendar-task-id', t.id.toString());
         }}
         onClick={() => onSelectTask(t)}
-        className={`rounded-lg border border-neutral-200 cursor-pointer transition-transform hover:scale-[1.02] shadow-xs ${
-          grande ? 'p-3 text-sm' : 'p-1.5 text-[11px] leading-snug'
+        className={`rounded-lg cursor-pointer transition-transform hover:scale-[1.02] shadow-xs ${
+          atr ? 'border-2' : 'border border-neutral-200'
+        } ${grande ? 'p-3 text-sm' : 'p-1.5 text-[11px] leading-snug'}`}
+        /* Atrasada: contorno vermelho, mantendo a faixa da cor do status à esquerda. */
+        style={{
+          ...estiloCardStatus(t.status),
+          ...(atr ? { borderTopColor: '#dc2626', borderRightColor: '#dc2626', borderBottomColor: '#dc2626', borderLeftWidth: '4px' } : {}),
+        }}
+        title={`${client?.nome_empresa}: ${t.nome} · ${statusInfo.label}${atr ? ` · Atrasada desde ${formatarData(t.data)}` : ''}${
+          isAdmin ? ' (arraste para mudar a data)' : ''
         }`}
-        style={estiloCardStatus(t.status)}
-        title={`${client?.nome_empresa}: ${t.nome} · ${statusInfo.label}${isAdmin ? ' (arraste para mudar a data)' : ''}`}
       >
-        <div className="font-bold text-neutral-900 truncate">{t.nome}</div>
+        <div className="font-bold text-neutral-900 truncate">
+          {atr && <span aria-label="Atrasada">⏰ </span>}
+          {t.nome}
+        </div>
         <div className="flex items-center justify-between gap-2 text-[10px] text-neutral-600 mt-0.5">
           <span className="truncate">{grande ? `${client?.nome_empresa} · ${FORMAT_LABELS[t.formato]}` : client?.nome_empresa}</span>
           {grande ? (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0" style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}>
-              {statusInfo.label}
+            <span className="flex items-center gap-1 shrink-0">
+              {atr && <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-red-600 text-white">⏰ Atrasada</span>}
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold" style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}>
+                {statusInfo.label}
+              </span>
             </span>
           ) : (
             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: statusInfo.color }} title={statusInfo.label} />
@@ -392,6 +413,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                 className={seletor}
               />
             </div>
+
+            {/* Atrasadas: mostra quantas há e, ao clicar, filtra só elas */}
+            {(totalAtrasadas > 0 || soAtrasadas) && (
+              <button
+                type="button"
+                onClick={() => setSoAtrasadas((v) => !v)}
+                aria-pressed={soAtrasadas}
+                title={soAtrasadas ? 'Mostrar todas' : 'Mostrar só as atrasadas'}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                  soAtrasadas ? 'bg-red-600 border-red-600 text-white' : 'border-red-300 text-red-700 bg-red-50 hover:bg-red-100'
+                }`}
+              >
+                ⏰ {totalAtrasadas} {totalAtrasadas === 1 ? 'atrasada' : 'atrasadas'}
+                {soAtrasadas && ' ✕'}
+              </button>
+            )}
 
             {/* Data: nas grades, ir para um dia; nas listas e no Kanban, um período */}
             {ehGrade ? (
@@ -774,10 +811,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
+                    {atrasada(task) && (
+                      <span className="px-2.5 py-1 rounded-full text-xs font-black uppercase bg-red-600 text-white">⏰ Atrasada</span>
+                    )}
                     <span className="px-2.5 py-1 rounded-full text-xs font-bold" style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}>
                       {statusInfo.label}
                     </span>
-                    <span className="text-xs font-semibold text-neutral-600">{formatarData(task.data)}</span>
+                    <span className={`text-xs ${atrasada(task) ? 'font-black text-red-600' : 'font-semibold text-neutral-600'}`}>{formatarData(task.data)}</span>
                   </div>
                 </div>
               );
