@@ -63,6 +63,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
     bulkMoveDate,
     bulkDelete,
     bulkSetCalendario,
+    team,
   } = useApp();
   const isAdmin = role === 'admin';
   const isStaff = role !== 'cliente';
@@ -75,6 +76,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<TaskStatus[]>([]);
   const pedeConcluidos = selectedStatusFilter.includes('concluido');
   const [selectedFormatFilter, setSelectedFormatFilter] = useState<TaskFormat[]>([]);
+  // Colaborador: mostra as demandas dos clientes que ele atende (vazio = todos).
+  const [selectedMembroFilter, setSelectedMembroFilter] = useState<number[]>([]);
+  const membrosAtivos = team
+    .filter((m) => m.ativo && m.clientes_ids.length > 0)
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  const clientesDosMembros = new Set(
+    team.filter((m) => selectedMembroFilter.includes(m.id)).flatMap((m) => m.clientes_ids)
+  );
   // Calendário do cliente: 0 = todos, -1 = sem calendário, id = só aquele.
   const [calFiltro, setCalFiltro] = useState<number>(0);
   // Período (listas e Kanban): datas AAAA-MM-DD, vazio = sem limite.
@@ -139,6 +148,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
     if (selectedClientFilter.length > 0 && !selectedClientFilter.includes(t.cliente_id)) return false;
     if (selectedStatusFilter.length > 0 && !selectedStatusFilter.includes(t.status)) return false;
     if (selectedFormatFilter.length > 0 && !selectedFormatFilter.includes(t.formato)) return false;
+    if (selectedMembroFilter.length > 0 && !clientesDosMembros.has(t.cliente_id)) return false;
     if (calFiltroValido) {
       const cs = t.calendarios || [];
       if (calFiltro === -1 ? cs.length > 0 : !cs.includes(calFiltro)) return false;
@@ -381,6 +391,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                     setSelectedClientFilter(v);
                     setCalFiltro(0);
                   }}
+                  className={seletor}
+                />
+              </div>
+            )}
+
+            {isStaff && membrosAtivos.length > 0 && (
+              <div className="flex items-center gap-1.5" title="Mostra as demandas dos clientes que o colaborador atende">
+                <span className="text-xs text-neutral-500 font-semibold">Colaborador:</span>
+                <FiltroMulti
+                  todos="Toda a equipe"
+                  plural="colaboradores"
+                  opcoes={membrosAtivos.map((m) => ({ valor: m.id, rotulo: m.nome }))}
+                  valor={selectedMembroFilter}
+                  onChange={setSelectedMembroFilter}
                   className={seletor}
                 />
               </div>
