@@ -15,6 +15,7 @@ import { AuditLogView } from './views/AuditLogView';
 import { FeedView } from './views/FeedView';
 import { DemandaPublica } from './views/DemandaPublica';
 import { RelatoriosView } from './views/RelatoriosView';
+import { DesafioView } from './views/DesafioView';
 import { BriefingModal } from './components/BriefingModal';
 import { LoginView } from './views/LoginView';
 import { Task, NovaDemandaDefaults } from './types';
@@ -211,6 +212,8 @@ const AppContent: React.FC = () => {
         )}
 
         {currentTab === 'jornada' && <JornadaView />}
+
+        {currentTab === 'desafios' && role !== 'cliente' && <DesafioView />}
 
         {currentTab === 'equipe' && <TeamView />}
 

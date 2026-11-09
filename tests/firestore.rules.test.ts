@@ -567,3 +567,59 @@ describe('imagens dos comentários (midias)', () => {
     await assertSucceeds(deleteDoc(doc(as('u-admin'), 'midias/interna')));
   });
 });
+
+describe('desafios de engajamento', () => {
+  const manual = (uid: string, extra: Record<string, unknown> = {}) => ({
+    handle: 'fulana.silva', tipo: 'marcacao', pontos: 1, origem: 'manual', nota: 'repost', quando: Date.now(), por_uid: uid, por_nome: 'Bia', ...extra,
+  });
+  const auto = { handle: 'beltrana', tipo: 'comentario', pontos: 2, origem: 'auto', quando: Date.now(), comentario_id: '1', post: 'x', nota: '', por_uid: null, por_nome: 'Instagram' };
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'desafios/d1'), { nome: 'Desafio 1', cliente_id: 1, pesos: { comentario: 2, marcacao: 1, compartilhamento: 3, interacao: 3 } });
+      await setDoc(doc(db, 'desafios/d2'), { nome: 'Desafio TORC', cliente_id: 2 });
+      await setDoc(doc(db, 'desafios/d1/pontos/c_1'), auto);
+      await setDoc(doc(db, 'desafios/d1/pontos/m_1'), manual('u-admin'));
+      await setDoc(doc(db, 'desafios/d2/pontos/c_9'), auto);
+    });
+  });
+
+  it('equipe vinculada lê o desafio e os pontos', async () => {
+    const db = as('u-equipe');
+    await assertSucceeds(getDoc(doc(db, 'desafios/d1')));
+    await assertSucceeds(getDocs(query(collection(db, 'desafios'), where('cliente_id', 'in', [1]))));
+    await assertSucceeds(getDocs(collection(db, 'desafios/d1/pontos')));
+  });
+
+  it('equipe não vinculada e clientes não leem', async () => {
+    await assertFails(getDoc(doc(as('u-equipe'), 'desafios/d2')));
+    await assertFails(getDocs(collection(as('u-equipe'), 'desafios/d2/pontos')));
+    await assertFails(getDoc(doc(as('u-c1'), 'desafios/d1')));
+    await assertFails(getDocs(collection(as('u-c1'), 'desafios/d1/pontos')));
+    await assertFails(getDocs(collection(anon(), 'desafios/d1/pontos')));
+  });
+
+  it('equipe não lança pontos manuais (nem válidos)', async () => {
+    const db = as('u-equipe');
+    await assertFails(setDoc(doc(db, 'desafios/d1/pontos/m_2'), manual('u-equipe')));
+    await assertFails(setDoc(doc(db, 'desafios/d1/pontos/m_3'), manual('u-equipe', { tipo: 'compartilhamento', pontos: 3 })));
+    await assertFails(setDoc(doc(db, 'desafios/d2/pontos/x7'), manual('u-equipe')));
+  });
+
+  it('só a administração grava pontos automáticos e mexe no desafio', async () => {
+    await assertFails(setDoc(doc(as('u-equipe'), 'desafios/d1/pontos/c_2'), auto));
+    await assertFails(setDoc(doc(as('u-c1'), 'desafios/d1/pontos/c_3'), auto));
+    await assertFails(updateDoc(doc(as('u-equipe'), 'desafios/d1/pontos/m_1'), { pontos: 3 }));
+    await assertFails(updateDoc(doc(as('u-equipe'), 'desafios/d1'), { ultima_sync: 1 }));
+    await assertSucceeds(setDoc(doc(as('u-admin'), 'desafios/d1/pontos/c_2'), auto));
+    await assertSucceeds(updateDoc(doc(as('u-admin'), 'desafios/d1'), { ultima_sync: Date.now() }));
+  });
+
+  it('equipe não apaga pontos; a administração (robô) apaga', async () => {
+    const db = as('u-equipe');
+    await assertFails(deleteDoc(doc(db, 'desafios/d1/pontos/m_1')));
+    await assertFails(deleteDoc(doc(db, 'desafios/d1/pontos/c_1')));
+    await assertSucceeds(deleteDoc(doc(as('u-admin'), 'desafios/d1/pontos/c_1')));
+  });
+});

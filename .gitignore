@@ -15,3 +15,7 @@ Thumbs.db
 
 # Configuração local do robô de avisos (tem senha)
 avisos-whatsapp/config.local.json
+
+# Robô do desafio do Instagram (senha e token)
+desafio-instagram/config.local.json
+desafio-instagram/.ig-token.json

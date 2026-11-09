@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   LogOut,
   History,
+  Trophy,
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -123,6 +124,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       { id: 'solicitacoes', label: 'Solicitações', icon: FileSpreadsheet, badge: pendingRequestsCount },
       { id: 'jornada', label: 'Jornada', icon: Compass },
       { id: 'relatorios', label: 'Relatórios', icon: BarChart3 },
+      { id: 'desafios', label: 'Desafios', icon: Trophy },
       { id: 'auditoria', label: 'Auditoria', icon: History },
       ...(role === 'admin' ? [{ id: 'equipe', label: 'Equipe', icon: ShieldCheck }] : []),
     ];

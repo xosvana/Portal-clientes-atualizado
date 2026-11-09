@@ -11,7 +11,8 @@
     "dev:emulador": "firebase emulators:exec --only firestore,auth --project demo-portal-vic \"vite --port 3000 --mode emulador\"",
     "test:rules": "firebase emulators:exec --only firestore --project demo-portal-vic \"vitest run tests\"",
     "deploy:rules": "firebase deploy --only firestore",
-    "deploy": "npm run lint && npm run build && firebase deploy --only firestore,hosting"
+    "deploy": "npm run lint && npm run build && firebase deploy --only firestore,hosting",
+    "test:desafio": "firebase emulators:exec --only firestore,auth --project demo-portal-vic \"node desafio-instagram/teste/rodar-teste.mjs\""
   },
   "dependencies": {
     "firebase": "^12.19.0",
