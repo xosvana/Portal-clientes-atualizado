@@ -1,29 +1,35 @@
 # Robô do Desafio (comentários do Instagram → placar)
 
-`sincronizar.mjs` lê, a cada 30 min, os comentários do Instagram da marca pela **API do Instagram com login do Instagram** (não precisa de Facebook nem de acesso à Página) e grava os pontos no portal, na tela **Desafios**. Marcações e compartilhamentos a equipe lança na própria tela.
+`sincronizar.mjs` lê, a cada 30 min, os comentários do Instagram da marca pela API da Meta e grava os pontos no portal, na tela **Desafios**. Só comentários pontuam; não existe lançamento manual (as regras do banco só deixam a administração/robô gravar pontos).
 
-Pontuação automática: comentário ou resposta feito entre o início e o fim do desafio, com pelo menos 2 palavras (só emoji não vale), no máximo 3 por pessoa em cada post, sem contar as contas em `excluidos`. O peso vem do desafio (`pesos.comentario`, hoje 2).
+Pontuação: comentário ou resposta feito entre o início e o fim do desafio, com pelo menos 2 palavras (só emoji não vale), no máximo 3 por pessoa em cada post, sem contar as contas em `excluidos`. O peso vem do desafio (`pesos.comentario`, hoje 2).
 
-## 1. Gerar o token do Instagram (uma vez; renova sozinho)
+## 1. Token (uma vez; não expira)
 
-1. Em [developers.facebook.com](https://developers.facebook.com/apps) → **Criar app** → caso de uso **"Gerenciar mensagens e conteúdo no Instagram"** (API do Instagram) → tipo **Empresa**. Nome sugerido: `Desafio VIC`.
-2. No painel do app: **Instagram → Configuração da API com login do Instagram**. Confirme as permissões `instagram_business_basic` e `instagram_business_manage_comments`.
-3. **Funções do app → Funções → Testadores do Instagram → Adicionar** e digite o @ da marca (ex.: `usefeelin`).
-4. Logada no Instagram da marca, aceite o convite: instagram.com → Configurações → **Apps e sites → Convites de testador → Aceitar**.
-5. Volte em **Configuração da API com login do Instagram → Gerar tokens de acesso → Adicionar conta**, entre com o Instagram da marca, permita e copie o token.
-6. Salve o token **só neste arquivo** (nunca em chat, e-mail ou Git): `desafio-instagram/.ig-token.json`
+Apps novos da Meta só oferecem o **login unificado**, que gera token de **usuário do sistema** (começa com `EAA`, não vence). O login do Instagram (`IGAA`, 60 dias) não está mais disponível para apps novos; o robô ainda aceita esse tipo se aparecer.
+
+No **Meta Business Suite → Configurações do negócio** do portfólio da agência (Vic agência de marketing):
+
+1. **Utilizadores → Utilizadores do sistema → Adicionar** (ex.: `desafio-feelin`, função Funcionário).
+2. **Atribuir ativos** ao robô:
+   - a **conta do Instagram** da marca (Conteúdos + Atividade da comunidade);
+   - a **Página do Facebook** ligada a ela. **Sem a Página o token não enxerga o Instagram.**
+   - o **app** (Desafio Feelinados).
+3. **Gerar token** no robô: app Desafio Feelinados, validade **Nunca**, permissões `instagram_basic`, `instagram_manage_comments`, `pages_show_list`, `pages_read_engagement`.
+4. Salve o token **só neste arquivo** (nunca em chat, e-mail ou Git): `desafio-instagram/.ig-token.json`
    ```json
-   { "access_token": "COLE-O-TOKEN-AQUI", "obtido_em": "2026-11-06T12:00:00-03:00" }
+   { "access_token": "COLE-O-TOKEN-AQUI", "obtido_em": "2026-11-06" }
    ```
+5. Em `config.local.json`, `ig_user_id` = ID da conta do Instagram (Feelin: `17841431065002427`, aparece em Contas do Instagram).
 
-O token vale 60 dias; o robô renova sozinho depois de 50 dias e avisa no log quando faltar menos de 7. Se aparecer **ERRO DE TOKEN** no log, repita o passo 5 e regrave o arquivo.
+Se aparecer **ERRO DE TOKEN** no log (token revogado ou ativo removido do robô), gere outro no passo 3 e regrave o arquivo.
 
 ## 2. Configurar e rodar
 
-- Copie `config.exemplo.json` para `config.local.json` (fora do Git) com o usuário/senha da conta de administração do robô (a mesma do robô de avisos) e o `desafio_id`.
+- Copie `config.exemplo.json` para `config.local.json` (fora do Git) com o usuário/senha da conta de administração do robô (a mesma do robô de avisos), o `desafio_id` e o `ig_user_id`.
 - Teste uma rodada: `node desafio-instagram/sincronizar.mjs` com `DESAFIO_UMA_VEZ=1`.
 - Se o desafio não existir no portal, o robô cria o da Feelin (`feelin-black`) na primeira rodada.
-- Para manter rodando: `C:\Users\agenc\openwa-proxy\run-desafio.ps1` (vigia que reinicia se cair; logs em `openwa-proxy\logs\desafio-*.log`), numa tarefa agendada "Portal Desafio" ao iniciar a sessão, como a dos avisos.
+- Rodando sempre: tarefa agendada **"Portal Desafio"** (ao iniciar a sessão) chama `C:\Users\agenc\openwa-proxy\run-desafio.ps1`, vigia que reinicia se cair. Logs em `openwa-proxy\logs\desafio-*.log.out`.
 
 ## Teste local (sem token, sem tocar no banco real)
 
