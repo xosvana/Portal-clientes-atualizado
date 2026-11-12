@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { Task, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, STATUS_DO_CLIENTE, estiloCardStatus, estaAtrasada, corPastel, corTexto } from '../types';
@@ -50,6 +50,21 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask, o
   const podeMover = role !== 'cliente';
   const todayStr = hojeLocal();
 
+  // Rolagem lateral: setas no topo + barra sempre visível.
+  const rolagemRef = useRef<HTMLDivElement>(null);
+  const [lados, setLados] = useState({ esq: false, dir: false });
+  const medir = () => {
+    const el = rolagemRef.current;
+    if (!el) return;
+    setLados({ esq: el.scrollLeft > 4, dir: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  };
+  useEffect(() => {
+    medir();
+    window.addEventListener('resize', medir);
+    return () => window.removeEventListener('resize', medir);
+  }, [tasks]);
+  const rolar = (dir: 1 | -1) => rolagemRef.current?.scrollBy({ left: dir * 600, behavior: 'smooth' });
+
   // O cliente não vê colunas internas (Banco de Ideias, Triagem).
   const colunas = ORDEM_STATUS.filter((s) => role !== 'cliente' || STATUS_META[s].isClientVisible);
 
@@ -61,7 +76,30 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask, o
 
   return (
     <div className="bg-white rounded-3xl border border-neutral-200 shadow-sm p-3 sm:p-4 w-full max-w-full">
-      <div className="overflow-x-auto pb-3">
+      {(lados.esq || lados.dir) && (
+        <div className="flex items-center justify-end gap-1.5 mb-2">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 mr-1">Mais colunas</span>
+          {(
+            [
+              [-1, lados.esq, ChevronLeft, 'Colunas anteriores'],
+              [1, lados.dir, ChevronRight, 'Próximas colunas'],
+            ] as const
+          ).map(([dir, ativo, Icone, rotulo]) => (
+            <button
+              key={dir}
+              type="button"
+              onClick={() => rolar(dir)}
+              disabled={!ativo}
+              title={rotulo}
+              aria-label={rotulo}
+              className="p-1.5 rounded-lg border border-neutral-300 text-neutral-700 hover:bg-[#1d1d1b] hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-700"
+            >
+              <Icone className="w-4 h-4" />
+            </button>
+          ))}
+        </div>
+      )}
+      <div ref={rolagemRef} onScroll={medir} className="overflow-x-auto pb-3 barra-sempre">
         <div className="flex gap-3 w-max">
           {colunas.map((status) => {
             const meta = STATUS_META[status];

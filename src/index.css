@@ -48,6 +48,29 @@ h1, h2, h3, .font-display {
   scrollbar-width: none;
 }
 
+/* Barra de rolagem sempre visível (no Mac a barra padrão some quando não está rolando). */
+.barra-sempre::-webkit-scrollbar {
+  height: 12px;
+  width: 12px;
+}
+.barra-sempre::-webkit-scrollbar-track {
+  background: #f0f0f0;
+  border-radius: 999px;
+}
+.barra-sempre::-webkit-scrollbar-thumb {
+  background: #b5b5b5;
+  border-radius: 999px;
+  border: 2px solid #f0f0f0;
+}
+.barra-sempre::-webkit-scrollbar-thumb:hover {
+  background: #1d1d1b;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .barra-sempre {
+    scrollbar-color: #b5b5b5 #f0f0f0;
+  }
+}
+
 /* Tela de login: cartões que flutuam e entram suaves (desliga para quem prefere menos movimento) */
 @keyframes login-flutua {
   0%, 100% { transform: translateY(0) rotate(var(--giro, 0deg)); }
