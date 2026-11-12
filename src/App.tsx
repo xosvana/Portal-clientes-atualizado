@@ -143,7 +143,7 @@ const AppContent: React.FC = () => {
 
   return (
     <div
-      className={`min-h-screen bg-[#efefef] text-[#1d1d1b] flex flex-col font-sans w-full max-w-full overflow-x-hidden transition-[padding] duration-200 ${
+      className={`min-h-screen bg-[#efefef] text-[#1d1d1b] flex flex-col font-sans w-full max-w-full overflow-x-clip transition-[padding] duration-200 ${
         menuAberto ? 'lg:pl-60' : ''
       }`}
     >
@@ -160,7 +160,7 @@ const AppContent: React.FC = () => {
         onOpenBriefing={handleOpenBriefing}
       />
 
-      <main className="flex-1 max-w-[1700px] w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 overflow-x-hidden">
+      <main className="flex-1 max-w-[1700px] w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 overflow-x-clip">
         {currentTab === 'dashboard' && (
           <DashboardView
             onSelectTask={handleOpenTask}

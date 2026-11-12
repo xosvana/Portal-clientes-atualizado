@@ -52,18 +52,69 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask, o
 
   // Rolagem lateral: setas no topo + barra sempre visível.
   const rolagemRef = useRef<HTMLDivElement>(null);
-  const [lados, setLados] = useState({ esq: false, dir: false });
+  const trilhoRef = useRef<HTMLDivElement>(null);
+  // proporcao = parte visível (0–1); posicao = quanto já rolou (0–1).
+  const [barra, setBarra] = useState({ esq: false, dir: false, proporcao: 1, posicao: 0 });
   const medir = () => {
     const el = rolagemRef.current;
     if (!el) return;
-    setLados({ esq: el.scrollLeft > 4, dir: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    const max = el.scrollWidth - el.clientWidth;
+    setBarra({
+      esq: el.scrollLeft > 4,
+      dir: el.scrollLeft < max - 4,
+      proporcao: el.scrollWidth ? el.clientWidth / el.scrollWidth : 1,
+      posicao: max > 0 ? el.scrollLeft / max : 0,
+    });
   };
   useEffect(() => {
     medir();
+    const el = rolagemRef.current;
+    const obs = typeof ResizeObserver !== 'undefined' && el ? new ResizeObserver(medir) : null;
+    if (obs && el) {
+      obs.observe(el);
+      if (el.firstElementChild) obs.observe(el.firstElementChild);
+    }
     window.addEventListener('resize', medir);
-    return () => window.removeEventListener('resize', medir);
+    return () => {
+      obs?.disconnect();
+      window.removeEventListener('resize', medir);
+    };
   }, [tasks]);
+  const lados = barra;
   const rolar = (dir: 1 | -1) => rolagemRef.current?.scrollBy({ left: dir * 600, behavior: 'smooth' });
+
+  // Barra própria (fica presa no pé da tela): arrastar o pegador ou clicar no trilho.
+  const arrastar = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = rolagemRef.current;
+    const trilho = trilhoRef.current;
+    if (!el || !trilho) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const alvo = e.currentTarget;
+    alvo.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const s0 = el.scrollLeft;
+    const escala = el.scrollWidth / trilho.clientWidth;
+    const mover = (ev: PointerEvent) => {
+      el.scrollLeft = s0 + (ev.clientX - x0) * escala;
+    };
+    const soltar = () => {
+      alvo.removeEventListener('pointermove', mover);
+      alvo.removeEventListener('pointerup', soltar);
+      alvo.removeEventListener('pointercancel', soltar);
+    };
+    alvo.addEventListener('pointermove', mover);
+    alvo.addEventListener('pointerup', soltar);
+    alvo.addEventListener('pointercancel', soltar);
+  };
+  const clicarTrilho = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = rolagemRef.current;
+    const trilho = trilhoRef.current;
+    if (!el || !trilho) return;
+    const r = trilho.getBoundingClientRect();
+    const frac = (e.clientX - r.left) / r.width;
+    el.scrollTo({ left: frac * el.scrollWidth - el.clientWidth / 2, behavior: 'smooth' });
+  };
 
   // O cliente não vê colunas internas (Banco de Ideias, Triagem).
   const colunas = ORDEM_STATUS.filter((s) => role !== 'cliente' || STATUS_META[s].isClientVisible);
@@ -99,7 +150,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask, o
           ))}
         </div>
       )}
-      <div ref={rolagemRef} onScroll={medir} className="overflow-x-auto pb-3 barra-sempre">
+      <div id="kanban-colunas" ref={rolagemRef} onScroll={medir} className="overflow-x-auto no-scrollbar">
         <div className="flex gap-3 w-max">
           {colunas.map((status) => {
             const meta = STATUS_META[status];
@@ -239,6 +290,34 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask, o
           })}
         </div>
       </div>
+
+      {/* Barra lateral própria: sempre visível e presa no pé da tela enquanto o Kanban está à vista */}
+      {barra.proporcao < 0.999 && (
+        <div className="sticky bottom-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 pt-2 pb-3 bg-white/95 backdrop-blur-sm rounded-b-3xl">
+          <div
+            ref={trilhoRef}
+            onClick={clicarTrilho}
+            className="relative h-3.5 rounded-full bg-neutral-200 cursor-pointer"
+            title="Arraste para ver as outras colunas"
+          >
+            <div
+              role="scrollbar"
+              aria-orientation="horizontal"
+              aria-controls="kanban-colunas"
+              aria-valuenow={Math.round(barra.posicao * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              onPointerDown={arrastar}
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-0 h-full rounded-full bg-neutral-500 hover:bg-[#1d1d1b] active:bg-[#1d1d1b] cursor-grab active:cursor-grabbing touch-none"
+              style={{
+                width: `${Math.max(barra.proporcao * 100, 8)}%`,
+                left: `${barra.posicao * (100 - Math.max(barra.proporcao * 100, 8))}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
