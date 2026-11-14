@@ -9,6 +9,13 @@ interface LoginViewProps {
 const campo =
   'w-full h-14 px-4 bg-white border-2 border-[#1d1d1b] rounded-2xl text-base text-[#1d1d1b] placeholder-neutral-400 focus:outline-none focus:ring-4 focus:ring-[#cfd53f] transition-shadow';
 
+/** Estrela de quatro pontas (enfeite da tela de entrada). */
+const Estrela: React.FC<{ className?: string; style?: React.CSSProperties }> = ({ className, style }) => (
+  <svg viewBox="0 0 100 100" aria-hidden="true" className={className} style={style} fill="currentColor">
+    <path d="M50 0 C54 34 66 46 100 50 C66 54 54 66 50 100 C46 66 34 54 0 50 C34 46 46 34 50 0 Z" />
+  </svg>
+);
+
 export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const { login } = useApp();
 
@@ -75,9 +82,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
       {/* Formulário */}
       <main className="relative overflow-hidden px-6 py-8 sm:px-12 flex flex-col">
-        {/* Enfeites no celular: post-its pequenos no canto, nas cores do KV. */}
-        <span aria-hidden className="lg:hidden absolute -right-6 top-20 w-24 h-24 rounded-sm bg-[#cfd53f] rotate-12 shadow-md" />
-        <span aria-hidden className="lg:hidden absolute right-12 top-10 w-14 h-14 rounded-sm bg-[#ba327f] -rotate-6 shadow-md" />
+        {/* Enfeites: estrelas nas cores do KV. */}
+        <Estrela className="absolute right-4 top-14 w-24 h-24 text-[#cfd53f] login-gira" />
+        <Estrela className="absolute right-28 top-8 w-10 h-10 text-[#ba327f] login-gira" style={{ animationDelay: '-3s' }} />
+        <Estrela className="absolute right-20 top-36 w-7 h-7 text-[#0025ff] login-gira" style={{ animationDelay: '-6s' }} />
 
         <img src="/logo.png" alt="VIC Brands" className="lg:hidden relative h-11 w-auto self-start object-contain" />
 
@@ -85,8 +93,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           <div className="space-y-4">
             <h1 className="font-display text-[44px] sm:text-6xl leading-[0.95] tracking-tight text-[#1d1d1b]">
               Que bom{' '}
-              <span className="inline-block -rotate-2 bg-[#0025ff] text-white px-3 pb-1">te ver</span>{' '}
-              <span className="text-[#ba327f]">:)</span>
+              <span className="whitespace-nowrap">
+                <span className="inline-block -rotate-2 bg-[#0025ff] text-white px-3 pb-1">te ver</span>{' '}
+                <span className="text-[#ba327f]">:)</span>
+              </span>
             </h1>
             <p className="text-[15px] text-neutral-600">Entre com o usuário e a senha que a VIC Brands te enviou.</p>
           </div>
