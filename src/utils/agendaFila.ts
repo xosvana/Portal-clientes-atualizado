@@ -18,22 +18,26 @@ export const STATUS_NA_FILA: TaskStatus[] = [
   'programar',
 ];
 
-// Tempo estimado de produção por formato (a demanda não tem campo de duração).
-const MINUTOS_FORMATO: Record<TaskFormat, number> = {
-  story: 30,
-  post: 60,
-  carrossel: 90,
+// Tempo estimado de produção por formato, definido pela equipe (a demanda não tem campo de duração).
+// Campanha ocupa um dia inteiro de expediente (null = calcular pelo expediente).
+const MINUTOS_FORMATO: Record<TaskFormat, number | null> = {
+  story: 40,
+  post: 90,
+  carrossel: 120,
   video: 90,
-  campanha: 120,
-  captacao: 120,
-  midia_offline: 60,
+  midia_offline: 90,
+  captacao: 240,
+  campanha: null,
 };
 
 /** Minutos estimados para a etapa em que a demanda está. */
-export const minutosEstimados = (t: Pick<Task, 'formato' | 'status'>): number => {
+export const minutosEstimados = (t: Pick<Task, 'formato' | 'status'>, expediente: Expediente = EXPEDIENTE_PADRAO): number => {
+  // Etapas curtas valem para qualquer formato.
   if (t.status === 'programar') return 15;
   if (t.status === 'copy' || t.status === 'correcao_copy' || t.status === 'correcao_design') return 30;
-  return MINUTOS_FORMATO[t.formato] ?? 60;
+  const m = MINUTOS_FORMATO[t.formato];
+  if (m === null) return Math.max(60, hhmmParaMin(expediente.fim) - hhmmParaMin(expediente.inicio));
+  return m ?? 60;
 };
 
 /** Demandas da fila, em ordem cronológica (data, depois a mais antiga cadastrada). */
@@ -109,7 +113,7 @@ export const encaixarFila = (
   const semEspaco: Task[] = [];
   let b = 0;
   for (const task of fila) {
-    let falta = minutosEstimados(task);
+    let falta = minutosEstimados(task, expediente);
     const pedacos: Omit<Encaixe, 'parte' | 'partes'>[] = [];
     while (falta > 0 && b < buracos.length) {
       const buraco = buracos[b];

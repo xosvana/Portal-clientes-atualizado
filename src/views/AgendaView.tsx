@@ -540,7 +540,7 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
   /** Textos de cada item (iguais nas duas visões). */
   const descreverDemanda = (enc: Encaixe) => {
     const t = enc.task;
-    const total = minutosEstimados(t);
+    const total = minutosEstimados(t, expediente);
     const parte = enc.partes > 1 ? ` (parte ${enc.parte} de ${enc.partes})` : '';
     return {
       titulo: t.nome,
@@ -799,7 +799,7 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
                   <span className="min-w-0 flex-1">
                     <span className="font-bold text-neutral-900 block truncate">{t.nome}</span>
                     <span className="text-[11px] text-neutral-500">
-                      {[nomeCliente(t.cliente_id), STATUS_META[t.status]?.label, `data ${ddmm(t.data)}`, textoDuracao(minutosEstimados(t))]
+                      {[nomeCliente(t.cliente_id), STATUS_META[t.status]?.label, `data ${ddmm(t.data)}`, textoDuracao(minutosEstimados(t, expediente))]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>

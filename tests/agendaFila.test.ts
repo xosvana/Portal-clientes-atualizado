@@ -28,12 +28,21 @@ describe('fila de demandas', () => {
     const fila = [demanda(1, SEG, 'post'), demanda(2, SEG, 'story')];
     const ocupado = (d: string) => (d === SEG ? [{ ini: 600, fim: 630 }] : []); // 10h–10h30
     const { encaixes } = encaixarFila(fila, [SEG, TER], ocupado, exp, { data: SEG, min: 9 * 60 + 7 });
-    // agora 9h07 → começa 9h15; post (60 min) = 9h15–10h + 10h30–10h45; story 10h45–11h15
+    // agora 9h07 → começa 9h15; post (1h30) = 9h15–10h + 10h30–11h15; story (40 min) 11h15–11h55
     expect(encaixes.map((e) => [e.task.id, e.ini, e.fim, e.parte, e.partes])).toEqual([
       [1, 555, 600, 1, 2],
-      [1, 630, 645, 2, 2],
-      [2, 645, 675, 1, 1],
+      [1, 630, 675, 2, 2],
+      [2, 675, 715, 1, 1],
     ]);
+  });
+
+  it('tempos por formato e campanha = expediente inteiro', () => {
+    expect(minutosEstimados(demanda(1, SEG, 'story'))).toBe(40);
+    expect(minutosEstimados(demanda(1, SEG, 'post'))).toBe(90);
+    expect(minutosEstimados(demanda(1, SEG, 'carrossel'))).toBe(120);
+    expect(minutosEstimados(demanda(1, SEG, 'captacao'))).toBe(240);
+    expect(minutosEstimados(demanda(1, SEG, 'campanha'), exp)).toBe(180);
+    expect(minutosEstimados(demanda(1, SEG, 'video', 'copy'))).toBe(30);
   });
 
   it('pula fim de semana e dias passados; o que não cabe fica sem espaço', () => {
@@ -49,7 +58,7 @@ describe('fila de demandas', () => {
     const b = demanda(2, SEG, 'post');
     const antes = encaixarFila([a, b], [SEG], () => [], exp, { data: SEG, min: 540 }).encaixes;
     const depois = encaixarFila([b], [SEG], () => [], exp, { data: SEG, min: 540 }).encaixes;
-    expect(antes.find((e) => e.task.id === 2)?.ini).toBe(600);
+    expect(antes.find((e) => e.task.id === 2)?.ini).toBe(630);
     expect(depois[0].ini).toBe(540);
   });
 });
