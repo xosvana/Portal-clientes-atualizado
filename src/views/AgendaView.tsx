@@ -167,7 +167,12 @@ const agoraMin = () => {
  * Cada pessoa só vê a própria. Junta três coisas: blocos fixos que a pessoa marca, eventos do
  * Google Agenda dela e as demandas do Calendário, encaixadas em ordem de data nos horários livres.
  */
-export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ onSelectTask }) => {
+export const AgendaView: React.FC<{
+  onSelectTask: (task: Task) => void;
+  /** Dentro do Dashboard: abre no dia, sem as configurações (que ficam na aba Agenda). */
+  embutida?: boolean;
+  onAbrirCompleta?: () => void;
+}> = ({ onSelectTask, embutida = false, onAbrirCompleta }) => {
   const { currentUser, role, clients, visibleTasks, internalTasks, updateInternalTaskStatus, activeStaffName, team, usuarios } = useApp();
   const meuUid = currentUser?.id || '';
 
@@ -185,13 +190,14 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
   const [semana, setSemana] = useState(() => inicioDaSemana(hojeLocal()));
   const [diaSel, setDiaSel] = useState(hojeLocal());
   const [visao, setVisaoState] = useState<Visao>(() => {
+    if (embutida) return 'dia';
     const salva = lerPref('portal_agenda_visao');
     if (salva === 'dia' || salva === 'semana') return salva;
     return window.matchMedia('(min-width: 1024px)').matches ? 'semana' : 'dia';
   });
   const setVisao = (v: Visao) => {
     setVisaoState(v);
-    gravarPref('portal_agenda_visao', v);
+    if (!embutida) gravarPref('portal_agenda_visao', v);
   };
 
   /* ---------- dados ---------- */
@@ -453,9 +459,15 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
           <span className="text-[#cfd53f] text-xs font-bold uppercase tracking-widest flex items-center gap-1.5">
             <CalendarClock className="w-3.5 h-3.5" /> Organização
           </span>
-          <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-            Minha <span className="text-[#cfd53f]">agenda</span>
-          </h1>
+          {embutida ? (
+            <h2 className="font-display text-3xl sm:text-4xl uppercase tracking-tight leading-none mt-1">
+              <span className="text-[#cfd53f]">Agenda</span>
+            </h2>
+          ) : (
+            <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
+              Minha <span className="text-[#cfd53f]">agenda</span>
+            </h1>
+          )}
         </div>
         <div className="inline-flex bg-neutral-900 border border-neutral-700 rounded-full p-1" role="group" aria-label="Visualização">
           {(['dia', 'semana'] as Visao[]).map((v) => (
@@ -497,6 +509,15 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
           <Plus className="w-4 h-4" /> Compromisso fixo
         </button>
       </div>
+
+      {embutida ? (
+        onAbrirCompleta && (
+          <button type="button" onClick={onAbrirCompleta} className="text-xs font-bold text-[#cfd53f] hover:underline">
+            Expediente, importar agenda e mais na aba Agenda →
+          </button>
+        )
+      ) : (
+        <>
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <button
@@ -614,6 +635,8 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
           <CalendarDays className="w-3.5 h-3.5" /> Google
         </span>
       </div>
+        </>
+      )}
     </div>
   );
 

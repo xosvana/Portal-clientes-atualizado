@@ -290,6 +290,19 @@ service cloud.firestore {
     }
 
     // Notas: recados da administração; cada pessoa só lê as destinadas a ela.
+    // ---------- Mural de atualizações (Dashboard da agência) ----------
+    // Toda a agência lê; só a administração cola e tira post-its. O cliente não vê.
+    match /atualizacoes/{id} {
+      allow read: if isStaff();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['id', 'texto', 'cor', 'autor_nome', 'autor_uid', 'ts'])
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() > 0
+        && request.resource.data.texto.size() <= 600
+        && request.resource.data.autor_uid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
     match /notas/{notaId} {
       allow read: if isAdmin()
         || (isClient() && myClientId() in resource.data.cliente_ids)

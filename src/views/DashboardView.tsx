@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { NotasPainel } from '../components/NotasPainel';
+import { MuralAtualizacoes } from '../components/MuralAtualizacoes';
+import { AgendaView } from './AgendaView';
 import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
 import { STATUS_META, FORMAT_LABELS, Task, ChecklistGoal, estiloCardStatus, estaAtrasada, corTexto } from '../types';
 import {
@@ -208,6 +210,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
     </div>
   );
+
+  // Agência (administração e equipe): só o mural de atualizações e a agenda.
+  // (função para o TypeScript não estreitar 'role' no resto do componente, que ainda serve ao cliente)
+  const ehAgencia = (): boolean => role !== 'cliente';
+  if (ehAgencia()) {
+    return (
+      <div className="space-y-10 pb-12">
+        <header className="space-y-1">
+          <p className="text-sm font-semibold text-neutral-600">
+            <em>Oi,</em> {activeStaffName}
+          </p>
+          <h1 className="font-display text-4xl sm:text-6xl tracking-tight leading-none uppercase text-[#1d1d1b]">Dashboard</h1>
+        </header>
+        <MuralAtualizacoes />
+        <AgendaView onSelectTask={onSelectTask} embutida onAbrirCompleta={() => onNavigateTab('agenda')} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-12">

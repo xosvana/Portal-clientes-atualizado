@@ -720,3 +720,48 @@ describe('agenda pessoal', () => {
     await assertFails(setDoc(doc(as('u-c1'), 'agenda_config/u-c1'), exp));
   });
 });
+
+describe('mural de atualizações', () => {
+  const postIt = (autor_uid: string, extra: Record<string, unknown> = {}) => ({
+    id: 'p',
+    texto: 'Reunião geral sexta às 10h',
+    cor: 'amarelo',
+    autor_nome: 'Admin',
+    autor_uid,
+    ts: 1,
+    ...extra,
+  });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'atualizacoes/p1'), postIt('u-admin'));
+    });
+  });
+
+  it('administração cola, edita e tira post-its', async () => {
+    const db = as('u-admin');
+    await assertSucceeds(setDoc(doc(db, 'atualizacoes/novo'), postIt('u-admin')));
+    await assertSucceeds(updateDoc(doc(db, 'atualizacoes/p1'), { texto: 'Mudou para 11h' }));
+    await assertSucceeds(deleteDoc(doc(db, 'atualizacoes/p1')));
+  });
+
+  it('administração não cola post-it vazio, gigante ou em nome de outra pessoa', async () => {
+    const db = as('u-admin');
+    await assertFails(setDoc(doc(db, 'atualizacoes/vazio'), postIt('u-admin', { texto: '' })));
+    await assertFails(setDoc(doc(db, 'atualizacoes/grande'), postIt('u-admin', { texto: 'x'.repeat(601) })));
+    await assertFails(setDoc(doc(db, 'atualizacoes/outro'), postIt('u-equipe')));
+  });
+
+  it('equipe só lê', async () => {
+    const db = as('u-equipe');
+    await assertSucceeds(getDocs(collection(db, 'atualizacoes')));
+    await assertFails(setDoc(doc(db, 'atualizacoes/novo'), postIt('u-equipe')));
+    await assertFails(updateDoc(doc(db, 'atualizacoes/p1'), { texto: 'mexi' }));
+    await assertFails(deleteDoc(doc(db, 'atualizacoes/p1')));
+  });
+
+  it('cliente e visitante não veem o mural', async () => {
+    await assertFails(getDocs(collection(as('u-c1'), 'atualizacoes')));
+    await assertFails(getDoc(doc(anon(), 'atualizacoes/p1')));
+  });
+});
