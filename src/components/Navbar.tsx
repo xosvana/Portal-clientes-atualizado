@@ -157,15 +157,15 @@ export const Navbar: React.FC<NavbarProps> = ({
     // Admin & Equipe
     return [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
+      { id: 'feed', label: 'Feed', icon: Rss },
       { id: 'agenda', label: 'Agenda', icon: CalendarClock },
+      { id: 'calendario', label: 'Calendário', icon: CalendarIcon },
+      { id: 'jornada', label: 'Jornada', icon: Compass },
       { id: 'metas', label: 'Metas', icon: ListTodo },
       { id: 'internas', label: 'Demandas internas', icon: Layers },
-      { id: 'feed', label: 'Feed', icon: Rss },
       { id: 'clientes', label: 'Workflow', icon: Users, badge: pendingRequestsCount },
-      { id: 'calendario', label: 'Calendário', icon: CalendarIcon },
       { id: 'aprovacao', label: 'Aprovações', icon: CheckCircle2, badge: pendingApprovalsCount },
       { id: 'solicitacoes', label: 'Solicitações', icon: FileSpreadsheet, badge: pendingRequestsCount },
-      { id: 'jornada', label: 'Jornada', icon: Compass },
       { id: 'relatorios', label: 'Relatórios', icon: BarChart3 },
       { id: 'auditoria', label: 'Auditoria', icon: History },
       ...(role === 'admin' ? [{ id: 'equipe', label: 'Equipe', icon: ShieldCheck }] : []),
