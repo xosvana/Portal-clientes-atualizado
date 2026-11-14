@@ -9,10 +9,16 @@ interface LoginViewProps {
 const campo =
   'w-full h-14 px-4 bg-white border-2 border-[#1d1d1b] rounded-2xl text-base text-[#1d1d1b] placeholder-neutral-400 focus:outline-none focus:ring-4 focus:ring-[#cfd53f] transition-shadow';
 
-/** Estrela de quatro pontas (enfeite da tela de entrada). */
+/** Estrela de cinco pontas, com as pontas levemente arredondadas (enfeite da tela de entrada). */
 const Estrela: React.FC<{ className?: string; style?: React.CSSProperties }> = ({ className, style }) => (
-  <svg viewBox="0 0 100 100" aria-hidden="true" className={className} style={style} fill="currentColor">
-    <path d="M50 0 C54 34 66 46 100 50 C66 54 54 66 50 100 C46 66 34 54 0 50 C34 46 46 34 50 0 Z" />
+  <svg viewBox="0 0 100 100" aria-hidden="true" className={className} style={style}>
+    <polygon
+      points="50,6 61,38 95,38 68,58 78,91 50,71 22,91 32,58 5,38 39,38"
+      fill="currentColor"
+      stroke="currentColor"
+      strokeWidth="6"
+      strokeLinejoin="round"
+    />
   </svg>
 );
 
