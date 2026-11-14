@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
-import { NotasPainel } from '../components/NotasPainel';
 import { MuralAtualizacoes } from '../components/MuralAtualizacoes';
 import { AgendaView } from './AgendaView';
 import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
@@ -596,7 +595,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {/* Notas da administração */}
-      <NotasPainel />
+      <MuralAtualizacoes />
 
       {/* Números do momento (só a agência; o cliente vê o resumo no topo) */}
       {role !== 'cliente' && (

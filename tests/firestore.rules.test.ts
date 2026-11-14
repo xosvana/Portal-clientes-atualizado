@@ -721,47 +721,61 @@ describe('agenda pessoal', () => {
   });
 });
 
-describe('mural de atualizações', () => {
+describe('mural de post-its', () => {
   const postIt = (autor_uid: string, extra: Record<string, unknown> = {}) => ({
     id: 'p',
     texto: 'Reunião geral sexta às 10h',
     cor: 'amarelo',
     autor_nome: 'Admin',
     autor_uid,
+    para_equipe: true,
+    cliente_ids: [],
     ts: 1,
     ...extra,
   });
 
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(doc(ctx.firestore(), 'atualizacoes/p1'), postIt('u-admin'));
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'atualizacoes/equipe'), postIt('u-admin'));
+      await setDoc(doc(db, 'atualizacoes/c1'), postIt('u-admin', { para_equipe: false, cliente_ids: [1] }));
+      await setDoc(doc(db, 'atualizacoes/c2'), postIt('u-admin', { para_equipe: false, cliente_ids: [2] }));
     });
   });
 
-  it('administração cola, edita e tira post-its', async () => {
+  it('administração cola, edita, tira e vê todos', async () => {
     const db = as('u-admin');
-    await assertSucceeds(setDoc(doc(db, 'atualizacoes/novo'), postIt('u-admin')));
-    await assertSucceeds(updateDoc(doc(db, 'atualizacoes/p1'), { texto: 'Mudou para 11h' }));
-    await assertSucceeds(deleteDoc(doc(db, 'atualizacoes/p1')));
+    await assertSucceeds(getDocs(collection(db, 'atualizacoes')));
+    await assertSucceeds(setDoc(doc(db, 'atualizacoes/novo'), postIt('u-admin', { cliente_ids: [1, 2] })));
+    await assertSucceeds(setDoc(doc(db, 'atualizacoes/so-cliente'), postIt('u-admin', { para_equipe: false, cliente_ids: [3] })));
+    await assertSucceeds(updateDoc(doc(db, 'atualizacoes/equipe'), { texto: 'Mudou para 11h' }));
+    await assertSucceeds(deleteDoc(doc(db, 'atualizacoes/equipe')));
   });
 
-  it('administração não cola post-it vazio, gigante ou em nome de outra pessoa', async () => {
+  it('administração não cola post-it vazio, gigante, sem destinatário ou em nome de outra pessoa', async () => {
     const db = as('u-admin');
     await assertFails(setDoc(doc(db, 'atualizacoes/vazio'), postIt('u-admin', { texto: '' })));
     await assertFails(setDoc(doc(db, 'atualizacoes/grande'), postIt('u-admin', { texto: 'x'.repeat(601) })));
+    await assertFails(setDoc(doc(db, 'atualizacoes/ninguem'), postIt('u-admin', { para_equipe: false, cliente_ids: [] })));
     await assertFails(setDoc(doc(db, 'atualizacoes/outro'), postIt('u-equipe')));
   });
 
-  it('equipe só lê', async () => {
+  it('equipe lê só os post-its da equipe e não mexe', async () => {
     const db = as('u-equipe');
-    await assertSucceeds(getDocs(collection(db, 'atualizacoes')));
+    await assertSucceeds(getDocs(query(collection(db, 'atualizacoes'), where('para_equipe', '==', true))));
+    await assertFails(getDoc(doc(db, 'atualizacoes/c1')));
+    await assertFails(getDocs(collection(db, 'atualizacoes')));
     await assertFails(setDoc(doc(db, 'atualizacoes/novo'), postIt('u-equipe')));
-    await assertFails(updateDoc(doc(db, 'atualizacoes/p1'), { texto: 'mexi' }));
-    await assertFails(deleteDoc(doc(db, 'atualizacoes/p1')));
+    await assertFails(deleteDoc(doc(db, 'atualizacoes/equipe')));
   });
 
-  it('cliente e visitante não veem o mural', async () => {
-    await assertFails(getDocs(collection(as('u-c1'), 'atualizacoes')));
-    await assertFails(getDoc(doc(anon(), 'atualizacoes/p1')));
+  it('cliente lê só os post-its dele', async () => {
+    const db = as('u-c1');
+    await assertSucceeds(getDocs(query(collection(db, 'atualizacoes'), where('cliente_ids', 'array-contains', 1))));
+    await assertSucceeds(getDoc(doc(db, 'atualizacoes/c1')));
+    await assertFails(getDoc(doc(db, 'atualizacoes/c2')));
+    await assertFails(getDoc(doc(db, 'atualizacoes/equipe')));
+    await assertFails(setDoc(doc(db, 'atualizacoes/novo'), postIt('u-c1', { cliente_ids: [1] })));
+    await assertFails(getDoc(doc(anon(), 'atualizacoes/c1')));
   });
 });

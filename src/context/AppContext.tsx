@@ -2247,6 +2247,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if ((n.cliente_ids || []).length <= 1 && (n.equipe_ids || []).length === 0) await deleteDoc(d.ref);
       else await setDoc(d.ref, { cliente_ids: arrayRemove(clientId) }, { merge: true });
     }
+    // Post-its: o mesmo, e o que era só dele sai do mural.
+    const postItsDele = await getDocs(query(collection(db, 'atualizacoes'), where('cliente_ids', 'array-contains', clientId)));
+    for (const d of postItsDele.docs) {
+      const p = d.data() as { cliente_ids?: number[]; para_equipe?: boolean };
+      if ((p.cliente_ids || []).length <= 1 && !p.para_equipe) await deleteDoc(d.ref);
+      else await setDoc(d.ref, { cliente_ids: arrayRemove(clientId) }, { merge: true });
+    }
     const uid = await findUid('cliente_id', clientId, client.uid);
     if (uid) await deleteDoc(doc(db, 'users', uid));
     await deleteDoc(doc(db, 'credenciais', String(clientId))).catch(() => undefined);
