@@ -459,11 +459,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   if (ehAgencia()) {
     return (
       <div className="space-y-10 pb-12">
-        <header className="space-y-1">
-          <p className="text-sm font-semibold text-neutral-600">
-            <em>Oi,</em> {activeStaffName}
-          </p>
-          <h1 className="font-display text-4xl sm:text-6xl tracking-tight leading-none uppercase text-[#1d1d1b]">Dashboard</h1>
+        <header className="space-y-2 pt-2 sm:pt-4">
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-neutral-500">Dashboard</p>
+          <h1 className="font-display text-[44px] sm:text-7xl leading-[0.95] tracking-tight text-[#1d1d1b]">
+            Oi{' '}
+            <span className="inline-block max-w-full break-words -rotate-2 bg-[#0025ff] text-white px-3 pb-1 sm:px-4 sm:pb-2">
+              {activeStaffName}
+            </span>{' '}
+            <span className="text-[#ba327f]">:)</span>
+          </h1>
         </header>
         <MuralAtualizacoes />
         <AgendaView onSelectTask={onSelectTask} embutida onAbrirCompleta={() => onNavigateTab('agenda')} />

@@ -452,6 +452,69 @@ export const AgendaView: React.FC<{
     ? [...expediente.dias].sort().map((d) => DIAS_CURTOS[d]).join(', ')
     : 'nenhum dia';
 
+  // Dentro do Dashboard: cabeçalho leve, navegando por mês (os dias continuam em semana).
+  const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const mesDe = paraData(diaSel);
+  const tituloMes = `${MESES[mesDe.getMonth()]} ${mesDe.getFullYear()}`;
+  const mudarMes = (n: number) => {
+    const alvo = new Date(mesDe.getFullYear(), mesDe.getMonth() + n, 1);
+    const alvoIso = `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, '0')}-01`;
+    // Voltando ao mês de hoje, abre direto no dia de hoje.
+    irParaDia(alvoIso.slice(0, 7) === hoje.slice(0, 7) ? hoje : alvoIso);
+  };
+  const cabecalhoLeve = (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-3xl sm:text-4xl uppercase tracking-tight leading-none text-[#1d1d1b]">Agenda</h2>
+        <div className="inline-flex bg-white border border-neutral-200 rounded-full p-1" role="group" aria-label="Visualização">
+          {(['dia', 'semana'] as Visao[]).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={visao === v}
+              onClick={() => setVisao(v)}
+              className={`px-4 py-1.5 rounded-full text-sm font-bold min-h-[36px] transition-colors ${
+                visao === v ? 'bg-[#1d1d1b] text-white' : 'text-neutral-600 hover:text-[#1d1d1b]'
+              }`}
+            >
+              {v === 'dia' ? 'Dia' : 'Semana'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1 text-[#1d1d1b]">
+          <button type="button" onClick={() => mudarMes(-1)} className="p-2 rounded-full hover:bg-neutral-200" aria-label="Mês anterior">
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <span className="text-sm font-bold min-w-[130px] text-center">{tituloMes}</span>
+          <button type="button" onClick={() => mudarMes(1)} className="p-2 rounded-full hover:bg-neutral-200" aria-label="Próximo mês">
+            <ChevronRight className="w-5 h-5" />
+          </button>
+          {diaSel !== hoje && (
+            <button type="button" onClick={() => irParaDia(hoje)} className="ml-1 text-xs font-bold text-[#0025ff] hover:underline">
+              Hoje
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-3">
+          {onAbrirCompleta && (
+            <button type="button" onClick={onAbrirCompleta} className="text-xs font-semibold text-neutral-500 hover:text-[#1d1d1b] hover:underline">
+              Ver aba Agenda
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => novoBloco()}
+            className="inline-flex items-center gap-1 bg-[#cfd53f] text-[#1d1d1b] font-bold text-xs px-3 py-2 rounded-full hover:brightness-95"
+          >
+            <Plus className="w-3.5 h-3.5" /> Compromisso
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   const cabecalho = (
     <div className="bg-[#1d1d1b] text-white p-5 sm:p-7 rounded-3xl shadow-lg space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -1095,7 +1158,7 @@ export const AgendaView: React.FC<{
 
   return (
     <div className="space-y-5 pb-12">
-      {cabecalho}
+      {embutida ? cabecalhoLeve : cabecalho}
       {visao === 'dia' ? visaoDia() : visaoSemana()}
       {visao === 'semana' && (
         <p className="text-[11px] text-neutral-500">
