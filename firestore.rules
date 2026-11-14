@@ -339,19 +339,26 @@ service cloud.firestore {
 
     // ---------- Desafios de engajamento (ex.: Desafio Feelin(ados)) ----------
     // A agência configura o desafio; só o robô do Instagram (conta de administração) grava os
-    // pontos, um por comentário. Não há lançamento manual: a equipe do cliente só lê o placar.
+    // pontos, um por comentário. Não há lançamento manual. O placar completo (com pontos) é lido no
+    // site do desafio pela agência e pelo próprio cliente (área da Feelin, com o login do portal).
     function desafioCliente(did) {
       return get(/databases/$(database)/documents/desafios/$(did)).data.cliente_id;
     }
 
     match /desafios/{desafioId} {
-      allow read: if staffFor(resource.data.cliente_id);
+      allow read: if canSeeClient(resource.data.cliente_id);
       allow write: if isAdmin();
 
       match /pontos/{pontoId} {
-        allow read: if staffFor(desafioCliente(desafioId));
+        allow read: if canSeeClient(desafioCliente(desafioId));
         allow write: if isAdmin();
       }
+    }
+
+    // Ranking público do site do desafio: só a ordem dos @ (sem pontos), escrito pelo robô.
+    match /desafios_publicos/{desafioId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
     // Todo o resto fica fechado.

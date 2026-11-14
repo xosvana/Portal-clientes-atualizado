@@ -237,8 +237,37 @@ async function rodada() {
     await deleteDoc(doc(col, id));
     removidos++;
   }
-  await updateDoc(doc(db, 'desafios', DESAFIO_ID), { ultima_sync: Date.now() });
-  log(`Sincronizado: ${desejados.size} comentários valendo, ${novos} gravados, ${removidos} removidos.`);
+  const agoraSync = Date.now();
+  await updateDoc(doc(db, 'desafios', DESAFIO_ID), { ultima_sync: agoraSync });
+  const ranking = await publicarRanking(desafio, agoraSync);
+  log(`Sincronizado: ${desejados.size} comentários valendo, ${novos} gravados, ${removidos} removidos. Ranking público: ${ranking} perfis.`);
+}
+
+// Ranking do site público: só a ordem dos @ (sem pontos), a partir de todos os pontos gravados.
+// Mesmo critério da tela: mais pontos primeiro; no empate, quem chegou antes à pontuação.
+async function publicarRanking(desafio, agoraSync) {
+  const fora = new Set((desafio.excluidos || []).map((h) => String(h).toLowerCase().replace(/^@+/, '')));
+  const todos = await getDocs(collection(db, 'desafios', DESAFIO_ID, 'pontos'));
+  const soma = new Map();
+  for (const d of todos.docs) {
+    const p = d.data();
+    const h = String(p.handle || '').toLowerCase().replace(/^@+/, '');
+    if (!h || fora.has(h)) continue;
+    const l = soma.get(h) || { h, total: 0, ultimo: 0 };
+    l.total += Number(p.pontos) || 0;
+    l.ultimo = Math.max(l.ultimo, p.quando || 0);
+    soma.set(h, l);
+  }
+  const ranking = [...soma.values()].filter((l) => l.total > 0).sort((a, b) => b.total - a.total || a.ultimo - b.ultimo).map((l) => l.h);
+  await setDoc(doc(db, 'desafios_publicos', DESAFIO_ID), {
+    nome: desafio.nome || 'Desafio',
+    ig_user: desafio.ig_user || '',
+    inicio: desafio.inicio,
+    fim: desafio.fim,
+    ultima_sync: agoraSync,
+    ranking,
+  });
+  return ranking.length;
 }
 
 // Sai deixando o Node terminar sozinho (process.exit com a conexão aberta derruba o Node no

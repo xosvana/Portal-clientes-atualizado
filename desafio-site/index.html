@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Desafio Feelin(ados)</title>
+  <meta name="description" content="Ranking do Desafio Feelin(ados): comente nos posts da @usefeelin e concorra a 3 meses de Feelin." />
+  <meta name="theme-color" content="#200f46" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="estilo.css" />
+</head>
+<body>
+  <main class="miolo">
+    <header>
+      <div id="logo"></div>
+      <h1 class="titulo" style="margin-top:18px">desafio <span>feelin(ados)</span></h1>
+      <p class="sub" id="sub">Comente nos posts da <b>@usefeelin</b> e suba no ranking.</p>
+      <div class="premio">
+        <span class="selo">1º</span>
+        <span><b>3 meses de Feelin</b><small>prêmio do primeiro lugar</small></span>
+      </div>
+    </header>
+
+    <section class="cartoes" aria-label="Resumo">
+      <div class="cartao"><span>Participantes</span><strong id="r-part">–</strong></div>
+      <div class="cartao"><span>Termina em</span><strong id="r-fim">–</strong></div>
+      <div class="cartao"><span>Na liderança</span><strong id="r-lider" class="handle">–</strong></div>
+      <div class="cartao"><span>Atualizado</span><strong id="r-sync">–</strong></div>
+    </section>
+
+    <section class="bloco" aria-labelledby="t-ranking">
+      <h2 id="t-ranking">Ranking</h2>
+      <input id="busca" class="busca" type="search" placeholder="Ache seu @" aria-label="Procurar seu @ no ranking"
+             autocomplete="off" autocapitalize="none" spellcheck="false" />
+      <p id="achado" class="nota" role="status" aria-live="polite"></p>
+      <ol id="ranking" class="ranking"><li class="vazio" style="display:block">Carregando o ranking…</li></ol>
+      <button id="mais" class="mais" type="button" hidden>Ver mais posições</button>
+    </section>
+
+    <section class="bloco" aria-labelledby="t-regras">
+      <h2 id="t-regras">Como participar</h2>
+      <ol class="regras">
+        <li>Comente nos posts e reels da <b>@usefeelin</b> durante o desafio.</li>
+        <li>Vale comentário de verdade: pelo menos 2 palavras (só emoji não conta).</li>
+        <li>Contam até 3 comentários seus em cada post.</li>
+        <li>Quem estiver em 1º lugar no fim do desafio leva <b>3 meses de Feelin</b>.</li>
+      </ol>
+      <p class="nota">O ranking é atualizado sozinho a cada 30 minutos. No empate, fica na frente quem chegou primeiro.</p>
+    </section>
+
+    <p class="rodape">
+      Ação não patrocinada, endossada nem administrada pelo Instagram.<br />
+      <a id="link-equipe" href="equipe.html">Área da Feelin</a>
+    </p>
+  </main>
+
+  <script type="module">
+    import { doc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+    import { db, DESAFIO_ID, VIOLET, logoSvg, esc, limpa, faltam, dataHora } from './comum.js';
+
+    document.getElementById('logo').innerHTML = logoSvg(VIOLET);
+    document.getElementById('link-equipe').href = 'equipe.html' + location.search;
+
+    const $ = (id) => document.getElementById(id);
+    let dados = null;
+    let mostrar = 20;
+
+    function desenhar() {
+      if (!dados) return;
+      const lista = dados.ranking || [];
+      $('r-part').textContent = lista.length.toLocaleString('pt-BR');
+      $('r-fim').textContent = dados.fim ? faltam(dados.fim) : '–';
+      $('r-lider').textContent = lista[0] ? '@' + lista[0] : 'ninguém ainda';
+      $('r-sync').textContent = dados.ultima_sync ? dataHora(dados.ultima_sync).replace(' às ', ', ') : '–';
+
+      const q = limpa($('busca').value);
+      const ol = $('ranking');
+      if (!lista.length) {
+        ol.innerHTML = '<li class="vazio" style="display:block"><b>O ranking começa agora.</b><br>Comente nos posts da @usefeelin para entrar.</li>';
+        $('mais').hidden = true;
+        $('achado').textContent = '';
+        return;
+      }
+      let idx = -1;
+      if (q) {
+        idx = lista.indexOf(q);
+        if (idx < 0) idx = lista.findIndex((h) => h.includes(q));
+        $('achado').textContent = idx >= 0 ? `@${lista[idx]} está em ${idx + 1}º lugar.` : `@${q} ainda não está no ranking.`;
+      } else {
+        $('achado').textContent = '';
+      }
+      const limite = Math.max(mostrar, idx + 1);
+      ol.innerHTML = lista.slice(0, limite).map((h, i) => {
+        const cls = [i === 0 ? 'lider' : i < 3 ? 'top3' : '', i === idx ? 'achado' : ''].join(' ').trim();
+        return `<li class="${cls}"${i === idx ? ' id="achado-item"' : ''}><span class="pos">${i + 1}</span><span class="h">@${esc(h)}</span><span></span></li>`;
+      }).join('');
+      $('mais').hidden = limite >= lista.length;
+      if (idx >= 0) document.getElementById('achado-item')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    $('busca').addEventListener('input', desenhar);
+    $('mais').addEventListener('click', () => { mostrar += 30; desenhar(); });
+    setInterval(desenhar, 60_000);
+
+    onSnapshot(
+      doc(db, 'desafios_publicos', DESAFIO_ID),
+      (s) => {
+        if (!s.exists()) {
+          $('ranking').innerHTML = '<li class="vazio" style="display:block">O ranking ainda não foi publicado.</li>';
+          return;
+        }
+        dados = s.data();
+        if (dados.ig_user) $('sub').innerHTML = `Comente nos posts da <b>@${esc(dados.ig_user)}</b> e suba no ranking.`;
+        desenhar();
+      },
+      () => { $('ranking').innerHTML = '<li class="vazio" style="display:block">Não deu para carregar o ranking. Recarregue a página.</li>'; },
+    );
+  </script>
+</body>
+</html>

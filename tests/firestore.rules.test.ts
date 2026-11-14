@@ -592,12 +592,27 @@ describe('desafios de engajamento', () => {
     await assertSucceeds(getDocs(collection(db, 'desafios/d1/pontos')));
   });
 
-  it('equipe não vinculada e clientes não leem', async () => {
+  it('o cliente dono lê o próprio desafio; equipe não vinculada, outro cliente e anônimo não', async () => {
+    await assertSucceeds(getDoc(doc(as('u-c1'), 'desafios/d1')));
+    await assertSucceeds(getDocs(collection(as('u-c1'), 'desafios/d1/pontos')));
+    await assertFails(getDoc(doc(as('u-c1'), 'desafios/d2')));
+    await assertFails(getDocs(collection(as('u-c1'), 'desafios/d2/pontos')));
+    await assertFails(getDoc(doc(as('u-c2'), 'desafios/d1')));
     await assertFails(getDoc(doc(as('u-equipe'), 'desafios/d2')));
     await assertFails(getDocs(collection(as('u-equipe'), 'desafios/d2/pontos')));
-    await assertFails(getDoc(doc(as('u-c1'), 'desafios/d1')));
-    await assertFails(getDocs(collection(as('u-c1'), 'desafios/d1/pontos')));
+    await assertFails(getDoc(doc(anon(), 'desafios/d1')));
     await assertFails(getDocs(collection(anon(), 'desafios/d1/pontos')));
+  });
+
+  it('ranking público: qualquer um lê, só a administração grava', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'desafios_publicos/d1'), { ranking: ['beltrana'] });
+    });
+    await assertSucceeds(getDoc(doc(anon(), 'desafios_publicos/d1')));
+    await assertFails(setDoc(doc(anon(), 'desafios_publicos/d1'), { ranking: ['eu'] }));
+    await assertFails(setDoc(doc(as('u-c1'), 'desafios_publicos/d1'), { ranking: ['eu'] }));
+    await assertFails(setDoc(doc(as('u-equipe'), 'desafios_publicos/d1'), { ranking: ['eu'] }));
+    await assertSucceeds(setDoc(doc(as('u-admin'), 'desafios_publicos/d1'), { ranking: ['beltrana', 'fulana'] }));
   });
 
   it('equipe não lança pontos manuais (nem válidos)', async () => {

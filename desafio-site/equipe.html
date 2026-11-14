@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Área da Feelin</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#200f46" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="estilo.css" />
+  <style>
+    .topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+    .grade { display: grid; gap: 18px; align-items: start; }
+    .grade > * { margin-top: 0; }
+    .lateral { display: grid; gap: 18px; min-width: 0; }
+    .story { display: grid; justify-items: center; gap: 12px; }
+    .story canvas { width: 100%; max-width: 280px; height: auto; border-radius: 18px; }
+    .hist { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; }
+    .hist li { padding: 8px 0; border-bottom: 1px solid var(--lilas); font-size: 14px; overflow-wrap: anywhere; }
+    .hist li:last-child { border-bottom: 0; }
+    .hist small { display: block; opacity: 0.6; font-size: 12px; }
+    .login { max-width: 420px; margin: 8vh auto 0; }
+    .login form { display: grid; gap: 14px; }
+    .sair { background: transparent; color: var(--cloud); border: 2px solid rgba(240,230,253,0.3); }
+    @media (min-width: 900px) { .grade { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+  <main class="miolo largo">
+    <section id="tela-login" class="login" hidden>
+      <div id="logo-login"></div>
+      <h1 class="titulo" style="font-size:44px;margin-top:16px">área da <span>feelin</span></h1>
+      <p class="sub">Entre com o mesmo usuário e senha do portal da agência.</p>
+      <div class="bloco">
+        <form id="form-login" novalidate>
+          <label class="campo">Usuário
+            <input id="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+          </label>
+          <label class="campo">Senha
+            <input id="senha" type="password" autocomplete="current-password" required />
+          </label>
+          <p id="erro-login" class="erro" role="alert"></p>
+          <button id="entrar" class="botao" type="submit">Entrar</button>
+        </form>
+      </div>
+      <p class="rodape"><a id="link-publico" href="./">Ver o ranking público</a></p>
+    </section>
+
+    <section id="tela-painel" hidden>
+      <header class="topo">
+        <div>
+          <div id="logo-painel"></div>
+          <h1 class="titulo" style="font-size:clamp(40px,8vw,64px);margin-top:14px">desafio <span>feelin(ados)</span></h1>
+          <p class="sub" id="sub"></p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a id="link-publico2" class="botao claro" href="./">Ranking público</a>
+          <button id="sair" class="botao sair" type="button">Sair</button>
+        </div>
+      </header>
+
+      <section class="cartoes" aria-label="Resumo">
+        <div class="cartao"><span>Participantes</span><strong id="r-part">–</strong></div>
+        <div class="cartao"><span>Comentários valendo</span><strong id="r-com">–</strong></div>
+        <div class="cartao"><span>Na liderança</span><strong id="r-lider" class="handle">–</strong></div>
+        <div class="cartao"><span>Termina em</span><strong id="r-fim">–</strong></div>
+      </section>
+      <p class="atualizado" id="r-sync"></p>
+      <p id="erro-painel" class="erro" role="alert" style="color:var(--lime)"></p>
+
+      <div class="grade">
+        <section class="bloco" aria-labelledby="t-placar">
+          <h2 id="t-placar">Placar</h2>
+          <input id="busca" class="busca" type="search" placeholder="Buscar @" aria-label="Buscar perfil no placar"
+                 autocomplete="off" autocapitalize="none" spellcheck="false" />
+          <ol id="placar" class="ranking"></ol>
+        </section>
+
+        <div class="lateral">
+          <section class="bloco story" aria-labelledby="t-story">
+            <h2 id="t-story" style="justify-self:start">Arte do story</h2>
+            <canvas id="story" width="1080" height="1920" aria-label="Arte 9:16 com o top 10 atual, só posições"></canvas>
+            <button id="baixar" class="botao" type="button">Baixar PNG</button>
+          </section>
+
+          <section class="bloco" aria-labelledby="t-regras">
+            <h2 id="t-regras">Regras</h2>
+            <p style="margin:0">Comentário em post ou reels: <b id="peso">2 pts</b>.</p>
+            <p class="nota">Só comentários pontuam e entram sozinhos a cada 30 minutos: até 3 por pessoa em cada post, sem contar os só de emoji ou de uma palavra. Contas da marca não pontuam. No empate, fica na frente quem chegou primeiro à pontuação.</p>
+          </section>
+
+          <section class="bloco" aria-labelledby="t-hist">
+            <h2 id="t-hist">Últimos comentários</h2>
+            <ul id="hist" class="hist"></ul>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { doc, getDoc, collection, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+    import { signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+    import { db, auth, DESAFIO_ID, VIOLET, logoSvg, esc, limpa, faltam, dataHora, calcula, desenharStory, fontesProntas } from './comum.js';
+
+    const $ = (id) => document.getElementById(id);
+    $('logo-login').innerHTML = logoSvg(VIOLET);
+    $('logo-painel').innerHTML = logoSvg(VIOLET);
+    for (const id of ['link-publico', 'link-publico2']) $(id).href = './' + location.search;
+
+    // Login igual ao do portal: usuário vira e-mail interno (ou o anotado em "logins").
+    const DOMINIO = 'portal.agenciavic.com.br';
+    const normaliza = (u) => u.trim().toLowerCase().replace(/^@/, '').replace(/\s+/g, '').replace(/@portal\.agenciavic\.com\.br$/, '');
+    async function emailDoLogin(u) {
+      try {
+        const s = await getDoc(doc(db, 'logins', u));
+        if (s.exists()) {
+          const d = s.data();
+          if (d.inativo) return null;
+          if (d.email) return d.email;
+        }
+      } catch { /* usa o padrão */ }
+      return `${u}@${DOMINIO}`;
+    }
+
+    $('form-login').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('erro-login').textContent = '';
+      const u = normaliza($('usuario').value);
+      const senha = $('senha').value;
+      if (!u || !senha) return ($('erro-login').textContent = 'Preencha usuário e senha.');
+      $('entrar').disabled = true;
+      try {
+        const email = await emailDoLogin(u);
+        if (!email) throw new Error('inativo');
+        await signInWithEmailAndPassword(auth, email, senha);
+      } catch {
+        $('erro-login').textContent = 'Usuário ou senha incorretos.';
+      } finally {
+        $('entrar').disabled = false;
+      }
+    });
+    $('sair').addEventListener('click', () => signOut(auth));
+
+    let desafio = null;
+    let pontos = [];
+    let parar = [];
+    const fontes = fontesProntas();
+
+    function desenhar() {
+      if (!desafio) return;
+      const lista = calcula(pontos, desafio.excluidos || []);
+      const peso = desafio.pesos?.comentario ?? 2;
+      $('sub').innerHTML = `Comentários nos posts da <b>@${esc(desafio.ig_user || 'usefeelin')}</b> até <b>${esc(dataHora(desafio.fim))}</b>.`;
+      $('peso').textContent = `${peso} pts`;
+      $('r-part').textContent = lista.length.toLocaleString('pt-BR');
+      $('r-com').textContent = lista.reduce((s, l) => s + l.comentarios, 0).toLocaleString('pt-BR');
+      $('r-lider').textContent = lista[0] ? '@' + lista[0].handle : 'ninguém ainda';
+      $('r-fim').textContent = faltam(desafio.fim);
+      $('r-sync').textContent = desafio.ultima_sync ? `Comentários lidos até ${dataHora(desafio.ultima_sync)}.` : 'Comentários ainda não sincronizados.';
+
+      const q = limpa($('busca').value);
+      const vis = lista.map((l, i) => ({ l, pos: i + 1 })).filter(({ l }) => !q || l.handle.includes(q));
+      $('placar').innerHTML = !lista.length
+        ? '<li class="vazio" style="display:block"><b>O placar ainda está zerado.</b><br>Os comentários entram sozinhos a cada 30 minutos.</li>'
+        : vis.map(({ l, pos }) => `<li class="${pos === 1 ? 'lider' : pos <= 3 ? 'top3' : ''}">
+            <span class="pos">${pos}</span>
+            <span class="h">@${esc(l.handle)}<span class="det">${l.comentarios} ${l.comentarios === 1 ? 'comentário' : 'comentários'}</span></span>
+            <span class="pts">${l.total}<small>${l.total === 1 ? 'ponto' : 'pontos'}</small></span></li>`).join('')
+          || `<li class="vazio" style="display:block">Nenhum perfil com “${esc(q)}” no placar.</li>`;
+
+      const hist = [...pontos].sort((a, b) => (b.quando || 0) - (a.quando || 0)).slice(0, 40);
+      $('hist').innerHTML = hist.length
+        ? hist.map((p) => `<li>@${esc(p.handle)} · +${p.pontos}<small>${esc(dataHora(p.quando))}${p.post ? ` · <a href="${esc(p.post)}" target="_blank" rel="noopener">ver post</a>` : ''}</small></li>`).join('')
+        : '<li>Nenhum comentário valendo ainda.</li>';
+
+      fontes.then(() => desenharStory($('story'), lista.map((l) => l.handle), desafio.fim));
+    }
+
+    $('busca').addEventListener('input', desenhar);
+    setInterval(desenhar, 60_000);
+    $('baixar').addEventListener('click', () => {
+      $('story').toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'desafio-feelinados.png';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, 'image/png');
+    });
+
+    const semAcesso = () => {
+      $('erro-painel').textContent = 'Este login não tem acesso ao desafio. Fale com a agência.';
+    };
+
+    onAuthStateChanged(auth, (user) => {
+      parar.forEach((f) => f());
+      parar = [];
+      desafio = null;
+      pontos = [];
+      $('tela-login').hidden = !!user;
+      $('tela-painel').hidden = !user;
+      if (!user) return;
+      $('erro-painel').textContent = '';
+      parar.push(onSnapshot(doc(db, 'desafios', DESAFIO_ID), (s) => {
+        if (!s.exists()) return semAcesso();
+        desafio = s.data();
+        desenhar();
+      }, semAcesso));
+      parar.push(onSnapshot(collection(db, 'desafios', DESAFIO_ID, 'pontos'), (snap) => {
+        pontos = snap.docs.map((d) => d.data());
+        desenhar();
+      }, semAcesso));
+    });
+  </script>
+</body>
+</html>
