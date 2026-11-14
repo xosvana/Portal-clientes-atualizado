@@ -294,6 +294,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Notifications Bell */}
             <button
               onClick={onOpenNotifications}
+              aria-label={unreadNotificationsCount > 0 ? `Notificações: ${unreadNotificationsCount} novas` : 'Notificações'}
               className="relative p-2 rounded-full text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors shrink-0"
               title={unreadNotificationsCount > 0 ? `${unreadNotificationsCount} novas notificações` : 'Central de Notificações'}
             >

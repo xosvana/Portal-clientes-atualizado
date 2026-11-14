@@ -168,7 +168,8 @@ const AppContent: React.FC = () => {
         setCurrentTab={setCurrentTab}
         onOpenNewTask={handleOpenNewTask}
         onOpenNewRequest={handleOpenNewRequest}
-        onOpenNotifications={() => setIsNotificationDrawerOpen(true)}
+        // Agência: o sininho abre o Feed (as notificações numa página). Cliente: a gaveta de avisos.
+        onOpenNotifications={() => (role !== 'cliente' ? setCurrentTab('feed') : setIsNotificationDrawerOpen(true))}
         onSelectTask={handleOpenTask}
         onSelectClient={role === 'cliente' ? handleSelectClientTasks : handleOpenCliente}
         onOpenBriefing={handleOpenBriefing}
@@ -200,7 +201,7 @@ const AppContent: React.FC = () => {
         {currentTab === 'relatorios' && <RelatoriosView />}
 
         {currentTab === 'feed' && role !== 'cliente' && (
-          <FeedView onSelectTask={handleOpenTask} onNavigateTab={setCurrentTab} />
+          <FeedView onNavigateTab={setCurrentTab} onOpenTaskById={handleOpenTaskById} />
         )}
 
         {currentTab === 'clientes' && (

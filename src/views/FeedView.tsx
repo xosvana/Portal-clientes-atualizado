@@ -1,181 +1,191 @@
 import React, { useMemo, useState } from 'react';
-import { formatarData } from '../utils/datas';
-import { MessageSquare, FileSpreadsheet, StickyNote, Rss } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { Task, FORMAT_LABELS } from '../types';
-import { CabecalhoPagina } from '../components/CabecalhoPagina';
+import { AppNotification, NotificationType } from '../types';
+import { CabecalhoPagina, BOTAO_SECUNDARIO } from '../components/CabecalhoPagina';
+import { Bell, CheckCheck, CheckCircle2, Clock, Edit3, FileSpreadsheet, MessageSquare, Sparkles, ArrowRight } from 'lucide-react';
 
-type Tipo = 'resposta' | 'solicitacao' | 'nota';
+/**
+ * Feed: as notificações do portal numa página (o mesmo que chega no sininho), separadas por dia.
+ * Clicar abre a demanda ou a aba certa e marca como lida.
+ */
 
-interface FeedItem {
-  key: string;
-  tipo: Tipo;
-  ts: number;
-  quando: string;
-  clienteId?: number;
-  titulo: string;
-  texto: string;
-  autor: string;
-  task?: Task;
-  irParaJornada?: boolean;
-}
+type Filtro = 'tudo' | 'nao_lidas' | 'aprovacoes' | 'pedidos' | 'comentarios' | 'atualizacoes';
 
-interface FeedViewProps {
-  onSelectTask: (task: Task) => void;
-  onNavigateTab: (tab: string) => void;
-}
-
-const FILTROS: Array<{ id: 'tudo' | Tipo; label: string }> = [
+const FILTROS: Array<{ id: Filtro; label: string }> = [
   { id: 'tudo', label: 'Tudo' },
-  { id: 'resposta', label: 'Respostas do cliente' },
-  { id: 'solicitacao', label: 'Solicitações' },
+  { id: 'nao_lidas', label: 'Não lidas' },
+  { id: 'aprovacoes', label: 'Aprovações' },
+  { id: 'pedidos', label: 'Pedidos' },
+  { id: 'comentarios', label: 'Comentários' },
+  { id: 'atualizacoes', label: 'Atualizações' },
 ];
 
-const ICONES: Record<Tipo, React.ReactNode> = {
-  resposta: <MessageSquare className="w-4 h-4 text-[#ba327f]" />,
-  solicitacao: <FileSpreadsheet className="w-4 h-4 text-[#0025ff]" />,
-  nota: <StickyNote className="w-4 h-4 text-amber-600" />,
+const GRUPO: Record<NotificationType, Filtro> = {
+  approval_request: 'aprovacoes',
+  approval_approved: 'aprovacoes',
+  approval_rejected: 'aprovacoes',
+  approval_confirmed: 'aprovacoes',
+  adjustment_requested: 'aprovacoes',
+  request_received: 'pedidos',
+  comment_added: 'comentarios',
+  task_updated: 'atualizacoes',
+  task_created: 'atualizacoes',
 };
 
-const diaTs = (data?: string) => (data ? Date.parse(`${data}T12:00:00`) || 0 : 0);
+const ICONE: Record<NotificationType, React.ReactNode> = {
+  approval_request: <Sparkles className="w-4 h-4 text-[#e0a800]" />,
+  approval_approved: <CheckCircle2 className="w-4 h-4 text-[#3e8e41]" />,
+  approval_rejected: <Edit3 className="w-4 h-4 text-[#e8652b]" />,
+  approval_confirmed: <CheckCircle2 className="w-4 h-4 text-[#3e8e41]" />,
+  adjustment_requested: <Edit3 className="w-4 h-4 text-[#e8652b]" />,
+  task_created: <Clock className="w-4 h-4 text-[#0025ff]" />,
+  request_received: <FileSpreadsheet className="w-4 h-4 text-[#ba327f]" />,
+  comment_added: <MessageSquare className="w-4 h-4 text-[#7b3fe4]" />,
+  task_updated: <Clock className="w-4 h-4 text-[#0025ff]" />,
+};
 
-/** Feed da agência: o que os clientes responderam e pediram (os recados agora são os post-its do Dashboard). */
-export const FeedView: React.FC<FeedViewProps> = ({ onSelectTask, onNavigateTab }) => {
-  const { tasks, jornada, jornadaComentarios, clients } = useApp();
-  const [filtro, setFiltro] = useState<'tudo' | Tipo>('tudo');
-  const [clienteFiltro, setClienteFiltro] = useState<number | 0>(0);
+const pad = (n: number) => String(n).padStart(2, '0');
+const chaveDia = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-  const itens = useMemo<FeedItem[]>(() => {
-    const lista: FeedItem[] = [];
-    for (const t of tasks) {
-      for (const c of t.comentarios || []) {
-        if (c.autor_tipo !== 'cliente') continue;
-        lista.push({
-          key: `c-${t.id}-${c.id}`,
-          tipo: 'resposta',
-          ts: c.ts ?? diaTs(t.criado_em),
-          quando: c.criado_em,
-          clienteId: t.cliente_id,
-          titulo: `Na demanda "${t.nome}"`,
-          texto: c.texto,
-          autor: c.autor_nome,
-          task: t,
-        });
-      }
-      if (t.origem === 'cliente') {
-        lista.push({
-          key: `s-${t.id}`,
-          tipo: 'solicitacao',
-          ts: t.id > 1e12 ? t.id : diaTs(t.criado_em),
-          quando: t.criado_em,
-          clienteId: t.cliente_id,
-          titulo: `${FORMAT_LABELS[t.formato] || t.formato}: ${t.nome}`,
-          texto: t.descricao || '',
-          autor: clients.find((c) => c.id === t.cliente_id)?.nome_empresa || 'Cliente',
-          task: t,
-        });
-      }
-    }
-    for (const c of jornadaComentarios) {
-      if (c.autor_tipo !== 'cliente') continue;
-      const step = jornada.find((j) => j.id === c.stepId);
-      lista.push({
-        key: `j-${c.id}`,
-        tipo: 'resposta',
-        ts: c.ts ?? 0,
-        quando: c.criado_em,
-        clienteId: c.cliente_id,
-        titulo: `Na jornada: ${step?.titulo || 'etapa'}`,
-        texto: c.texto,
-        autor: c.autor_nome,
-        irParaJornada: true,
-      });
-    }
-    return lista.sort((a, b) => b.ts - a.ts);
-  }, [tasks, jornada, jornadaComentarios, clients]);
+const nomeDoDia = (chave: string) => {
+  const hoje = new Date();
+  const ontem = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1);
+  if (chave === chaveDia(hoje)) return 'Hoje';
+  if (chave === chaveDia(ontem)) return 'Ontem';
+  const [a, m, d] = chave.split('-').map(Number);
+  return `${d} de ${MESES[m - 1]}${a !== hoje.getFullYear() ? ` de ${a}` : ''}`;
+};
 
-  const visiveis = itens.filter(
-    (i) => (filtro === 'tudo' || i.tipo === filtro) && (!clienteFiltro || i.clienteId === clienteFiltro)
+export const FeedView: React.FC<{ onNavigateTab: (tab: string) => void; onOpenTaskById?: (taskId: number) => void }> = ({
+  onNavigateTab,
+  onOpenTaskById,
+}) => {
+  const { userNotifications, unreadNotificationsCount, markNotificationAsRead, markAllNotificationsAsRead, clients } = useApp();
+  const [filtro, setFiltro] = useState<Filtro>('tudo');
+  const [clienteFiltro, setClienteFiltro] = useState<number | ''>('');
+
+  const visiveis = userNotifications.filter(
+    (n) =>
+      (filtro === 'tudo' || (filtro === 'nao_lidas' ? !n.read : GRUPO[n.type] === filtro)) &&
+      (clienteFiltro === '' || n.clientId === clienteFiltro || n.targetClientId === clienteFiltro)
   );
 
+  // Separadas por dia (mais recentes primeiro).
+  const porDia = useMemo(() => {
+    const grupos = new Map<string, AppNotification[]>();
+    for (const n of [...visiveis].sort((a, b) => (b.ts || 0) - (a.ts || 0))) {
+      const chave = n.ts ? chaveDia(new Date(n.ts)) : 'sem-data';
+      grupos.set(chave, [...(grupos.get(chave) || []), n]);
+    }
+    return [...grupos.entries()];
+  }, [visiveis]);
+
+  const abrir = (n: AppNotification) => {
+    markNotificationAsRead(n.id);
+    if (n.actionTab) onNavigateTab(n.actionTab);
+    if (n.taskId && onOpenTaskById) onOpenTaskById(n.taskId);
+  };
+
+  const hora = (n: AppNotification) =>
+    n.ts ? new Date(n.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : n.createdAt;
+
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-5 pb-12 max-w-4xl">
       <CabecalhoPagina
-        rotulo={
-          <>
-            <Rss className="w-3.5 h-3.5" /> Feed
-          </>
-        }
-        titulo="O que chegou"
-        subtitulo="Respostas dos clientes e pedidos novos, do mais recente para o mais antigo."
-      />
-
-      <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          {FILTROS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFiltro(f.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                filtro === f.id ? 'bg-[#1d1d1b] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-              }`}
-            >
-              {f.label}
+        titulo="Feed"
+        subtitulo="Tudo o que acontece no portal: aprovações, ajustes, pedidos, comentários e marcações."
+        acoes={
+          unreadNotificationsCount > 0 && (
+            <button type="button" onClick={markAllNotificationsAsRead} className={BOTAO_SECUNDARIO}>
+              <CheckCheck className="w-4 h-4" /> Marcar todas como lidas
             </button>
-          ))}
-        </div>
-        <select
-          value={clienteFiltro}
-          onChange={(e) => setClienteFiltro(Number(e.target.value))}
-          className="text-xs bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none"
-        >
-          <option value={0}>Todos os clientes</option>
-          {clients.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nome_empresa}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {visiveis.length === 0 ? (
-        <p className="text-center text-sm text-neutral-400 italic py-12">Nada por aqui ainda.</p>
-      ) : (
-        <ul className="space-y-2">
-          {visiveis.map((i) => {
-            const clicavel = !!i.task || i.irParaJornada;
-            return (
-              <li key={i.key}>
-                <button
-                  type="button"
-                  disabled={!clicavel}
-                  onClick={() => (i.task ? onSelectTask(i.task) : i.irParaJornada ? onNavigateTab('jornada') : undefined)}
-                  className={`w-full text-left bg-white p-4 rounded-2xl border border-neutral-200 flex gap-3 ${
-                    clicavel ? 'hover:border-neutral-400 transition-colors' : 'cursor-default'
-                  }`}
-                >
-                  <span className="mt-0.5 shrink-0">{ICONES[i.tipo]}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-neutral-500">
-                      {i.clienteId && (
-                        <strong className="text-neutral-800 uppercase tracking-wide">
-                          {clients.find((c) => c.id === i.clienteId)?.nome_empresa}
-                        </strong>
-                      )}
-                      <span>{i.titulo}</span>
-                      <span>· {i.autor}</span>
-                      <span>· {formatarData(i.quando)}</span>
-                    </span>
-                    {i.texto && (
-                      <span className="block text-sm text-neutral-800 mt-1 whitespace-pre-line line-clamp-3">{i.texto}</span>
-                    )}
+          )
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar">
+            {FILTROS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={filtro === f.id}
+                onClick={() => setFiltro(f.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                  filtro === f.id ? 'bg-[#1d1d1b] text-white' : 'bg-white border border-neutral-200 text-neutral-700 hover:border-neutral-400'
+                }`}
+              >
+                {f.label}
+                {f.id === 'nao_lidas' && unreadNotificationsCount > 0 && (
+                  <span className="ml-1.5 inline-flex min-w-[18px] h-[18px] px-1 rounded-full bg-[#ba327f] text-white text-[10px] items-center justify-center">
+                    {unreadNotificationsCount}
                   </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                )}
+              </button>
+            ))}
+          </div>
+          <select
+            value={clienteFiltro}
+            onChange={(e) => setClienteFiltro(e.target.value ? Number(e.target.value) : '')}
+            className="ml-auto text-xs font-semibold bg-white border border-neutral-200 rounded-full px-3 py-1.5"
+            aria-label="Filtrar por cliente"
+          >
+            <option value="">Todos os clientes</option>
+            {[...clients]
+              .sort((a, b) => a.nome_empresa.localeCompare(b.nome_empresa, 'pt-BR'))
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome_empresa}
+                </option>
+              ))}
+          </select>
+        </div>
+      </CabecalhoPagina>
+
+      {porDia.length === 0 ? (
+        <div className="text-center py-16 text-neutral-500 space-y-2">
+          <Bell className="w-8 h-8 mx-auto text-neutral-300" />
+          <p className="text-sm font-semibold">{filtro === 'nao_lidas' ? 'Tudo lido por aqui.' : 'Nada por aqui ainda.'}</p>
+        </div>
+      ) : (
+        porDia.map(([dia, lista]) => (
+          <section key={dia} className="space-y-2">
+            <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-neutral-500">{dia === 'sem-data' ? 'Antes' : nomeDoDia(dia)}</h2>
+            <ul className="space-y-2">
+              {lista.map((n) => (
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    onClick={() => abrir(n)}
+                    className={`group w-full text-left flex items-start gap-3 p-3.5 rounded-2xl border transition-colors ${
+                      n.read ? 'bg-white/60 border-neutral-200 text-neutral-600' : 'bg-white border-[#cfd53f] shadow-sm'
+                    } hover:border-[#1d1d1b]`}
+                  >
+                    <span className="w-9 h-9 rounded-full bg-neutral-100 flex items-center justify-center shrink-0">{ICONE[n.type] || ICONE.task_updated}</span>
+                    <span className="flex-1 min-w-0 space-y-0.5">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className={`text-sm ${n.read ? 'font-semibold' : 'font-bold text-[#1d1d1b]'}`}>{n.title}</span>
+                        {n.clientName && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-700">{n.clientName}</span>
+                        )}
+                      </span>
+                      <span className="block text-xs text-neutral-700 leading-snug break-words">{n.message}</span>
+                      <span className="flex items-center justify-between pt-0.5">
+                        <span className="text-[10px] text-neutral-400">{hora(n)}</span>
+                        {(n.actionTab || n.taskId) && (
+                          <span className="text-[10px] font-bold text-[#0025ff] flex items-center gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                            Abrir <ArrowRight className="w-3 h-3" />
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    {!n.read && <span aria-label="Não lida" className="w-2.5 h-2.5 rounded-full bg-[#ba327f] shrink-0 mt-1.5" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       )}
     </div>
   );
