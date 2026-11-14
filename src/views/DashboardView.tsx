@@ -286,37 +286,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             Dashboard
           </h1>
           <p className="text-neutral-400 text-xs sm:text-sm max-w-xl">
-            {role === 'cliente'
-              ? `Acompanhe em tempo real as etapas de criação, aprove novos materiais e solicite conteúdos.`
-              : `Central unificada de produção: aprovação de copys e artes, metas e calendário editorial.`}
+            Central unificada de produção: aprovação de copys e artes, metas e calendário editorial.
           </p>
 
           <div className="flex flex-wrap items-center gap-2 pt-2">
-            {role === 'cliente' ? (
-              !currentClient?.liberado ? (
-                <button
-                  onClick={() => onNavigateTab('jornada')}
-                  className="bg-amber-400 text-neutral-900 font-bold text-xs uppercase tracking-wider px-5 py-2.5 rounded-full hover:bg-amber-300 transition-transform shadow-md flex items-center gap-1.5"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  Em Onboarding · Ver Jornada
-                </button>
-              ) : (
-                <button
-                  onClick={onOpenNewRequest}
-                  className="bg-[#cfd53f] text-[#1d1d1b] font-bold text-xs uppercase tracking-wider px-5 py-2.5 rounded-full hover:bg-[#e2e28e] transition-transform hover:-translate-y-0.5 shadow-md"
-                >
-                  + Nova Solicitação
-                </button>
-              )
-            ) : (
-              <button
-                onClick={onOpenNewTask}
-                className="bg-[#cfd53f] text-[#1d1d1b] font-bold text-xs uppercase tracking-wider px-5 py-2.5 rounded-full hover:bg-[#e2e28e] transition-transform hover:-translate-y-0.5 shadow-md"
-              >
-                + Nova Demanda
-              </button>
-            )}
+            <button
+              onClick={onOpenNewTask}
+              className="bg-[#cfd53f] text-[#1d1d1b] font-bold text-xs uppercase tracking-wider px-5 py-2.5 rounded-full hover:bg-[#e2e28e] transition-transform hover:-translate-y-0.5 shadow-md"
+            >
+              + Nova Demanda
+            </button>
 
             <button
               onClick={() => onNavigateTab('aprovacao')}
@@ -388,7 +367,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           >
             <div className="flex items-center justify-between text-neutral-400 mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-                {role === 'cliente' ? 'Minhas Solicitações' : 'Triagem de Pedidos'}
+                Triagem de Pedidos
               </span>
               <FileSpreadsheet className="w-5 h-5 text-[#ba327f] group-hover:scale-110 transition-transform" />
             </div>
