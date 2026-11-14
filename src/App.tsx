@@ -1,23 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/Navbar';
 import { NotificationDrawer } from './components/NotificationDrawer';
-import { TaskModal } from './components/TaskModal';
 import { DashboardView } from './views/DashboardView';
-import { WorkflowView } from './views/WorkflowView';
-import { ClienteView } from './views/ClienteView';
-import { CalendarView, ViewMode } from './views/CalendarView';
-import { ApprovalView } from './views/ApprovalView';
-import { RequestsView } from './views/RequestsView';
-import { JornadaView } from './views/JornadaView';
-import { TeamView } from './views/TeamView';
-import { AuditLogView } from './views/AuditLogView';
-import { FeedView } from './views/FeedView';
-import { DemandaPublica } from './views/DemandaPublica';
-import { RelatoriosView } from './views/RelatoriosView';
-import { AgendaView } from './views/AgendaView';
-import { BriefingModal } from './components/BriefingModal';
+import type { ViewMode } from './views/CalendarView';
 import { LoginView } from './views/LoginView';
+
+// Cada aba é baixada só quando é aberta pela primeira vez: o portal abre mais rápido,
+// principalmente no celular (o Dashboard e o login continuam no pacote inicial).
+const TaskModal = lazy(() => import('./components/TaskModal').then((m) => ({ default: m.TaskModal })));
+const BriefingModal = lazy(() => import('./components/BriefingModal').then((m) => ({ default: m.BriefingModal })));
+const WorkflowView = lazy(() => import('./views/WorkflowView').then((m) => ({ default: m.WorkflowView })));
+const ClienteView = lazy(() => import('./views/ClienteView').then((m) => ({ default: m.ClienteView })));
+const CalendarView = lazy(() => import('./views/CalendarView').then((m) => ({ default: m.CalendarView })));
+const ApprovalView = lazy(() => import('./views/ApprovalView').then((m) => ({ default: m.ApprovalView })));
+const RequestsView = lazy(() => import('./views/RequestsView').then((m) => ({ default: m.RequestsView })));
+const JornadaView = lazy(() => import('./views/JornadaView').then((m) => ({ default: m.JornadaView })));
+const TeamView = lazy(() => import('./views/TeamView').then((m) => ({ default: m.TeamView })));
+const AuditLogView = lazy(() => import('./views/AuditLogView').then((m) => ({ default: m.AuditLogView })));
+const FeedView = lazy(() => import('./views/FeedView').then((m) => ({ default: m.FeedView })));
+const DemandaPublica = lazy(() => import('./views/DemandaPublica').then((m) => ({ default: m.DemandaPublica })));
+const RelatoriosView = lazy(() => import('./views/RelatoriosView').then((m) => ({ default: m.RelatoriosView })));
+const AgendaView = lazy(() => import('./views/AgendaView').then((m) => ({ default: m.AgendaView })));
+
+const Carregando: React.FC = () => (
+  <div className="flex justify-center py-16" role="status" aria-label="Carregando">
+    <span className="w-8 h-8 rounded-full border-4 border-neutral-300 border-t-[#1d1d1b] animate-spin" />
+  </div>
+);
 import { Task, NovaDemandaDefaults } from './types';
 
 const AppContent: React.FC = () => {
@@ -42,6 +52,10 @@ const AppContent: React.FC = () => {
   const [novaDefaults, setNovaDefaults] = useState<NovaDemandaDefaults | undefined>();
   const [isNotificationDrawerOpen, setIsNotificationDrawerOpen] = useState(false);
   const [isBriefingModalOpen, setIsBriefingModalOpen] = useState(false);
+  const [briefingJaAberto, setBriefingJaAberto] = useState(false);
+  useEffect(() => {
+    if (isBriefingModalOpen) setBriefingJaAberto(true);
+  }, [isBriefingModalOpen]);
   const [briefingClientId, setBriefingClientId] = useState<number>(currentClient?.id || 1);
   const [calendarClientFilter, setCalendarClientFilter] = useState<number | null>(null);
   // Lista de navegação no computador: aberta ou recolhida (lembrada neste navegador).
@@ -161,6 +175,7 @@ const AppContent: React.FC = () => {
       />
 
       <main className="flex-1 max-w-[1700px] w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 overflow-x-clip">
+        <Suspense fallback={<Carregando />}>
         {currentTab === 'dashboard' && (
           <DashboardView
             onSelectTask={handleOpenTask}
@@ -230,11 +245,13 @@ const AppContent: React.FC = () => {
         {currentTab === 'auditoria' && (
           <AuditLogView preselectedClientId={calendarClientFilter} onOpenTaskById={handleOpenTaskById} />
         )}
+        </Suspense>
       </main>
 
       {/* Task Inspection / Creation Modal */}
       {/* Montado a cada abertura (key) para o formulário sempre começar com os dados da demanda certa */}
       {isTaskModalOpen && (
+        <Suspense fallback={null}>
         <TaskModal
           key={isNewTask ? 'nova' : `demanda-${selectedTask?.id}`}
           task={selectedTask}
@@ -243,6 +260,7 @@ const AppContent: React.FC = () => {
           isNew={isNewTask}
           defaults={isNewTask ? novaDefaults : undefined}
         />
+        </Suspense>
       )}
 
       {/* Notifications Drawer */}
@@ -254,11 +272,12 @@ const AppContent: React.FC = () => {
       />
 
       {/* Briefing Modal */}
-      <BriefingModal
-        isOpen={isBriefingModalOpen}
-        onClose={() => setIsBriefingModalOpen(false)}
-        clientId={briefingClientId}
-      />
+      {/* Baixado na primeira abertura e mantido montado depois (não perde o que estava aberto). */}
+      {(isBriefingModalOpen || briefingJaAberto) && (
+        <Suspense fallback={null}>
+          <BriefingModal isOpen={isBriefingModalOpen} onClose={() => setIsBriefingModalOpen(false)} clientId={briefingClientId} />
+        </Suspense>
+      )}
 
       {erroTela && (
         <div
@@ -292,10 +311,20 @@ const AppContent: React.FC = () => {
 export const App: React.FC = () => {
   // Link público de uma demanda: abre sem login e sem carregar o portal.
   const publico = window.location.pathname.match(/^\/d\/([a-zA-Z0-9]+)\/?$/);
-  if (publico) return <DemandaPublica token={publico[1]} />;
+  if (publico)
+    return (
+      <Suspense fallback={null}>
+        <DemandaPublica token={publico[1]} />
+      </Suspense>
+    );
   // Links antigos do portal PHP: /d.php?t=código
   const tokenAntigo = window.location.pathname === '/d.php' ? new URLSearchParams(window.location.search).get('t') : null;
-  if (tokenAntigo) return <DemandaPublica token={tokenAntigo} />;
+  if (tokenAntigo)
+    return (
+      <Suspense fallback={null}>
+        <DemandaPublica token={tokenAntigo} />
+      </Suspense>
+    );
 
   return (
     <AppProvider>

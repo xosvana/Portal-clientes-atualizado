@@ -1,5 +1,13 @@
 import { initializeApp, getApps, getApp, deleteApp } from 'firebase/app';
-import { initializeFirestore, connectFirestoreEmulator, doc, getDoc } from 'firebase/firestore';
+import {
+  initializeFirestore,
+  connectFirestoreEmulator,
+  doc,
+  getDoc,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  memoryLocalCache,
+} from 'firebase/firestore';
 import {
   getAuth,
   Auth,
@@ -20,9 +28,20 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 // CRITICAL: The app will break without specifying the firestoreDatabaseId
 // ignoreUndefinedProperties: campos opcionais vazios (undefined) não derrubam a gravação.
+// Cache no aparelho: ao reabrir o portal, o banco manda só o que mudou desde a última visita,
+// em vez de tudo de novo (economiza leituras e abre mais rápido). Sem IndexedDB (ex.: aba anônima
+// de alguns navegadores), cai para o cache em memória, como antes.
+const cacheLocal = (() => {
+  try {
+    if (typeof indexedDB === 'undefined') return memoryLocalCache();
+    return persistentLocalCache({ tabManager: persistentMultipleTabManager() });
+  } catch {
+    return memoryLocalCache();
+  }
+})();
 export const db = initializeFirestore(
   app,
-  { ignoreUndefinedProperties: true },
+  { ignoreUndefinedProperties: true, localCache: cacheLocal },
   firebaseConfig.firestoreDatabaseId
 );
 

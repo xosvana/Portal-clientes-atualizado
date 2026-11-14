@@ -53,6 +53,10 @@ import {
   onSnapshot,
   query,
   where,
+  orderBy,
+  limit,
+  terminate,
+  clearIndexedDbPersistence,
   arrayUnion,
   arrayRemove,
   deleteField,
@@ -698,7 +702,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     byClient<AppNotification>('notifications', 'targetClientId', setRawNotifications, undefined, [
       where('targetRoles', 'array-contains', currentUser.role),
     ]);
-    byClient<AuditLogEntry>('audit_logs', 'clientId', setAuditLogs, (a, b) => b.timestamp.localeCompare(a.timestamp));
+    // Auditoria cresce a cada ação: a administração carrega só os 1000 registros mais recentes.
+    if (isAdminScope) {
+      unsubs.push(
+        listen<AuditLogEntry>(
+          query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'), limit(1000)),
+          'audit_logs',
+          setAuditLogs,
+          (a, b) => b.timestamp.localeCompare(a.timestamp)
+        )
+      );
+    } else {
+      byClient<AuditLogEntry>('audit_logs', 'clientId', setAuditLogs, (a, b) => b.timestamp.localeCompare(a.timestamp));
+    }
     if (!isAdminScope) byClient<ChecklistGoal>('goals', 'cliente_id', setGoals, byIdDesc);
 
     return () => {
@@ -777,6 +793,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = async () => {
     await signOut(auth);
+    // Apaga o cache do banco guardado neste aparelho (computador compartilhado) e recomeça limpo.
+    try {
+      await terminate(db);
+      await clearIndexedDbPersistence(db);
+    } catch {
+      // outra aba do portal aberta segura o cache; ele continua protegido pelas consultas de cada login
+    }
+    window.location.reload();
   };
 
   // Client Isolation: visibleClients and visibleTasks
