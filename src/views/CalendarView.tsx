@@ -192,10 +192,21 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   );
   const concluidos = comPeriodo.filter((t) => t.status === 'concluido').sort((a, b) => b.data.localeCompare(a.data));
 
+  // Demanda atrasada acompanha os dias: para a agência, ela sai do dia original e fica no dia de
+  // hoje, no topo, como prioridade, até andar para a próxima etapa (o cliente vê o calendário normal).
+  const arrastaAtrasada = role !== 'cliente';
   const tasksByDay: Record<string, Task[]> = {};
   (pedeConcluidos ? filteredTasks : filteredTasks.filter((t) => t.status !== 'concluido')).forEach((t) => {
-    (tasksByDay[t.data] ||= []).push(t);
+    const dia = arrastaAtrasada && atrasada(t) ? hojeKey : t.data;
+    (tasksByDay[dia] ||= []).push(t);
   });
+  if (tasksByDay[hojeKey]) {
+    tasksByDay[hojeKey].sort((a, b) => {
+      const pa = atrasada(a) ? 0 : 1;
+      const pb = atrasada(b) ? 0 : 1;
+      return pa - pb || a.data.localeCompare(b.data);
+    });
+  }
 
   const calendarDays: Array<number | null> = [];
   for (let i = 0; i < firstDayIndex; i++) calendarDays.push(null);
@@ -257,7 +268,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
           <span className="truncate">{grande ? `${client?.nome_empresa} · ${FORMAT_LABELS[t.formato]}` : client?.nome_empresa}</span>
           {grande ? (
             <span className="flex items-center gap-1 shrink-0">
-              {atr && <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-red-600 text-white">⏰ Atrasada</span>}
+              {atr && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-red-600 text-white">
+                  ⏰ Desde {t.data.slice(8, 10)}/{t.data.slice(5, 7)}
+                </span>
+              )}
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold" style={{ backgroundColor: statusInfo.color, color: corTexto(statusInfo.color) }}>
                 {statusInfo.label}
               </span>
