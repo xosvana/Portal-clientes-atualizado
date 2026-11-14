@@ -17,11 +17,12 @@
     <header>
       <div id="logo"></div>
       <h1 class="titulo" style="margin-top:18px">desafio <span>feelin(ados)</span></h1>
-      <p class="sub" id="sub">Comente nos posts da <b>@usefeelin</b> e suba no ranking.</p>
+      <p class="sub" id="sub">Comente nos posts da <a href="https://www.instagram.com/usefeelin/" target="_blank" rel="noopener"><b>@usefeelin</b></a> e suba no ranking.</p>
       <div class="premio">
         <span class="selo">1º</span>
         <span><b>3 meses de Feelin</b><small>prêmio do primeiro lugar</small></span>
       </div>
+      <a class="botao claro" style="margin-top:14px" href="https://www.instagram.com/usefeelin/" target="_blank" rel="noopener">Ir comentar na @usefeelin</a>
     </header>
 
     <section class="cartoes" aria-label="Resumo">
@@ -43,7 +44,7 @@
     <section class="bloco" aria-labelledby="t-regras">
       <h2 id="t-regras">Como participar</h2>
       <ol class="regras">
-        <li>Comente nos posts e reels da <b>@usefeelin</b> durante o desafio.</li>
+        <li>Comente nos posts e reels da <a href="https://www.instagram.com/usefeelin/" target="_blank" rel="noopener"><b>@usefeelin</b></a> durante o desafio.</li>
         <li>Vale comentário de verdade: pelo menos 2 palavras (só emoji não conta).</li>
         <li>Contam até 3 comentários seus em cada post.</li>
         <li>Quem estiver em 1º lugar no fim do desafio leva <b>3 meses de Feelin</b>.</li>
@@ -113,7 +114,10 @@
           return;
         }
         dados = s.data();
-        if (dados.ig_user) $('sub').innerHTML = `Comente nos posts da <b>@${esc(dados.ig_user)}</b> e suba no ranking.`;
+        if (dados.ig_user) {
+          const perfil = `https://www.instagram.com/${encodeURIComponent(dados.ig_user)}/`;
+          $('sub').innerHTML = `Comente nos posts da <a href="${perfil}" target="_blank" rel="noopener"><b>@${esc(dados.ig_user)}</b></a> e suba no ranking.`;
+        }
         desenhar();
       },
       () => { $('ranking').innerHTML = '<li class="vazio" style="display:block">Não deu para carregar o ranking. Recarregue a página.</li>'; },
