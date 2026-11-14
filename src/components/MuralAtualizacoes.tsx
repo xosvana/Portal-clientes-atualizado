@@ -133,7 +133,9 @@ export const MuralAtualizacoes: React.FC = () => {
     [
       a.para_equipe ? 'Equipe toda' : null,
       ...(a.para_equipe ? [] : (a.equipe_ids || []).map(nomePessoa)),
-      ...(a.cliente_ids || []).map(nomeCliente),
+      ...(clientesAtivos.length > 1 && clientesAtivos.every((c) => (a.cliente_ids || []).includes(c.id))
+        ? ['Todos os clientes']
+        : (a.cliente_ids || []).map(nomeCliente)),
     ]
       .filter(Boolean)
       .join(', ');
@@ -251,13 +253,17 @@ export const MuralAtualizacoes: React.FC = () => {
   // Nada no mural e ninguém para escrever: não ocupa espaço no Dashboard.
   if (itens.length === 0 && !podeEditar) return null;
 
-  const resumoDestino = [
-    paraEquipe ? 'Equipe toda' : null,
-    ...(paraEquipe ? [] : paraPessoas.map(nomePessoa)),
-    ...paraClientes.map(nomeCliente),
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const todosClientes = clientesAtivos.length > 0 && clientesAtivos.every((c) => paraClientes.includes(c.id));
+  const todoMundo = paraEquipe && todosClientes;
+  const resumoDestino = todoMundo
+    ? 'Todo mundo'
+    : [
+        paraEquipe ? 'Equipe toda' : null,
+        ...(paraEquipe ? [] : paraPessoas.map(nomePessoa)),
+        ...(todosClientes ? ['Todos os clientes'] : paraClientes.map(nomeCliente)),
+      ]
+        .filter(Boolean)
+        .join(', ');
 
   const itemLista = (nome: string, marcado: boolean, alternar: () => void, chave: string) => (
     <button
@@ -326,6 +332,17 @@ export const MuralAtualizacoes: React.FC = () => {
               aria-multiselectable="true"
               aria-label="Para quem é o post-it"
             >
+              {itemLista(
+                'Todo mundo (equipe e clientes)',
+                todoMundo,
+                () => {
+                  const marcar = !todoMundo;
+                  setParaEquipe(marcar);
+                  setParaPessoas([]);
+                  setParaClientes(marcar ? clientesAtivos.map((c) => c.id) : []);
+                },
+                'todo-mundo'
+              )}
               {itemLista('Equipe toda', paraEquipe, () => setParaEquipe((v) => !v), 'equipe-toda')}
               {!paraEquipe && equipeAtiva.length > 0 && (
                 <>
@@ -340,6 +357,12 @@ export const MuralAtualizacoes: React.FC = () => {
               {clientesAtivos.length > 0 && (
                 <>
                   <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">Clientes</p>
+                  {itemLista(
+                    'Todos os clientes',
+                    todosClientes,
+                    () => setParaClientes(todosClientes ? [] : clientesAtivos.map((c) => c.id)),
+                    'todos-clientes'
+                  )}
                   {clientesAtivos.map((c) =>
                     itemLista(c.nome_empresa, paraClientes.includes(c.id), () =>
                       setParaClientes((l) => (l.includes(c.id) ? l.filter((x) => x !== c.id) : [...l, c.id]))
