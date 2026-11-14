@@ -99,16 +99,9 @@ body {
   animation: login-entra 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: var(--atraso, 0ms);
 }
-@keyframes login-gira {
-  0%, 100% { transform: rotate(0deg) scale(1); }
-  50% { transform: rotate(18deg) scale(1.08); }
-}
-.login-gira {
-  animation: login-gira 9s ease-in-out infinite;
-}
 .login-pulsa {
   animation: login-pulsa 2.4s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .login-cartao, .login-entra, .login-pulsa, .login-gira { animation: none; }
+  .login-cartao, .login-entra, .login-pulsa { animation: none; }
 }

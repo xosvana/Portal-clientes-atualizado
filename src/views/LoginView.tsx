@@ -9,19 +9,6 @@ interface LoginViewProps {
 const campo =
   'w-full h-14 px-4 bg-white border-2 border-[#1d1d1b] rounded-2xl text-base text-[#1d1d1b] placeholder-neutral-400 focus:outline-none focus:ring-4 focus:ring-[#cfd53f] transition-shadow';
 
-/** Estrela de cinco pontas, com as pontas levemente arredondadas (enfeite da tela de entrada). */
-const Estrela: React.FC<{ className?: string; style?: React.CSSProperties }> = ({ className, style }) => (
-  <svg viewBox="0 0 100 100" aria-hidden="true" className={className} style={style}>
-    <polygon
-      points="50,6 61,38 95,38 68,58 78,91 50,71 22,91 32,58 5,38 39,38"
-      fill="currentColor"
-      stroke="currentColor"
-      strokeWidth="6"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
-
 export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const { login } = useApp();
 
@@ -88,11 +75,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
       {/* Formulário */}
       <main className="relative overflow-hidden px-6 py-8 sm:px-12 flex flex-col">
-        {/* Enfeites: estrelas nas cores do KV. */}
-        <Estrela className="absolute right-4 top-14 w-24 h-24 text-[#cfd53f] login-gira" />
-        <Estrela className="absolute right-28 top-8 w-10 h-10 text-[#ba327f] login-gira" style={{ animationDelay: '-3s' }} />
-        <Estrela className="absolute right-20 top-36 w-7 h-7 text-[#0025ff] login-gira" style={{ animationDelay: '-6s' }} />
-
         <img src="/logo.png" alt="VIC Brands" className="lg:hidden relative h-11 w-auto self-start object-contain" />
 
         <div className="relative w-full max-w-sm mx-auto my-auto pt-12 pb-6 lg:py-0 space-y-8">
