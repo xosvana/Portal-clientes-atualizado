@@ -108,7 +108,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     role === 'cliente'
       ? pendingApprovals
       : [
-          ...relevantTasks.filter((t) => t.status === 'correcao_copy' || t.status === 'correcao_design'),
+          ...relevantTasks.filter((t) => t.status === 'correcao_copy' || t.status === 'correcao_design' || t.status === 'correcao_audiovisual'),
           ...pendingRequests,
         ];
 

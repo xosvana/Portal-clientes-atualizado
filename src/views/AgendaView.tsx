@@ -12,20 +12,26 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Users,
   Video,
   X,
 } from 'lucide-react';
 import { db } from '../firebase';
 import { useApp, avisarErro } from '../context/AppContext';
-import { AgendaBloco, AgendaCategoria, AgendaTipo, STATUS_META, Task } from '../types';
+import { AgendaBloco, AgendaCategoria, AgendaTipo, STATUS_META, Task, UserAccount } from '../types';
 import { hojeLocal } from '../utils/datas';
 import {
   EXPEDIENTE_PADRAO,
   Encaixe,
   Expediente,
+  FUNCOES_AGENDA,
+  FuncaoAgenda,
+  ResponsaveisAgenda,
+  demandaEhDe,
   encaixarFila,
   filaDeDemandas,
   minutosEstimados,
+  responsaveisDefinidos,
 } from '../utils/agendaFila';
 import { EventoGoogle, conectarGoogle, desconectarGoogle, eventosGoogle, googleConfigurado, tokenGoogle } from '../utils/googleAgenda';
 
@@ -158,7 +164,7 @@ const agoraMin = () => {
  * Google Agenda dela e as demandas do Calendário, encaixadas em ordem de data nos horários livres.
  */
 export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ onSelectTask }) => {
-  const { currentUser, clients, visibleTasks, internalTasks, updateInternalTaskStatus, activeStaffName } = useApp();
+  const { currentUser, role, clients, visibleTasks, internalTasks, updateInternalTaskStatus, activeStaffName, team, usuarios } = useApp();
   const meuUid = currentUser?.id || '';
 
   // "Agora" anda sozinho: a fila do dia de hoje é sempre encaixada daqui para a frente.
@@ -227,6 +233,35 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
     }
   };
 
+  // Quem faz cada etapa (escolhido pela administração; vale para a agência toda).
+  const [responsaveis, setResponsaveis] = useState<ResponsaveisAgenda>({});
+  useEffect(() => {
+    if (!meuUid) return;
+    return onSnapshot(
+      doc(db, 'config', 'agenda_responsaveis'),
+      (snap) => setResponsaveis((snap.data() as ResponsaveisAgenda | undefined) || {}),
+      (err) => console.error('Responsáveis da agenda:', err)
+    );
+  }, [meuUid]);
+  const [editandoResponsaveis, setEditandoResponsaveis] = useState(false);
+  const salvarResponsaveis = async (r: ResponsaveisAgenda) => {
+    setResponsaveis(r);
+    try {
+      await setDoc(doc(db, 'config', 'agenda_responsaveis'), r);
+    } catch (err) {
+      console.error(err);
+      avisarErro('Não foi possível salvar quem faz cada etapa. Confira a internet e tente de novo.');
+    }
+  };
+  const pessoasDaAgencia = useMemo(
+    () =>
+      usuarios
+        .filter((u) => u.id && (u.role === 'admin' || u.role === 'equipe') && u.ativo !== false && u.usuario !== 'claude')
+        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+    [usuarios]
+  );
+  const temResponsaveis = responsaveisDefinidos(responsaveis);
+
   // Período que interessa: a semana na tela e as próximas 4 semanas (onde a fila é encaixada).
   const periodoDe = semana < hoje ? semana : hoje;
   const periodoAte = (() => {
@@ -274,7 +309,11 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
 
   /* ---------- fila de demandas ---------- */
 
-  const fila = useMemo(() => filaDeDemandas(visibleTasks), [visibleTasks]);
+  // Cada pessoa recebe só as etapas que faz. Enquanto ninguém foi escolhido, a fila mostra tudo.
+  const fila = useMemo(
+    () => filaDeDemandas(temResponsaveis ? visibleTasks.filter((t) => demandaEhDe(t, meuUid, responsaveis, team)) : visibleTasks),
+    [visibleTasks, temResponsaveis, responsaveis, meuUid, team]
+  );
   const ocupadoNoDia = (data: string) => [
     ...blocos.filter((b) => b.data === data && b.inicio).map((b) => ({ ini: minutos(b.inicio), fim: minutos(b.fim) || minutos(b.inicio) + 15 })),
     ...eventos.filter((e) => e.data === data && e.inicio).map((e) => ({ ini: minutos(e.inicio), fim: minutos(e.fim) })),
@@ -477,6 +516,32 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
           </button>
         )}
       </div>
+      {role === 'admin' && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setEditandoResponsaveis((v) => !v)}
+            aria-expanded={editandoResponsaveis}
+            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-700 px-3 py-2 text-neutral-200 hover:bg-neutral-800"
+          >
+            <Users className="w-3.5 h-3.5" /> Quem faz cada etapa
+          </button>
+          {!temResponsaveis && (
+            <span className="text-amber-300">Ainda não definido: por enquanto a fila mostra todas as demandas para todo mundo.</span>
+          )}
+        </div>
+      )}
+      {editandoResponsaveis && role === 'admin' && (
+        <ResponsaveisForm
+          valor={responsaveis}
+          pessoas={pessoasDaAgencia}
+          onSalvar={(r) => {
+            salvarResponsaveis(r);
+            setEditandoResponsaveis(false);
+          }}
+          onCancelar={() => setEditandoResponsaveis(false)}
+        />
+      )}
       {googleErro && <p className="text-xs text-rose-300">{googleErro}</p>}
       {!googleConfigurado && !googleToken && (
         <p className="text-[11px] text-neutral-500">A conexão com o Google Agenda ainda precisa ser configurada no portal pela administração.</p>
@@ -1038,6 +1103,69 @@ const ExpedienteForm: React.FC<{ valor: Expediente; onSalvar: (e: Expediente) =>
       <div className="flex gap-2">
         <button type="submit" className="px-4 py-2 rounded-xl bg-[#cfd53f] text-[#1d1d1b] font-bold">
           Salvar expediente
+        </button>
+        <button type="button" onClick={onCancelar} className="px-4 py-2 rounded-xl text-neutral-300 hover:bg-neutral-800">
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+};
+
+/* ---------- quem faz cada etapa (administração) ---------- */
+
+const ResponsaveisForm: React.FC<{
+  valor: ResponsaveisAgenda;
+  pessoas: UserAccount[];
+  onSalvar: (r: ResponsaveisAgenda) => void;
+  onCancelar: () => void;
+}> = ({ valor, pessoas, onSalvar, onCancelar }) => {
+  const [r, setR] = useState<ResponsaveisAgenda>(valor);
+  const alternar = (f: FuncaoAgenda, uid: string) =>
+    setR((v) => {
+      const atual = v[f] || [];
+      return { ...v, [f]: atual.includes(uid) ? atual.filter((x) => x !== uid) : [...atual, uid] };
+    });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSalvar(r);
+      }}
+      className="bg-neutral-900 border border-neutral-700 rounded-2xl p-4 space-y-4 text-sm"
+    >
+      <p className="text-xs text-neutral-400">
+        Cada demanda da fila vai para a agenda de quem faz a etapa em que ela está. Aprovações não entram na fila de ninguém. Para
+        design, a demanda vai para a designer vinculada ao cliente (em Equipe).
+      </p>
+      {FUNCOES_AGENDA.map((f) => (
+        <fieldset key={f.id} className="space-y-1.5">
+          <legend className="text-[11px] font-bold uppercase tracking-wider text-neutral-300">
+            {f.nome} <span className="normal-case font-normal tracking-normal text-neutral-500">· {f.etapas}</span>
+          </legend>
+          <div className="flex flex-wrap gap-1.5">
+            {pessoas.map((p) => {
+              const marcado = (r[f.id] || []).includes(p.id!);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={marcado}
+                  onClick={() => alternar(f.id, p.id!)}
+                  className={`px-3 py-2 min-h-[40px] rounded-xl border text-xs font-bold ${
+                    marcado ? 'bg-[#cfd53f] border-[#cfd53f] text-[#1d1d1b]' : 'border-neutral-700 text-neutral-300'
+                  }`}
+                >
+                  {p.nome}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      ))}
+      <div className="flex gap-2">
+        <button type="submit" className="px-4 py-2 rounded-xl bg-[#cfd53f] text-[#1d1d1b] font-bold">
+          Salvar
         </button>
         <button type="button" onClick={onCancelar} className="px-4 py-2 rounded-xl text-neutral-300 hover:bg-neutral-800">
           Cancelar

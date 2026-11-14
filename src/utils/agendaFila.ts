@@ -1,4 +1,4 @@
-import type { Task, TaskFormat, TaskStatus } from '../types';
+import type { Task, TaskFormat, TaskStatus, TeamMember } from '../types';
 
 /**
  * Fila automática da Agenda: as demandas do Calendário que estão com a agência entram em ordem
@@ -10,6 +10,7 @@ import type { Task, TaskFormat, TaskStatus } from '../types';
 /** Status em que a demanda depende de alguém da agência produzir algo. */
 export const STATUS_NA_FILA: TaskStatus[] = [
   'audiovisual',
+  'correcao_audiovisual',
   'copy',
   'correcao_copy',
   'design',
@@ -34,10 +35,53 @@ const MINUTOS_FORMATO: Record<TaskFormat, number | null> = {
 export const minutosEstimados = (t: Pick<Task, 'formato' | 'status'>, expediente: Expediente = EXPEDIENTE_PADRAO): number => {
   // Etapas curtas valem para qualquer formato.
   if (t.status === 'programar') return 15;
+  if (t.status === 'correcao_audiovisual') return 60;
   if (t.status === 'copy' || t.status === 'correcao_copy' || t.status === 'correcao_design') return 30;
   const m = MINUTOS_FORMATO[t.formato];
   if (m === null) return Math.max(60, hhmmParaMin(expediente.fim) - hhmmParaMin(expediente.inicio));
   return m ?? 60;
+};
+
+/**
+ * Quem faz cada etapa. Cada etapa da fila pertence a uma função; a administração escolhe, na
+ * Agenda, quem faz cada função (documento config/agenda_responsaveis, lista de uids).
+ * Design: só a designer vinculada ao cliente da demanda recebe (se houver duas, as duas recebem).
+ */
+export type FuncaoAgenda = 'audiovisual' | 'copy' | 'design' | 'programar';
+export const FUNCAO_DO_STATUS: Partial<Record<TaskStatus, FuncaoAgenda>> = {
+  audiovisual: 'audiovisual',
+  correcao_audiovisual: 'audiovisual',
+  copy: 'copy',
+  correcao_copy: 'copy',
+  design: 'design',
+  em_andamento: 'design',
+  correcao_design: 'design',
+  programar: 'programar',
+};
+export const FUNCOES_AGENDA: { id: FuncaoAgenda; nome: string; etapas: string }[] = [
+  { id: 'audiovisual', nome: 'Audiovisual', etapas: 'Audiovisual e Correção Audiovisual' },
+  { id: 'copy', nome: 'Copy', etapas: 'Copy e Correção Copy' },
+  { id: 'design', nome: 'Design', etapas: 'Design, Em Andamento e Correção Design (só dos clientes vinculados a ela)' },
+  { id: 'programar', nome: 'Programar', etapas: 'Programar' },
+];
+export type ResponsaveisAgenda = Partial<Record<FuncaoAgenda, string[]>>;
+
+/** Alguém já foi escolhido para alguma função? Sem isso, a fila mostra tudo o que a pessoa vê. */
+export const responsaveisDefinidos = (r: ResponsaveisAgenda): boolean =>
+  Object.values(r).some((l) => Array.isArray(l) && l.length > 0);
+
+/** A demanda cai na agenda desta pessoa? */
+export const demandaEhDe = (
+  t: Pick<Task, 'status' | 'cliente_id'>,
+  uid: string,
+  r: ResponsaveisAgenda,
+  team: Pick<TeamMember, 'uid' | 'clientes_ids'>[]
+): boolean => {
+  const funcao = FUNCAO_DO_STATUS[t.status];
+  if (!funcao || !uid || !(r[funcao] || []).includes(uid)) return false;
+  if (funcao !== 'design') return true;
+  const membro = team.find((m) => m.uid === uid);
+  return !!membro && membro.clientes_ids.includes(t.cliente_id);
 };
 
 /** Demandas da fila, em ordem cronológica (data, depois a mais antiga cadastrada). */

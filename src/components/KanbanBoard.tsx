@@ -9,6 +9,7 @@ const PROXIMO_STATUS: Partial<Record<TaskStatus, TaskStatus>> = {
   banco_de_ideias: 'tarefa',
   tarefa: 'copy',
   audiovisual: 'design',
+  correcao_audiovisual: 'aprovacao_final',
   copy: 'aprovacao_copy',
   aprovacao_copy: 'design',
   correcao_copy: 'aprovacao_copy',
@@ -22,6 +23,7 @@ const PROXIMO_STATUS: Partial<Record<TaskStatus, TaskStatus>> = {
 const STATUS_ANTERIOR: Partial<Record<TaskStatus, TaskStatus>> = {
   tarefa: 'banco_de_ideias',
   audiovisual: 'tarefa',
+  correcao_audiovisual: 'aprovacao_final',
   copy: 'tarefa',
   aprovacao_copy: 'copy',
   correcao_copy: 'aprovacao_copy',

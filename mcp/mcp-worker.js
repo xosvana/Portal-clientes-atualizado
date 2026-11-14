@@ -31,6 +31,7 @@ const STATUS_PADRAO = {
   banco_de_ideias: 'Banco de Ideias',
   tarefa: 'Tarefa (Triagem)',
   audiovisual: 'Audiovisual',
+  correcao_audiovisual: 'Correção Audiovisual',
   copy: 'Copy',
   aprovacao_copy: 'Aprovação Copy',
   correcao_copy: 'Correção Copy',

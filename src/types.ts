@@ -28,6 +28,7 @@ export type TaskStatus =
   | 'banco_de_ideias'
   | 'tarefa'
   | 'audiovisual'
+  | 'correcao_audiovisual'
   | 'copy'
   | 'aprovacao_copy'
   | 'correcao_copy'
@@ -383,6 +384,7 @@ export const STATUS_META: Record<TaskStatus, { label: string; color: string; bgC
   banco_de_ideias: { label: 'Banco de Ideias', color: '#00a99d', bgClass: 'bg-[#00a99d]', isClientVisible: false },
   tarefa: { label: 'Tarefa (Triagem)', color: '#ba327f', bgClass: 'bg-[#ba327f]', isClientVisible: false },
   audiovisual: { label: 'Audiovisual', color: '#7b3fe4', bgClass: 'bg-[#7b3fe4]', isClientVisible: true },
+  correcao_audiovisual: { label: 'Correção Audiovisual', color: '#e8652b', bgClass: 'bg-[#e8652b]', isClientVisible: true },
   copy: { label: 'Copy', color: '#8a8a8a', bgClass: 'bg-[#8a8a8a]', isClientVisible: true },
   aprovacao_copy: { label: 'Aprovação Copy', color: '#e0a800', bgClass: 'bg-[#e0a800]', isClientVisible: true },
   correcao_copy: { label: 'Correção Copy', color: '#e8652b', bgClass: 'bg-[#e8652b]', isClientVisible: true },
@@ -400,6 +402,7 @@ export const ORDEM_STATUS: TaskStatus[] = [
   'banco_de_ideias',
   'tarefa',
   'audiovisual',
+  'correcao_audiovisual',
   'copy',
   'aprovacao_copy',
   'correcao_copy',
