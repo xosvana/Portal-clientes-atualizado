@@ -5,6 +5,7 @@ import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
 import { WorkflowBar } from '../components/WorkflowBar';
 import { EditarClienteModal } from '../components/EditarClienteModal';
 import { CredencialCliente } from '../components/CredencialCliente';
+import { CabecalhoPagina, BOTAO_PRIMARIO, BOTAO_SECUNDARIO } from '../components/CabecalhoPagina';
 import { etapasDoPlano } from '../data/jornadaCatalogo';
 import {
   Task,
@@ -106,7 +107,6 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
   const etapaAtual = [...onboarding, ...branding].find((j) => j.status !== 'concluido');
 
   const metas = goals.filter((g) => g.cliente_id === cliente.id);
-  const notasDele = notas.filter((n) => (n.cliente_ids || []).includes(cliente.id));
   const relatoriosDele = relatorios.filter((r) => r.cliente_id === cliente.id);
   const calendariosDele = calendarios.filter((c) => c.cliente_id === cliente.id);
   const internas = internalTasks.filter((it) => it.cliente_id === cliente.id && it.status !== 'concluida');
@@ -161,24 +161,26 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
         </select>
       </div>
 
-      <section className="bg-[#1d1d1b] text-white p-6 sm:p-8 rounded-3xl shadow-xl space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-2 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
-              <span className="text-neutral-400">@{cliente.usuario}</span>
-              <span className="px-2 py-0.5 rounded-full bg-neutral-800 text-neutral-200">
-                {cliente.plano ? `Plano ${PLANOS[cliente.plano] || cliente.plano}` : 'Sem plano'}
+      <CabecalhoPagina
+        rotulo={
+          <span className="flex flex-wrap items-center gap-1.5 text-[10px] tracking-wider">
+            <span className="text-neutral-500">@{cliente.usuario}</span>
+            <span className="px-2 py-0.5 rounded-full bg-white border border-neutral-200 text-neutral-700">
+              {cliente.plano ? `Plano ${PLANOS[cliente.plano] || cliente.plano}` : 'Sem plano'}
+            </span>
+            {cliente.briefing_tipo && (
+              <span className="px-2 py-0.5 rounded-full bg-white border border-neutral-200 text-neutral-700">
+                {cliente.briefing_tipo === 'posicionamento' ? 'Posicionamento de Marca' : 'Gestão de Redes'}
               </span>
-              {cliente.briefing_tipo && (
-                <span className="px-2 py-0.5 rounded-full bg-neutral-800 text-neutral-200">
-                  {cliente.briefing_tipo === 'posicionamento' ? 'Posicionamento de Marca' : 'Gestão de Redes'}
-                </span>
-              )}
-              {!cliente.liberado && <span className="px-2 py-0.5 rounded-full bg-[#ba327f] text-white">Em onboarding</span>}
-              {cliente.ativo === false && <span className="px-2 py-0.5 rounded-full bg-rose-700 text-white">Acesso desativado</span>}
-            </div>
-            <h1 className="font-display text-4xl sm:text-6xl uppercase tracking-tight leading-none break-words">{cliente.nome_empresa}</h1>
-            <p className="text-xs text-neutral-400">
+            )}
+            {!cliente.liberado && <span className="px-2 py-0.5 rounded-full bg-[#ba327f] text-white">Em onboarding</span>}
+            {cliente.ativo === false && <span className="px-2 py-0.5 rounded-full bg-rose-700 text-white">Acesso desativado</span>}
+          </span>
+        }
+        titulo={cliente.nome_empresa}
+        subtitulo={
+          (cliente.contato || equipe.length > 0 || isAdmin || etapaAtual) && (
+            <>
               {cliente.contato && <span>Contato: {cliente.contato} · </span>}
               {equipe.length > 0 ? (
                 <span>
@@ -188,71 +190,58 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
                 <span>Sem pessoa da equipe vinculada</span>
               ) : null}
               {etapaAtual && <span> · Jornada: {etapaAtual.titulo}</span>}
-            </p>
+            </>
+          )
+        }
+        acoes={
+          <>
             {isAdmin && (
-              <div className="text-neutral-900 pt-1 max-w-fit">
-                <CredencialCliente
-                  client={cliente}
-                  onDefinirSenha={() => {
-                    setEditandoAcesso(true);
-                    setEditando(true);
-                  }}
-                />
-              </div>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => onOpenNewTask({ cliente_id: cliente.id })}
-                className="flex items-center gap-1.5 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase px-4 py-2.5 rounded-full"
-              >
+              <button type="button" onClick={() => onOpenNewTask({ cliente_id: cliente.id })} className={BOTAO_PRIMARIO}>
                 <Plus className="w-4 h-4" /> Nova demanda
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onVerCalendario(cliente.id)}
-              className="flex items-center gap-1.5 bg-neutral-800 border border-neutral-700 hover:bg-neutral-700 font-bold text-xs uppercase px-4 py-2.5 rounded-full"
-            >
+            <button type="button" onClick={() => onVerCalendario(cliente.id)} className={BOTAO_SECUNDARIO}>
               <CalendarDays className="w-4 h-4" /> Calendário
             </button>
-            <button
-              type="button"
-              onClick={() => onOpenBriefing(cliente.id)}
-              className="flex items-center gap-1.5 bg-neutral-800 border border-neutral-700 hover:bg-neutral-700 font-bold text-xs uppercase px-4 py-2.5 rounded-full"
-            >
+            <button type="button" onClick={() => onOpenBriefing(cliente.id)} className={BOTAO_SECUNDARIO}>
               <FileText className="w-4 h-4" /> Briefing
             </button>
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setEditando(true)}
-                className="flex items-center gap-1.5 bg-neutral-800 border border-neutral-700 hover:bg-neutral-700 font-bold text-xs uppercase px-4 py-2.5 rounded-full"
-              >
+              <button type="button" onClick={() => setEditando(true)} className={BOTAO_SECUNDARIO}>
                 <Pencil className="w-4 h-4" /> Editar
               </button>
             )}
+          </>
+        }
+      >
+        {isAdmin && (
+          <div className="max-w-fit">
+            <CredencialCliente
+              client={cliente}
+              onDefinirSenha={() => {
+                setEditandoAcesso(true);
+                setEditando(true);
+              }}
+            />
           </div>
-        </div>
+        )}
 
         {/* Números */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           {[
-            ['Em aberto', abertas.length, ''],
-            ['Com o cliente', comCliente.length, comCliente.length ? 'text-[#cfd53f]' : ''],
-            ['Atrasadas', atrasadas.length, atrasadas.length ? 'text-[#e8652b]' : ''],
-            ['Pedidos na triagem', triagem.length, triagem.length ? 'text-[#ff7fc4]' : ''],
-            ['Concluídas', demandas.length - abertas.length, ''],
+            ['Em aberto', abertas.length, 'text-[#1d1d1b]'],
+            ['Com o cliente', comCliente.length, comCliente.length ? 'text-[#0025ff]' : 'text-[#1d1d1b]'],
+            ['Atrasadas', atrasadas.length, atrasadas.length ? 'text-[#c2410c]' : 'text-[#1d1d1b]'],
+            ['Pedidos na triagem', triagem.length, triagem.length ? 'text-[#ba327f]' : 'text-[#1d1d1b]'],
+            ['Concluídas', demandas.length - abertas.length, 'text-[#1d1d1b]'],
           ].map(([rot, n, cor]) => (
-            <div key={rot as string} className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3">
+            <div key={rot as string} className="bg-white border border-neutral-200 rounded-2xl p-3 last:col-span-2 sm:last:col-span-1">
               <div className={`font-display text-2xl leading-none ${cor}`}>{n as number}</div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 mt-1">{rot as string}</div>
             </div>
           ))}
         </div>
-      </section>
+      </CabecalhoPagina>
 
       <WorkflowBar client={cliente} />
 
@@ -393,23 +382,6 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
                   ))}
             </div>
           </BlocoRecolhivel>
-
-          {(isAdmin || notasDele.length > 0) && (
-            <BlocoRecolhivel id="cli-notas" icone={<StickyNote className="w-4 h-4 text-[#ba327f] shrink-0" />} titulo="Notas enviadas" contador={notasDele.length}>
-              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                {notasDele.length === 0
-                  ? vazio('Nenhuma nota para este cliente.')
-                  : notasDele.slice(0, 10).map((n) => (
-                      <div key={n.id} className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
-                        <div className="text-[10px] text-neutral-500">
-                          <strong className="text-neutral-700">{n.autor_nome}</strong> · {formatarData(n.criado_em)}
-                        </div>
-                        <p className="text-neutral-800 whitespace-pre-line mt-0.5">{n.texto}</p>
-                      </div>
-                    ))}
-              </div>
-            </BlocoRecolhivel>
-          )}
 
           <BlocoRecolhivel id="cli-relatorios" icone={<BarChart3 className="w-4 h-4 text-[#0025ff] shrink-0" />} titulo="Relatórios" contador={relatoriosDele.length}>
             <div className="space-y-1.5">

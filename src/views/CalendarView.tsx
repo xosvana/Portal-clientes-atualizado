@@ -5,6 +5,7 @@ import { KanbanBoard } from '../components/KanbanBoard';
 import { StatusConfigModal } from '../components/StatusConfigModal';
 import { FiltroMulti } from '../components/FiltroMulti';
 import { DeslizarParaConcluir } from '../components/DeslizarParaConcluir';
+import { CabecalhoPagina, BOTAO_PRIMARIO, BOTAO_SECUNDARIO } from '../components/CabecalhoPagina';
 import { formatarData } from '../utils/datas';
 import { ChevronLeft, ChevronRight, Plus, Palette, Pencil, Trash2, X } from 'lucide-react';
 
@@ -365,56 +366,50 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   return (
     <div className="space-y-5 pb-12">
       {/* Cabeçalho */}
-      <div className="bg-[#1d1d1b] text-white p-4 sm:p-6 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
-        <div>
-          <span className="hidden sm:inline text-[#cfd53f] font-sans text-xs font-bold uppercase tracking-widest">Cronograma de Publicações</span>
-          <h1 className="font-display text-2xl sm:text-5xl uppercase tracking-tight leading-none sm:mt-1">
-            {titulo.main} <span className="text-[#cfd53f] text-xl sm:text-4xl">{titulo.sub}</span>
-          </h1>
-          <p className="hidden sm:block text-neutral-400 text-xs sm:text-sm mt-1">
-            {role === 'cliente'
-              ? 'Acompanhe as publicações programadas para sua marca.'
-              : 'Grade unificada de todas as demandas e posts de todos os clientes.'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {ehGrade && (
-            <>
-              <button onClick={() => shift(-1)} className="p-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white" title="Anterior">
-                <ChevronLeft className="w-5 h-5" />
+      <CabecalhoPagina
+        rotulo={<span className="hidden sm:inline">Cronograma de publicações</span>}
+        titulo={
+          <>
+            {titulo.main} <span className="text-neutral-500 text-xl sm:text-4xl">{titulo.sub}</span>
+          </>
+        }
+        subtitulo={
+          <span className="hidden sm:inline">
+            {role === 'cliente' ? 'As publicações programadas para a sua marca.' : 'Todas as demandas e posts de todos os clientes num lugar só.'}
+          </span>
+        }
+        acoes={
+          <>
+            {ehGrade && (
+              <div className="inline-flex items-center bg-white border border-neutral-200 rounded-full p-1">
+                <button onClick={() => shift(-1)} className="p-1.5 rounded-full text-neutral-600 hover:bg-neutral-100 hover:text-[#1d1d1b]" title="Anterior" aria-label="Anterior">
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  onClick={() => setCurrentDate(new Date())}
+                  className="px-3 py-1.5 rounded-full text-[#1d1d1b] hover:bg-neutral-100 text-xs font-bold uppercase"
+                >
+                  Hoje
+                </button>
+                <button onClick={() => shift(1)} className="p-1.5 rounded-full text-neutral-600 hover:bg-neutral-100 hover:text-[#1d1d1b]" title="Próximo" aria-label="Próximo">
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
+            )}
+            {isAdmin && (
+              <button onClick={() => setConfigAberta(true)} className={BOTAO_SECUNDARIO} title="Nomes e cores dos status">
+                <Palette className="w-4 h-4" /> <span className="hidden sm:inline">Status</span>
               </button>
-              <button
-                onClick={() => setCurrentDate(new Date())}
-                className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white text-xs font-bold uppercase"
-              >
-                Hoje
+            )}
+            {isAdmin && (
+              <button onClick={() => nova(viewMode === 'day' ? { data: toKey(currentDate) } : {})} className={BOTAO_PRIMARIO}>
+                <Plus className="w-4 h-4" /> <span className="sm:hidden">Nova</span>
+                <span className="hidden sm:inline">Nova demanda</span>
               </button>
-              <button onClick={() => shift(1)} className="p-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white" title="Próximo">
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </>
-          )}
-          {isAdmin && (
-            <button
-              onClick={() => setConfigAberta(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white text-xs font-bold uppercase"
-              title="Nomes e cores dos status"
-            >
-              <Palette className="w-4 h-4" /> <span className="hidden sm:inline">Status</span>
-            </button>
-          )}
-          {isAdmin && (
-            <button
-              onClick={() => nova(viewMode === 'day' ? { data: toKey(currentDate) } : {})}
-              className="ml-auto sm:ml-1 flex items-center gap-1.5 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-3 sm:px-4 py-2 sm:py-2.5 rounded-full shadow-md"
-            >
-              <Plus className="w-4 h-4" /> <span className="sm:hidden">Nova</span>
-              <span className="hidden sm:inline">Nova Demanda</span>
-            </button>
-          )}
-        </div>
-      </div>
+            )}
+          </>
+        }
+      />
 
       {/* Filtros + visões */}
       <div className="bg-white p-3 sm:p-4 rounded-2xl border border-neutral-200 shadow-sm space-y-3">

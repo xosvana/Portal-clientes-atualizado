@@ -3,6 +3,7 @@ import { formatarData } from '../utils/datas';
 import { MessageSquare, FileSpreadsheet, StickyNote, Rss } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Task, FORMAT_LABELS } from '../types';
+import { CabecalhoPagina } from '../components/CabecalhoPagina';
 
 type Tipo = 'resposta' | 'solicitacao' | 'nota';
 
@@ -99,17 +100,15 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectTask, onNavigateTab 
 
   return (
     <div className="space-y-6 pb-12">
-      <div className="bg-[#1d1d1b] text-white p-6 sm:p-8 rounded-3xl shadow-lg">
-        <span className="text-[#cfd53f] text-xs font-bold uppercase tracking-widest flex items-center gap-1.5">
-          <Rss className="w-3.5 h-3.5" /> Feed
-        </span>
-        <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-          O que <span className="text-[#cfd53f]">chegou</span>
-        </h1>
-        <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-xl">
-          Respostas dos clientes nas demandas e na jornada e solicitações novas, em ordem do mais recente.
-        </p>
-      </div>
+      <CabecalhoPagina
+        rotulo={
+          <>
+            <Rss className="w-3.5 h-3.5" /> Feed
+          </>
+        }
+        titulo="O que chegou"
+        subtitulo="Respostas dos clientes e pedidos novos, do mais recente para o mais antigo."
+      />
 
       <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">

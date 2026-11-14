@@ -3,6 +3,7 @@ import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { TaskFormat, Task, FORMAT_LABELS, STATUS_META, UploadedAttachment, corTexto } from '../types';
 import { FileUploader } from '../components/FileUploader';
+import { CabecalhoPagina } from '../components/CabecalhoPagina';
 import {
   FileSpreadsheet,
   Plus,
@@ -84,20 +85,16 @@ export const RequestsView: React.FC<RequestsViewProps> = ({ onSelectTask }) => {
 
   return (
     <div className="space-y-8 pb-12">
-      {/* Banner */}
-      <div className="bg-[#1d1d1b] text-white p-6 sm:p-8 rounded-3xl shadow-lg">
-        <span className="text-[#cfd53f] font-sans text-xs font-bold uppercase tracking-widest">
-          Demandas Extras & Briefings
-        </span>
-        <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-          Central de <span className="text-[#cfd53f]">Solicitações</span>
-        </h1>
-        <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-xl">
-          {role === 'cliente'
-            ? 'Precisa de um post extra, cobertura de evento ou campanha especial? Envie aqui e acompanhe o status em tempo real.'
-            : 'Fila de pedidos e demandas extras enviadas pelos clientes para triagem e planejamento no calendário.'}
-        </p>
-      </div>
+      {/* Cabeçalho */}
+      <CabecalhoPagina
+        rotulo={role === 'cliente' ? 'Pedidos extras' : 'Pedidos dos clientes'}
+        titulo="Solicitações"
+        subtitulo={
+          role === 'cliente'
+            ? 'Precisa de um post extra, cobertura de evento ou campanha? Peça aqui e acompanhe o andamento.'
+            : 'Pedidos extras enviados pelos clientes, esperando triagem para entrar no calendário.'
+        }
+      />
 
       {/* Client Request Form (Only if liberated from onboarding) */}
       {role === 'cliente' && !currentClient?.liberado && (

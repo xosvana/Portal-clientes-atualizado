@@ -6,6 +6,7 @@ import { EditarClienteModal } from '../components/EditarClienteModal';
 import { AcessosClientesModal } from '../components/AcessosClientesModal';
 import { gerarSenha, sugerirLogin } from '../components/CredencialCliente';
 import { Client } from '../types';
+import { CabecalhoPagina, BOTAO_PRIMARIO, BOTAO_SECUNDARIO } from '../components/CabecalhoPagina';
 import {
   Users,
   Search,
@@ -17,6 +18,7 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
+  KeyRound,
 } from 'lucide-react';
 
 interface WorkflowViewProps {
@@ -94,39 +96,24 @@ export const WorkflowView: React.FC<WorkflowViewProps> = ({ onSelectClientTasks,
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Top Header */}
-      <div className="bg-[#1d1d1b] text-white p-6 sm:p-8 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <span className="text-[#cfd53f] font-sans text-xs font-bold uppercase tracking-widest">
-            Gestão Operacional
-          </span>
-          <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-            Clientes & <span className="text-[#cfd53f]">Workflow</span>
-          </h1>
-          <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-xl">
-            Acompanhe o estágio de cada cliente na esteira de produção. Clique em qualquer etapa para
-            avançar o status instantaneamente.
-          </p>
-        </div>
-
-        {role === 'admin' && (
-          <div className="flex flex-wrap gap-2 shrink-0 self-start md:self-auto">
-          <button
-            onClick={() => setAcessosAbertos(true)}
-            className="flex items-center gap-2 bg-neutral-800 text-white hover:bg-neutral-700 border border-neutral-700 font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full"
-          >
-            Logins e senhas
-          </button>
-          <button
-            onClick={() => setIsNewClientModalOpen(true)}
-            className="flex items-center gap-2 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full transition-transform hover:-translate-y-0.5 shadow-md shrink-0 self-start md:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            Novo Cliente
-          </button>
-          </div>
-        )}
-      </div>
+      {/* Cabeçalho */}
+      <CabecalhoPagina
+        rotulo="Gestão operacional"
+        titulo="Clientes e workflow"
+        subtitulo="Em que etapa da produção cada cliente está. Clique numa etapa para mudar o status."
+        acoes={
+          role === 'admin' && (
+            <>
+              <button onClick={() => setAcessosAbertos(true)} className={BOTAO_SECUNDARIO}>
+                <KeyRound className="w-4 h-4" /> Logins e senhas
+              </button>
+              <button onClick={() => setIsNewClientModalOpen(true)} className={BOTAO_PRIMARIO}>
+                <Plus className="w-4 h-4" /> Novo cliente
+              </button>
+            </>
+          )
+        }
+      />
 
       {/* Team Member Role Banner */}
       {role === 'equipe' && currentTeamMember && (

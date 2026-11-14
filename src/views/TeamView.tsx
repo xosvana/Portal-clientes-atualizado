@@ -6,6 +6,7 @@ import { EditarMembroModal } from '../components/EditarMembroModal';
 import { EditarAdminModal } from '../components/EditarAdminModal';
 import { gerarSenha, sugerirLogin } from '../components/CredencialCliente';
 import { TeamMember, UserAccount } from '../types';
+import { CabecalhoPagina, BOTAO_PRIMARIO } from '../components/CabecalhoPagina';
 
 export const TeamView: React.FC = () => {
   const { team, clients, updateTeamMemberClients, createTeamMember, createAdmin, administradores, currentUser, role } = useApp();
@@ -79,30 +80,19 @@ export const TeamView: React.FC = () => {
 
   return (
     <div className="space-y-8 pb-12">
-      {/* Banner */}
-      <div className="bg-[#1d1d1b] text-white p-6 sm:p-8 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <span className="text-[#cfd53f] font-sans text-xs font-bold uppercase tracking-widest">
-            Controle de Acessos & Atribuições
-          </span>
-          <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-            Gestão da <span className="text-[#cfd53f]">Equipe</span>
-          </h1>
-          <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-xl">
-            Cada membro da equipe visualiza exclusivamente os clientes e demandas atribuídos a ele.
-          </p>
-        </div>
-
-        {role === 'admin' && (
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full transition-transform hover:-translate-y-0.5 shadow-md shrink-0 self-start md:self-auto"
-          >
-            <UserPlus className="w-4 h-4" />
-            Nova pessoa
-          </button>
-        )}
-      </div>
+      {/* Cabeçalho */}
+      <CabecalhoPagina
+        rotulo="Acessos e atribuições"
+        titulo="Equipe"
+        subtitulo="Cada pessoa da equipe vê só os clientes e as demandas atribuídos a ela."
+        acoes={
+          role === 'admin' && (
+            <button onClick={() => setIsModalOpen(true)} className={BOTAO_PRIMARIO}>
+              <UserPlus className="w-4 h-4" /> Nova pessoa
+            </button>
+          )
+        }
+      />
 
       {/* Administração (só a administração vê) */}
       {role === 'admin' && administradores.length > 0 && (

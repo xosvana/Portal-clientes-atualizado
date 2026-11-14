@@ -10,6 +10,7 @@ import { FileUploader } from '../components/FileUploader';
 import { NovaSenhaField, ErroCadastro, validarNovoAcesso } from '../components/NovaSenhaField';
 import { BriefingRespostas } from '../components/BriefingRespostas';
 import { ComentariosEtapa } from '../components/ComentariosEtapa';
+import { CabecalhoPagina, BOTAO_PRIMARIO } from '../components/CabecalhoPagina';
 import {
   Compass,
   CheckCircle2,
@@ -228,44 +229,29 @@ export const JornadaView: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12 w-full max-w-full">
-      {/* Top Banner */}
-      <div className="bg-[#1d1d1b] text-white p-6 sm:p-8 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <span className="text-[#cfd53f] font-sans text-xs font-bold uppercase tracking-widest flex items-center gap-1.5">
-            <Compass className="w-3.5 h-3.5" />
-            Fase 2 — Início & Jornada de Marca
-          </span>
-          <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-            {role === 'cliente' ? (
-              <>
-                Sua <span className="text-[#cfd53f]">Jornada de Marca</span>
-              </>
-            ) : (
-              <>
-                Central de <span className="text-[#cfd53f]">Jornadas & Onboarding</span>
-              </>
-            )}
-          </h1>
-          <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-2xl">
-            {role === 'cliente'
-              ? !activeDetailClient.liberado
-                ? 'Sua marca está no Onboarding Estratégico. Preencha o briefing para alinharmos diagnóstico, identidade e planejamento.'
-                : 'Acompanhe as entregas estratégicas de Onboarding, Branding e consulte o repositório de documentos oficiais da sua marca.'
-              : 'Acompanhe a esteira de onboarding de novos clientes, controle de quem é a bola, entregas por sessão e libere o acesso ao portal.'}
-          </p>
-        </div>
-
-        {/* Action button */}
-        {role === 'admin' && (
-          <button
-            onClick={() => setIsNewClientModalOpen(true)}
-            className="flex items-center gap-2 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full transition-transform hover:-translate-y-0.5 shadow-md shrink-0 self-start md:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            Novo Cliente
-          </button>
-        )}
-      </div>
+      {/* Cabeçalho */}
+      <CabecalhoPagina
+        rotulo={
+          <>
+            <Compass className="w-3.5 h-3.5" /> Início e jornada de marca
+          </>
+        }
+        titulo={role === 'cliente' ? 'Sua jornada de marca' : 'Jornadas e onboarding'}
+        subtitulo={
+          role === 'cliente'
+            ? !activeDetailClient.liberado
+              ? 'Preencha o briefing para começarmos o diagnóstico, a identidade e o planejamento da sua marca.'
+              : 'As entregas de onboarding e branding e os documentos oficiais da sua marca.'
+            : 'Onboarding dos clientes novos: com quem está a vez, entregas de cada etapa e liberação do portal.'
+        }
+        acoes={
+          role === 'admin' && (
+            <button onClick={() => setIsNewClientModalOpen(true)} className={BOTAO_PRIMARIO}>
+              <Plus className="w-4 h-4" /> Novo cliente
+            </button>
+          )
+        }
+      />
 
       {/* STAFF VIEW: OVERVIEW MODE (Equivalent to original admin/inicio.php) */}
       {role !== 'cliente' && viewMode === 'overview' && (

@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { Task, FORMAT_LABELS, STATUS_META, STATUS_DO_CLIENTE, estiloCardStatus, corTexto } from '../types';
 import { formatarData } from '../utils/datas';
 import { CheckCircle2, ChevronRight, X, History } from 'lucide-react';
+import { CabecalhoPagina } from '../components/CabecalhoPagina';
 
 interface ApprovalViewProps {
   onSelectTask: (task: Task) => void;
@@ -108,28 +109,24 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({ onSelectTask }) => {
   return (
     <div className="space-y-5 pb-12">
       {/* Cabeçalho */}
-      <div className="bg-[#1d1d1b] text-white p-6 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <span className="text-[#cfd53f] text-xs font-bold uppercase tracking-widest">{isCliente ? 'Para você aprovar' : 'Com o cliente'}</span>
-          <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">Aprovações</h1>
-          <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-xl">
-            {isCliente
-              ? 'Abra cada item para ver o conteúdo completo e aprovar, pedir ajustes ou reprovar.'
-              : 'O que está esperando a aprovação dos clientes. Quem aprova é o cliente; clique para abrir a demanda.'}
-          </p>
-        </div>
-        <div className="flex gap-2 shrink-0">
-          {[
-            [nCopy, STATUS_META.aprovacao_copy.label],
-            [nFinal, STATUS_META.aprovacao_final.label],
-          ].map(([n, rot]) => (
-            <div key={rot as string} className="bg-neutral-900 border border-neutral-800 rounded-2xl px-4 py-2 text-center">
-              <div className="font-display text-2xl leading-none">{n}</div>
-              <div className="text-[10px] font-bold uppercase text-neutral-500 mt-1">{rot}</div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <CabecalhoPagina
+        rotulo={isCliente ? 'Para você aprovar' : 'Com o cliente'}
+        titulo="Aprovações"
+        subtitulo={
+          isCliente
+            ? 'Abra cada item para ver o conteúdo e aprovar, pedir ajustes ou reprovar.'
+            : 'O que está esperando a aprovação dos clientes. Clique para abrir a demanda.'
+        }
+        acoes={[
+          [nCopy, STATUS_META.aprovacao_copy.label],
+          [nFinal, STATUS_META.aprovacao_final.label],
+        ].map(([n, rot]) => (
+          <div key={rot as string} className="bg-white border border-neutral-200 rounded-2xl px-4 py-2 text-center min-w-[96px]">
+            <div className="font-display text-2xl leading-none text-[#1d1d1b]">{n}</div>
+            <div className="text-[10px] font-bold uppercase text-neutral-500 mt-1">{rot}</div>
+          </div>
+        ))}
+      />
 
       {/* Filtros */}
       <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm flex flex-wrap items-center gap-x-4 gap-y-2.5">

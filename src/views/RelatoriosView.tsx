@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { formatarData } from '../utils/datas';
 import { BarChart3, ExternalLink, Trash2, Plus } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { CabecalhoPagina } from '../components/CabecalhoPagina';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const nomeMes = (mes: string) => {
@@ -41,19 +42,15 @@ export const RelatoriosView: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
-      <div className="bg-[#1d1d1b] text-white p-6 sm:p-8 rounded-3xl shadow-lg">
-        <span className="text-[#cfd53f] text-xs font-bold uppercase tracking-widest flex items-center gap-1.5">
-          <BarChart3 className="w-3.5 h-3.5" /> Resultados
-        </span>
-        <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-          Relatórios <span className="text-[#cfd53f]">mensais</span>
-        </h1>
-        <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-xl">
-          {role === 'cliente'
-            ? 'Os relatórios de desempenho da sua marca, mês a mês.'
-            : 'Relatórios publicados para cada cliente, organizados por mês.'}
-        </p>
-      </div>
+      <CabecalhoPagina
+        rotulo={
+          <>
+            <BarChart3 className="w-3.5 h-3.5" /> Resultados
+          </>
+        }
+        titulo="Relatórios mensais"
+        subtitulo={role === 'cliente' ? 'Os relatórios de desempenho da sua marca, mês a mês.' : 'Relatórios publicados para cada cliente, organizados por mês.'}
+      />
 
       {isAdmin && (
         <form onSubmit={publicar} className="bg-white p-5 rounded-3xl border border-neutral-200 shadow-sm space-y-3">

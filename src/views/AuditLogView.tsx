@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { AuditActionType, AuditLogEntry, Task, estaAtrasada } from '../types';
 import { FiltroMulti } from '../components/FiltroMulti';
+import { CabecalhoPagina } from '../components/CabecalhoPagina';
 import { hojeLocal } from '../utils/datas';
 import {
   History,
@@ -218,49 +219,36 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId,
 
   return (
     <div className="space-y-6 pb-14">
-      {/* Banner Header */}
-      <div className="bg-[#1d1d1b] text-white p-6 sm:p-8 rounded-3xl shadow-lg relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="text-[#cfd53f] font-sans text-xs font-bold uppercase tracking-widest flex items-center gap-1.5">
-                <History className="w-4 h-4" />
-                Rastreabilidade & Conformidade
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Firestore Live
-              </span>
+      {/* Cabeçalho */}
+      <CabecalhoPagina
+        rotulo={
+          <>
+            <History className="w-3.5 h-3.5" /> Histórico
+            <span className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-normal normal-case bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Ao vivo
+            </span>
+          </>
+        }
+        titulo="Log de auditoria"
+        subtitulo="Aprovações, mudanças de etapa, anexos e demandas novas, em ordem de quando aconteceram."
+      >
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {(
+            [
+              ['Total', stats.total, 'text-neutral-500', 'text-[#1d1d1b]'],
+              ['Aprovações', stats.approvals, 'text-emerald-700', 'text-emerald-700'],
+              ['Status', stats.statusChanges, 'text-indigo-700', 'text-indigo-700'],
+              ['Uploads', stats.fileUploads, 'text-sky-700', 'text-sky-700'],
+            ] as Array<[string, number, string, string]>
+          ).map(([rot, n, corRot, corN]) => (
+            <div key={rot} className="bg-white border border-neutral-200 rounded-2xl px-4 py-3">
+              <span className={`block text-[10px] uppercase font-bold tracking-wider ${corRot}`}>{rot}</span>
+              <span className={`text-2xl font-display leading-none ${corN}`}>{n}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-display uppercase tracking-tight text-white">
-              Log de Auditoria da Operação
-            </h1>
-            <p className="text-xs sm:text-sm text-neutral-400 max-w-2xl font-light">
-              Registro histórico de ações críticas: aprovações de clientes, mudanças de etapas no fluxo editorial, upload de anexos e demandas cadastradas.
-            </p>
-          </div>
-
-          {/* Quick Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-3 text-center">
-              <span className="block text-[10px] uppercase font-bold tracking-wider text-neutral-400">Total</span>
-              <span className="text-xl font-display text-white">{stats.total}</span>
-            </div>
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-3 text-center">
-              <span className="block text-[10px] uppercase font-bold tracking-wider text-emerald-400">Aprovações</span>
-              <span className="text-xl font-display text-emerald-300">{stats.approvals}</span>
-            </div>
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-3 text-center">
-              <span className="block text-[10px] uppercase font-bold tracking-wider text-indigo-400">Status</span>
-              <span className="text-xl font-display text-indigo-300">{stats.statusChanges}</span>
-            </div>
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-3 text-center">
-              <span className="block text-[10px] uppercase font-bold tracking-wider text-sky-400">Uploads</span>
-              <span className="text-xl font-display text-sky-300">{stats.fileUploads}</span>
-            </div>
-          </div>
+          ))}
         </div>
-      </div>
+      </CabecalhoPagina>
 
       {/* Filter Bar */}
       <div className="bg-white p-4 sm:p-5 rounded-3xl border border-neutral-200 shadow-sm space-y-4">

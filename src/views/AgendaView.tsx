@@ -37,6 +37,7 @@ import {
 } from '../utils/agendaFila';
 import { chaveBloco, lerAgendaImportada } from '../utils/agendaImportar';
 import { EventoGoogle, conectarGoogle, desconectarGoogle, eventosGoogle, googleConfigurado, tokenGoogle } from '../utils/googleAgenda';
+import { CabecalhoPagina } from '../components/CabecalhoPagina';
 
 /* ---------- datas e horários ---------- */
 
@@ -537,23 +538,15 @@ export const AgendaView: React.FC<{
   );
 
   const cabecalho = (
-    <div className="bg-[#1d1d1b] text-white p-5 sm:p-7 rounded-3xl shadow-lg space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span className="text-[#cfd53f] text-xs font-bold uppercase tracking-widest flex items-center gap-1.5">
-            <CalendarClock className="w-3.5 h-3.5" /> Organização
-          </span>
-          {embutida ? (
-            <h2 className="font-display text-3xl sm:text-4xl uppercase tracking-tight leading-none mt-1">
-              <span className="text-[#cfd53f]">Agenda</span>
-            </h2>
-          ) : (
-            <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-              Minha <span className="text-[#cfd53f]">agenda</span>
-            </h1>
-          )}
-        </div>
-        <div className="inline-flex bg-neutral-900 border border-neutral-700 rounded-full p-1" role="group" aria-label="Visualização">
+    <CabecalhoPagina
+      rotulo={
+        <>
+          <CalendarClock className="w-3.5 h-3.5" /> Organização
+        </>
+      }
+      titulo="Minha agenda"
+      acoes={
+        <div className="inline-flex bg-white border border-neutral-200 rounded-full p-1" role="group" aria-label="Visualização">
           {(['dia', 'semana'] as Visao[]).map((v) => (
             <button
               key={v}
@@ -561,26 +554,26 @@ export const AgendaView: React.FC<{
               aria-pressed={visao === v}
               onClick={() => setVisao(v)}
               className={`px-5 py-2 rounded-full text-sm font-bold min-h-[40px] transition-colors ${
-                visao === v ? 'bg-[#cfd53f] text-[#1d1d1b]' : 'text-neutral-300 hover:text-white'
+                visao === v ? 'bg-[#1d1d1b] text-white' : 'text-neutral-600 hover:text-[#1d1d1b]'
               }`}
             >
               {v === 'dia' ? 'Dia' : 'Semana'}
             </button>
           ))}
         </div>
-      </div>
-
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={() => mudarSemana(-1)} className="p-2.5 rounded-full hover:bg-neutral-800" aria-label="Semana anterior">
+        <div className="flex items-center gap-1 text-[#1d1d1b]">
+          <button type="button" onClick={() => mudarSemana(-1)} className="p-2.5 rounded-full hover:bg-neutral-200" aria-label="Semana anterior">
             <ChevronLeft className="w-5 h-5" />
           </button>
           <span className="text-sm font-bold tabular-nums min-w-[120px] text-center">{tituloSemana}</span>
-          <button type="button" onClick={() => mudarSemana(1)} className="p-2.5 rounded-full hover:bg-neutral-800" aria-label="Próxima semana">
+          <button type="button" onClick={() => mudarSemana(1)} className="p-2.5 rounded-full hover:bg-neutral-200" aria-label="Próxima semana">
             <ChevronRight className="w-5 h-5" />
           </button>
           {!(semana <= hoje && hoje <= somarDias(semana, 6)) && (
-            <button type="button" onClick={() => irParaDia(hoje)} className="ml-1 text-xs font-bold text-[#cfd53f] hover:underline">
+            <button type="button" onClick={() => irParaDia(hoje)} className="ml-1 text-xs font-bold text-[#0025ff] hover:underline">
               Hoje
             </button>
           )}
@@ -594,21 +587,13 @@ export const AgendaView: React.FC<{
         </button>
       </div>
 
-      {embutida ? (
-        onAbrirCompleta && (
-          <button type="button" onClick={onAbrirCompleta} className="text-xs font-bold text-[#cfd53f] hover:underline">
-            Expediente, importar agenda e mais na aba Agenda →
-          </button>
-        )
-      ) : (
-        <>
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <button
           type="button"
           onClick={() => setEditandoExpediente((v) => !v)}
           aria-expanded={editandoExpediente}
-          className="inline-flex items-center gap-1.5 rounded-full border border-neutral-700 px-3 py-2 text-neutral-200 hover:bg-neutral-800"
+          className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-2 text-neutral-700 hover:border-neutral-400 hover:text-[#1d1d1b]"
         >
           <Clock className="w-3.5 h-3.5" /> Expediente {horaCurta(expediente.inicio)} às {horaCurta(expediente.fim)} · {diasExpediente}
         </button>
@@ -616,17 +601,17 @@ export const AgendaView: React.FC<{
           type="button"
           onClick={() => setImportando((v) => !v)}
           aria-expanded={importando}
-          className="inline-flex items-center gap-1.5 rounded-full border border-neutral-700 px-3 py-2 text-neutral-200 hover:bg-neutral-800"
+          className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-2 text-neutral-700 hover:border-neutral-400 hover:text-[#1d1d1b]"
         >
           <Upload className="w-3.5 h-3.5" /> Importar agenda
         </button>
         {googleToken ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-700 text-emerald-300 px-3 py-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-800 px-3 py-2">
             <CalendarDays className="w-3.5 h-3.5" /> Google Agenda conectado
             <button
               type="button"
               onClick={() => setGoogleVersao((v) => v + 1)}
-              className="ml-1 hover:text-white"
+              className="ml-1 hover:text-emerald-950"
               aria-label="Atualizar eventos do Google"
               title="Atualizar"
             >
@@ -638,7 +623,7 @@ export const AgendaView: React.FC<{
                 desconectarGoogle();
                 setGoogleToken(null);
               }}
-              className="ml-1 underline hover:text-white"
+              className="ml-1 underline hover:text-emerald-950"
             >
               desconectar
             </button>
@@ -649,7 +634,7 @@ export const AgendaView: React.FC<{
             onClick={conectar}
             disabled={!googleConfigurado}
             title={googleConfigurado ? undefined : 'A conexão com o Google ainda não foi configurada no portal.'}
-            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-700 px-3 py-2 text-neutral-200 hover:bg-neutral-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-2 text-neutral-700 hover:border-neutral-400 hover:text-[#1d1d1b] disabled:opacity-50"
           >
             <CalendarDays className="w-3.5 h-3.5" /> Puxar do Google Agenda
           </button>
@@ -661,12 +646,12 @@ export const AgendaView: React.FC<{
             type="button"
             onClick={() => setEditandoResponsaveis((v) => !v)}
             aria-expanded={editandoResponsaveis}
-            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-700 px-3 py-2 text-neutral-200 hover:bg-neutral-800"
+            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-2 text-neutral-700 hover:border-neutral-400 hover:text-[#1d1d1b]"
           >
             <Users className="w-3.5 h-3.5" /> Quem faz cada etapa
           </button>
           {!temResponsaveis && (
-            <span className="text-amber-300">Ainda não definido: por enquanto a fila mostra todas as demandas para todo mundo.</span>
+            <span className="text-amber-700">Ainda não definido: por enquanto a fila mostra todas as demandas para todo mundo.</span>
           )}
         </div>
       )}
@@ -690,7 +675,7 @@ export const AgendaView: React.FC<{
           onCancelar={() => setEditandoResponsaveis(false)}
         />
       )}
-      {googleErro && <p className="text-xs text-rose-300">{googleErro}</p>}
+      {googleErro && <p className="text-xs text-rose-700">{googleErro}</p>}
       {!googleConfigurado && !googleToken && (
         <p className="text-[11px] text-neutral-500">A conexão com o Google Agenda ainda precisa ser configurada no portal pela administração.</p>
       )}
@@ -706,7 +691,7 @@ export const AgendaView: React.FC<{
         />
       )}
 
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-neutral-400">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-neutral-500">
         {(Object.keys(ICONE_TIPO) as AgendaTipo[]).map((t) => (
           <span key={t} className="inline-flex items-center gap-1">
             <IconeTipo tipo={t} className="w-3.5 h-3.5" /> {NOME_TIPO[t]}
@@ -719,9 +704,7 @@ export const AgendaView: React.FC<{
           <CalendarDays className="w-3.5 h-3.5" /> Google
         </span>
       </div>
-        </>
-      )}
-    </div>
+    </CabecalhoPagina>
   );
 
   const chipLembrete = (b: AgendaBloco, compacto = false) => (
@@ -1226,19 +1209,19 @@ const ExpedienteForm: React.FC<{ valor: Expediente; onSalvar: (e: Expediente) =>
         if (minutos(fim) <= minutos(inicio)) return setErro('O fim do expediente precisa ser depois do início.');
         onSalvar({ inicio, fim, dias: [...dias].sort() });
       }}
-      className="bg-neutral-900 border border-neutral-700 rounded-2xl p-4 space-y-3 text-sm"
+      className="bg-white border border-neutral-200 rounded-2xl shadow-sm p-4 space-y-3 text-sm"
     >
-      <p className="text-xs text-neutral-400">
+      <p className="text-xs text-neutral-500">
         A fila de demandas só é encaixada dentro do expediente. Almoço e outros compromissos fixos você marca como compromisso.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="space-y-1">
-          <span className="block text-[11px] font-bold uppercase tracking-wider text-neutral-400">Começa</span>
-          <input type="time" step={900} value={inicio} onChange={(e) => setInicio(e.target.value)} className="bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-white" />
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-neutral-500">Começa</span>
+          <input type="time" step={900} value={inicio} onChange={(e) => setInicio(e.target.value)} className="bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-900" />
         </label>
         <label className="space-y-1">
-          <span className="block text-[11px] font-bold uppercase tracking-wider text-neutral-400">Termina</span>
-          <input type="time" step={900} value={fim} onChange={(e) => setFim(e.target.value)} className="bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-white" />
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-neutral-500">Termina</span>
+          <input type="time" step={900} value={fim} onChange={(e) => setFim(e.target.value)} className="bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-900" />
         </label>
       </div>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Dias de trabalho">
@@ -1251,7 +1234,7 @@ const ExpedienteForm: React.FC<{ valor: Expediente; onSalvar: (e: Expediente) =>
               aria-pressed={marcado}
               onClick={() => setDias((v) => (v.includes(d) ? v.filter((x) => x !== d) : [...v, d]))}
               className={`w-11 h-11 rounded-xl border text-xs font-bold ${
-                marcado ? 'bg-[#cfd53f] border-[#cfd53f] text-[#1d1d1b]' : 'border-neutral-700 text-neutral-300'
+                marcado ? 'bg-[#cfd53f] border-[#cfd53f] text-[#1d1d1b]' : 'bg-white border-neutral-300 text-neutral-600'
               }`}
             >
               {nome}
@@ -1259,12 +1242,12 @@ const ExpedienteForm: React.FC<{ valor: Expediente; onSalvar: (e: Expediente) =>
           );
         })}
       </div>
-      {erro && <p className="text-xs text-rose-300">{erro}</p>}
+      {erro && <p className="text-xs text-rose-700">{erro}</p>}
       <div className="flex gap-2">
         <button type="submit" className="px-4 py-2 rounded-xl bg-[#cfd53f] text-[#1d1d1b] font-bold">
           Salvar expediente
         </button>
-        <button type="button" onClick={onCancelar} className="px-4 py-2 rounded-xl text-neutral-300 hover:bg-neutral-800">
+        <button type="button" onClick={onCancelar} className="px-4 py-2 rounded-xl text-neutral-600 hover:bg-neutral-100">
           Cancelar
         </button>
       </div>
@@ -1311,8 +1294,8 @@ const ImportarForm: React.FC<{
   };
 
   return (
-    <div className="bg-neutral-900 border border-neutral-700 rounded-2xl p-4 space-y-3 text-sm">
-      <p className="text-xs text-neutral-400">
+    <div className="bg-white border border-neutral-200 rounded-2xl shadow-sm p-4 space-y-3 text-sm">
+      <p className="text-xs text-neutral-500">
         Cole aqui a agenda em texto (formato JSON) que o Claude montou para você. Cada item vira um compromisso fixo na sua agenda.
         Se colar a mesma agenda duas vezes, o que já existe não é duplicado.
       </p>
@@ -1324,28 +1307,28 @@ const ImportarForm: React.FC<{
         }}
         rows={6}
         placeholder='[{"data":"2026-11-16","inicio":"09:00","fim":"09:30","titulo":"Cobrar Bia","categoria":"cliente","cliente":"Feelin"}]'
-        className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-white font-mono text-xs"
+        className="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-900 font-mono text-xs"
         aria-label="Agenda para importar"
       />
       {lido && (
         <div className="space-y-1 text-xs">
-          <p className="text-neutral-200">
+          <p className="text-neutral-800">
             {lido.blocos.length} compromisso(s) lidos
             {repetidos > 0 && `, ${repetidos} já estão na sua agenda`}. {novos.length} novo(s) para importar.
           </p>
           {lido.clientesNaoAchados.length > 0 && (
-            <p className="text-amber-300">
+            <p className="text-amber-700">
               Não achei no portal o(s) cliente(s): {lido.clientesNaoAchados.join(', ')}. Esses entram como pessoais, com o nome no título.
             </p>
           )}
           {lido.erros.map((e) => (
-            <p key={e} className="text-rose-300">
+            <p key={e} className="text-rose-700">
               {e}
             </p>
           ))}
         </div>
       )}
-      {feito && <p className="text-xs text-emerald-300">{feito}</p>}
+      {feito && <p className="text-xs text-emerald-700">{feito}</p>}
       <div className="flex gap-2">
         <button
           type="button"
@@ -1355,7 +1338,7 @@ const ImportarForm: React.FC<{
         >
           {salvando ? 'Importando...' : novos.length ? `Importar ${novos.length}` : 'Importar'}
         </button>
-        <button type="button" onClick={onFechar} className="px-4 py-2 rounded-xl text-neutral-300 hover:bg-neutral-800">
+        <button type="button" onClick={onFechar} className="px-4 py-2 rounded-xl text-neutral-600 hover:bg-neutral-100">
           Fechar
         </button>
       </div>
@@ -1383,15 +1366,15 @@ const ResponsaveisForm: React.FC<{
         e.preventDefault();
         onSalvar(r);
       }}
-      className="bg-neutral-900 border border-neutral-700 rounded-2xl p-4 space-y-4 text-sm"
+      className="bg-white border border-neutral-200 rounded-2xl shadow-sm p-4 space-y-4 text-sm"
     >
-      <p className="text-xs text-neutral-400">
+      <p className="text-xs text-neutral-500">
         Cada demanda da fila vai para a agenda de quem faz a etapa em que ela está. Aprovações não entram na fila de ninguém. Para
         design, a demanda vai para a designer vinculada ao cliente (em Equipe).
       </p>
       {FUNCOES_AGENDA.map((f) => (
         <fieldset key={f.id} className="space-y-1.5">
-          <legend className="text-[11px] font-bold uppercase tracking-wider text-neutral-300">
+          <legend className="text-[11px] font-bold uppercase tracking-wider text-neutral-700">
             {f.nome} <span className="normal-case font-normal tracking-normal text-neutral-500">· {f.etapas}</span>
           </legend>
           <div className="flex flex-wrap gap-1.5">
@@ -1404,7 +1387,7 @@ const ResponsaveisForm: React.FC<{
                   aria-pressed={marcado}
                   onClick={() => alternar(f.id, p.id!)}
                   className={`px-3 py-2 min-h-[40px] rounded-xl border text-xs font-bold ${
-                    marcado ? 'bg-[#cfd53f] border-[#cfd53f] text-[#1d1d1b]' : 'border-neutral-700 text-neutral-300'
+                    marcado ? 'bg-[#cfd53f] border-[#cfd53f] text-[#1d1d1b]' : 'bg-white border-neutral-300 text-neutral-600'
                   }`}
                 >
                   {p.nome}
@@ -1418,7 +1401,7 @@ const ResponsaveisForm: React.FC<{
         <button type="submit" className="px-4 py-2 rounded-xl bg-[#cfd53f] text-[#1d1d1b] font-bold">
           Salvar
         </button>
-        <button type="button" onClick={onCancelar} className="px-4 py-2 rounded-xl text-neutral-300 hover:bg-neutral-800">
+        <button type="button" onClick={onCancelar} className="px-4 py-2 rounded-xl text-neutral-600 hover:bg-neutral-100">
           Cancelar
         </button>
       </div>
