@@ -221,7 +221,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
       ? { main: 'Kanban', sub: periodoTexto }
       : viewMode === 'concluidos'
       ? { main: 'Concluídos', sub: `${concluidos.length} demandas` }
-      : { main: 'Lista', sub: periodoTexto };
+      : { main: 'Calendário', sub: periodoTexto };
 
   // Cartão de demanda das grades (dia, semana, mês).
   const TaskChip: React.FC<{ t: Task; grande?: boolean }> = ({ t, grande }) => {
@@ -415,7 +415,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
           >
             <span>
               Filtros{filtrosAtivos > 0 ? ` (${filtrosAtivos})` : ''}
-              {totalAtrasadas > 0 && <span className="ml-2 text-red-600">⏰ {totalAtrasadas}</span>}
             </span>
             <ChevronRight className={`w-4 h-4 transition-transform ${filtrosAbertos ? 'rotate-90' : ''}`} />
           </button>
