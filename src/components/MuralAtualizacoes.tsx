@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
 import { Plus, Trash2 } from 'lucide-react';
 import { db } from '../firebase';
@@ -64,7 +64,6 @@ export const MuralAtualizacoes: React.FC = () => {
   const [paraPessoas, setParaPessoas] = useState<number[]>([]);
   const [listaAberta, setListaAberta] = useState(false);
   const [salvando, setSalvando] = useState(false);
-  const [migrando, setMigrando] = useState(false);
 
   // Cada papel pede só o que pode ler (as regras do banco recusam o resto).
   const meuCliente = role === 'cliente' ? currentUser?.cliente_id ?? activeClientId : undefined;
@@ -202,36 +201,37 @@ export const MuralAtualizacoes: React.FC = () => {
     }
   };
 
-  // Notas antigas que ainda não viraram post-it (a administração traz com um clique).
-  const notasPendentes = podeEditar ? notas.filter((n) => !itens.some((a) => a.id === `nota-${n.id}`)) : [];
-  const trazerNotas = async () => {
-    if (!currentUser?.id) return;
-    setMigrando(true);
-    try {
-      for (const n of notasPendentes) {
-        const id = `nota-${n.id}`;
-        const postIt: Atualizacao = {
-          id,
-          texto: (n.texto || '').trim().slice(0, 5000) || '(sem texto)',
-          cor: 'amarelo',
-          autor_nome: n.autor_nome || activeStaffName,
-          autor_uid: currentUser.id,
-          para_equipe: false,
-          equipe_ids: n.equipe_ids || [],
-          cliente_ids: n.cliente_ids || [],
-          ...(n.mencoes?.length ? { mencoes: n.mencoes } : {}),
-          ts: n.ts || Date.now(),
-        };
-        if (!(postIt.equipe_ids || []).length && postIt.cliente_ids.length === 0) postIt.para_equipe = true;
-        await setDoc(doc(db, 'atualizacoes', id), postIt);
+  // Notas antigas viram post-its sozinhas, uma vez, quando a administração abre o Dashboard.
+  // Depois de virar post-it, a nota antiga é apagada (assim um post-it tirado do mural não volta).
+  const migrou = useRef(false);
+  useEffect(() => {
+    if (!podeEditar || !currentUser?.id || migrou.current || notas.length === 0) return;
+    migrou.current = true;
+    const autorUid = currentUser.id;
+    (async () => {
+      for (const n of notas) {
+        try {
+          const postIt: Atualizacao = {
+            id: `nota-${n.id}`,
+            texto: (n.texto || '').trim().slice(0, 5000) || '(sem texto)',
+            cor: 'amarelo',
+            autor_nome: n.autor_nome || activeStaffName,
+            autor_uid: autorUid,
+            para_equipe: false,
+            equipe_ids: n.equipe_ids || [],
+            cliente_ids: n.cliente_ids || [],
+            ...(n.mencoes?.length ? { mencoes: n.mencoes } : {}),
+            ts: n.ts || Date.now(),
+          };
+          if (!(postIt.equipe_ids || []).length && postIt.cliente_ids.length === 0) postIt.para_equipe = true;
+          await setDoc(doc(db, 'atualizacoes', postIt.id), postIt);
+          await deleteDoc(doc(db, 'notas', n.id));
+        } catch (err) {
+          console.error('Nota antiga não virou post-it:', n.id, err);
+        }
       }
-    } catch (err) {
-      console.error(err);
-      avisarErro('Não foi possível trazer todas as notas antigas. Tente de novo.');
-    } finally {
-      setMigrando(false);
-    }
-  };
+    })();
+  }, [podeEditar, currentUser, notas, activeStaffName]);
 
   // Nada no mural e ninguém para escrever: não ocupa espaço no Dashboard.
   if (itens.length === 0 && !podeEditar) return null;
@@ -374,14 +374,6 @@ export const MuralAtualizacoes: React.FC = () => {
 
   return (
     <section aria-label="Recados" className="space-y-3">
-      {notasPendentes.length > 0 && (
-        <p className="text-xs text-neutral-600">
-          Você tem {notasPendentes.length} nota(s) antiga(s).{' '}
-          <button type="button" onClick={trazerNotas} disabled={migrando} className="font-bold underline disabled:opacity-50">
-            {migrando ? 'Trazendo...' : 'Transformar em post-its'}
-          </button>
-        </p>
-      )}
       <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 sm:gap-5 pt-2">
         {podeEditar && escrevendo && formulario}
         {itens.map((a, i) => {
