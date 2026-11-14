@@ -71,8 +71,17 @@ export async function fontesProntas() {
     document.fonts.load(`800 40px Inter`),
     document.fonts.load(`700 40px Inter`),
     document.fonts.load(`600 40px Inter`),
+    poteCarregado,
   ]).catch(() => undefined);
 }
+
+// Pote da Feelin: o "prêmio" ao lado do 1º lugar no story.
+const POTE = new Image();
+const poteCarregado = new Promise((ok) => {
+  POTE.onload = ok;
+  POTE.onerror = ok;
+});
+POTE.src = new URL('./pote.png', import.meta.url).href;
 
 // Desenha uma linha da chamada (vetor da Bootzy) centralizada, com largura e giro dados.
 function chamada(x, linha, cx, topo, largura, cor, giro = 0) {
@@ -129,19 +138,19 @@ export function desenharStory(canvas, handles, fim) {
   const lw = 190;
   const s = lw / vb[2];
   x.save();
-  x.translate((W - lw) / 2 - vb[0] * s, 170 - vb[1] * s);
+  x.translate((W - lw) / 2 - vb[0] * s, 200 - vb[1] * s);
   x.scale(s, s);
   x.fillStyle = CLOUD;
   x.fill(new Path2D(LOGO_D));
   x.restore();
 
   // Chamada em Bootzy: "olha quem tá / feelin(ado)!"
-  const a1 = chamada(x, 'olha quem tá', W / 2, 262, 800, CLOUD, -0.02);
-  chamada(x, 'feelin(ado)!', W / 2, 262 + a1 + 26, 960, LIME, -0.05);
+  const a1 = chamada(x, 'olha quem tá', W / 2, 300, 800, CLOUD, -0.02);
+  chamada(x, 'feelin(ado)!', W / 2, 300 + a1 + 26, 960, LIME, -0.05);
 
   // Selo do prêmio.
   x.save();
-  x.translate(W / 2, 742);
+  x.translate(W / 2, 800);
   x.rotate(0.035);
   x.fillStyle = CLOUD;
   roundRect(x, -390, -50, 780, 100, 50);
@@ -152,9 +161,9 @@ export function desenharStory(canvas, handles, fim) {
   x.fillText('3 meses de Feelin grátis pro 1º', 0, 15);
   x.restore();
 
-  // Pódio (1º a 3º) e do 4º ao 10º. Vaga sem ninguém vira convite.
+  // Só o pódio (1º a 3º). Vaga sem ninguém vira convite.
   const M = 80;
-  const linha = (i, y, h, fundo, corTexto, corPos, fundoPos, tamanho) => {
+  const linha = (i, y, h, fundo, corTexto, corPos, fundoPos, tamanho, reservaDireita = 0) => {
     const nome = handles[i];
     if (nome) {
       x.fillStyle = fundo;
@@ -181,30 +190,59 @@ export function desenharStory(canvas, handles, fim) {
     x.textAlign = 'left';
     const tx = M + h + 14;
     if (nome) {
+      // @ comprido: diminui a letra (até 60%) antes de cortar com reticências.
+      const max = W - M - 30 - reservaDireita - tx;
+      let t = tamanho;
+      x.font = `800 ${t}px ${FONTE_TEXTO}`;
+      while (t > tamanho * 0.6 && x.measureText(`@${nome}`).width > max) {
+        t -= 2;
+        x.font = `800 ${t}px ${FONTE_TEXTO}`;
+      }
       x.fillStyle = corTexto;
-      x.font = `800 ${tamanho}px ${FONTE_TEXTO}`;
-      x.fillText(corta(x, `@${nome}`, W - M - 30 - tx), tx, y + h / 2 + tamanho * 0.36);
-    } else if (i === handles.length || i === Math.max(3, handles.length)) {
-      // Convite só na primeira vaga livre do pódio e da lista (sem repetir em todas).
+      x.fillText(corta(x, `@${nome}`, max), tx, y + h / 2 + t * 0.36);
+    } else {
       x.fillStyle = 'rgba(240,230,253,0.8)';
       x.font = `600 ${Math.round(tamanho * 0.8)}px ${FONTE_TEXTO}`;
       x.fillText('esse lugar pode ser seu', tx, y + h / 2 + tamanho * 0.29);
     }
   };
-  let y = 832;
-  linha(0, y, 120, LIME, DEEP, LIME, DEEP, 54);
-  y += 120 + 14;
-  linha(1, y, 96, VIOLET, DEEP, CLOUD, DEEP, 42);
-  y += 96 + 12;
-  linha(2, y, 96, VIOLET, DEEP, CLOUD, DEEP, 42);
-  y += 96 + 18;
-  for (let i = 3; i < 10; i++) {
-    linha(i, y, 54, 'rgba(240,230,253,0.12)', CLOUD, DEEP, CLOUD, 30);
-    y += 54 + 6;
+  let y = 930;
+  const h1 = 160;
+  linha(0, y, h1, LIME, DEEP, LIME, DEEP, 62, 150);
+  // Prêmio: o pote da Feelin "saindo" da faixa do 1º lugar, com um brilho em volta.
+  if (handles[0] && POTE.complete && POTE.naturalWidth) {
+    const ph = 250;
+    const pw = (POTE.naturalWidth / POTE.naturalHeight) * ph;
+    const cx = W - M - 70;
+    const cy = y + h1 / 2 - 22;
+    x.save();
+    x.fillStyle = 'rgba(255,255,255,0.55)';
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + 0.2;
+      x.beginPath();
+      x.moveTo(cx + Math.cos(a) * 118, cy + Math.sin(a) * 118);
+      x.lineTo(cx + Math.cos(a) * 150, cy + Math.sin(a) * 150);
+      x.lineWidth = 8;
+      x.lineCap = 'round';
+      x.strokeStyle = LIME;
+      x.stroke();
+    }
+    x.translate(cx, cy);
+    x.rotate(0.14);
+    x.shadowColor = 'rgba(32,15,70,0.45)';
+    x.shadowBlur = 24;
+    x.shadowOffsetY = 10;
+    x.drawImage(POTE, -pw / 2, -ph / 2, pw, ph);
+    x.restore();
   }
+  y += h1 + 22;
+  linha(1, y, 124, VIOLET, DEEP, CLOUD, DEEP, 50);
+  y += 124 + 18;
+  linha(2, y, 124, VIOLET, DEEP, CLOUD, DEEP, 50);
+  y += 124;
 
   // Como participar.
-  y += 14;
+  y += 70;
   x.fillStyle = CLOUD;
   roundRect(x, M - 20, y, W - 2 * (M - 20), 150, 40);
   x.fill();
