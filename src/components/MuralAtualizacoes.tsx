@@ -3,10 +3,13 @@ import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where } from 'fi
 import { Plus, Trash2 } from 'lucide-react';
 import { db } from '../firebase';
 import { useApp, avisarErro } from '../context/AppContext';
+import { CampoMencao, TextoComMencoes, mencoesNoTexto } from './CampoMencao';
+import type { Mencao } from '../types';
 
 /**
  * Mural de post-its (coleção "atualizacoes"), que substitui as antigas notas.
- * A administração cola um post-it para a equipe e/ou para clientes; cada um vê os que são para ele.
+ * A administração cola um post-it para a equipe toda, pessoas da equipe e/ou clientes; cada um vê
+ * os que são para ele. Quem é marcado com @ no texto vira destinatário e recebe aviso.
  * A administração vê todos (com o "para quem" no rodapé) e é a única que cola e tira.
  */
 
@@ -17,8 +20,10 @@ export interface Atualizacao {
   cor: CorPostIt;
   autor_nome: string;
   autor_uid: string;
-  para_equipe: boolean;
+  para_equipe: boolean; // equipe toda
+  equipe_ids?: number[]; // pessoas da equipe (ids da coleção team)
   cliente_ids: number[];
+  mencoes?: Mencao[];
   ts: number;
 }
 
@@ -38,7 +43,8 @@ const quando = (ts: number) =>
 const LIMITE = 40;
 
 export const MuralAtualizacoes: React.FC = () => {
-  const { role, currentUser, activeStaffName, activeClientId, clients, notas, addNotification } = useApp();
+  const { role, currentUser, activeStaffName, activeClientId, clients, team, usuarios, notas, addNotification, pessoasMarcaveis, avisarMencoes } =
+    useApp();
   const podeEditar = role === 'admin';
   const [itens, setItens] = useState<Atualizacao[]>([]);
   const [escrevendo, setEscrevendo] = useState(false);
@@ -46,54 +52,95 @@ export const MuralAtualizacoes: React.FC = () => {
   const [cor, setCor] = useState<CorPostIt>('amarelo');
   const [paraEquipe, setParaEquipe] = useState(true);
   const [paraClientes, setParaClientes] = useState<number[]>([]);
+  const [paraPessoas, setParaPessoas] = useState<number[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [migrando, setMigrando] = useState(false);
 
   // Cada papel pede só o que pode ler (as regras do banco recusam o resto).
   const meuCliente = role === 'cliente' ? currentUser?.cliente_id ?? activeClientId : undefined;
+  const minhaEquipe = role === 'equipe' ? currentUser?.equipe_id : undefined;
   useEffect(() => {
     if (!currentUser) return;
     const base = collection(db, 'atualizacoes');
-    const q =
+    // A equipe junta duas consultas: post-its da equipe toda e os que citam a pessoa.
+    const consultas =
       role === 'admin'
-        ? base
+        ? [base]
         : role === 'equipe'
-          ? query(base, where('para_equipe', '==', true))
+          ? [
+              query(base, where('para_equipe', '==', true)),
+              ...(minhaEquipe !== undefined ? [query(base, where('equipe_ids', 'array-contains', minhaEquipe))] : []),
+            ]
           : meuCliente !== undefined
-            ? query(base, where('cliente_ids', 'array-contains', meuCliente))
-            : null;
-    if (!q) return;
-    return onSnapshot(
-      q,
-      (snap) =>
-        setItens(
-          snap.docs
-            .map((d) => ({ ...(d.data() as Atualizacao), id: d.id }))
-            .sort((a, b) => b.ts - a.ts)
-            .slice(0, LIMITE)
-        ),
-      (err) => console.error('Post-its:', err)
+            ? [query(base, where('cliente_ids', 'array-contains', meuCliente))]
+            : [];
+    const partes = consultas.map(() => new Map<string, Atualizacao>());
+    const juntar = () => {
+      const todos = new Map<string, Atualizacao>();
+      partes.forEach((p) => p.forEach((v, k) => todos.set(k, v)));
+      setItens([...todos.values()].sort((a, b) => b.ts - a.ts).slice(0, LIMITE));
+    };
+    const parar = consultas.map((q, i) =>
+      onSnapshot(
+        q,
+        (snap) => {
+          partes[i] = new Map(snap.docs.map((d) => [d.id, { ...(d.data() as Atualizacao), id: d.id }]));
+          juntar();
+        },
+        (err) => console.error('Post-its:', err)
+      )
     );
-  }, [currentUser, role, meuCliente]);
+    return () => parar.forEach((p) => p());
+  }, [currentUser, role, meuCliente, minhaEquipe]);
+
+  const pessoas = useMemo(() => (podeEditar ? pessoasMarcaveis('todos') : []), [podeEditar, pessoasMarcaveis]);
+  const equipeAtiva = useMemo(
+    () => team.filter((t) => t.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+    [team]
+  );
+  // Quem é marcado com @ vira destinatário (cliente ou pessoa da equipe).
+  const aoEscrever = (v: string) => {
+    setTexto(v);
+    for (const mm of mencoesNoTexto(v, pessoas)) {
+      const u = usuarios.find((x) => x.id === mm.uid);
+      if (u?.role === 'cliente' && u.cliente_id !== undefined) {
+        const cid = u.cliente_id;
+        setParaClientes((l) => (l.includes(cid) ? l : [...l, cid]));
+      }
+      if (u?.role === 'equipe' && u.equipe_id !== undefined) {
+        const eid = u.equipe_id;
+        setParaPessoas((l) => (l.includes(eid) ? l : [...l, eid]));
+      }
+    }
+  };
 
   const clientesAtivos = useMemo(
     () => clients.filter((c) => c.ativo !== false).sort((a, b) => a.nome_empresa.localeCompare(b.nome_empresa, 'pt-BR')),
     [clients]
   );
   const nomeCliente = (id: number) => clients.find((c) => c.id === id)?.nome_empresa || 'cliente removido';
+  const nomePessoa = (id: number) => team.find((t) => t.id === id)?.nome || 'pessoa removida';
   const paraQuem = (a: Atualizacao) =>
-    [a.para_equipe ? 'Equipe' : null, ...(a.cliente_ids || []).map(nomeCliente)].filter(Boolean).join(', ');
+    [
+      a.para_equipe ? 'Equipe toda' : null,
+      ...(a.para_equipe ? [] : (a.equipe_ids || []).map(nomePessoa)),
+      ...(a.cliente_ids || []).map(nomeCliente),
+    ]
+      .filter(Boolean)
+      .join(', ');
+  const semDestino = !paraEquipe && paraPessoas.length === 0 && paraClientes.length === 0;
 
   const fecharFormulario = () => {
     setEscrevendo(false);
     setTexto('');
     setParaEquipe(true);
     setParaClientes([]);
+    setParaPessoas([]);
   };
 
   const publicar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!texto.trim() || !currentUser?.id || (!paraEquipe && paraClientes.length === 0)) return;
+    if (!texto.trim() || !currentUser?.id || semDestino) return;
     setSalvando(true);
     try {
       const ref = doc(collection(db, 'atualizacoes'));
@@ -104,10 +151,14 @@ export const MuralAtualizacoes: React.FC = () => {
         autor_nome: activeStaffName,
         autor_uid: currentUser.id,
         para_equipe: paraEquipe,
+        equipe_ids: paraEquipe ? [] : paraPessoas,
         cliente_ids: paraClientes,
         ts: Date.now(),
       };
+      const mencoes = mencoesNoTexto(nova.texto, pessoas);
+      if (mencoes.length) nova.mencoes = mencoes;
       await setDoc(ref, nova);
+      await avisarMencoes(mencoes, { onde: 'num post-it', texto: nova.texto, publico: false, actionTab: 'dashboard' });
       // O cliente recebe o aviso no sininho, como nas notas.
       for (const cid of paraClientes) {
         addNotification({
@@ -154,11 +205,13 @@ export const MuralAtualizacoes: React.FC = () => {
           cor: 'amarelo',
           autor_nome: n.autor_nome || activeStaffName,
           autor_uid: currentUser.id,
-          para_equipe: (n.equipe_ids || []).length > 0,
+          para_equipe: false,
+          equipe_ids: n.equipe_ids || [],
           cliente_ids: n.cliente_ids || [],
+          ...(n.mencoes?.length ? { mencoes: n.mencoes } : {}),
           ts: n.ts || Date.now(),
         };
-        if (!postIt.para_equipe && postIt.cliente_ids.length === 0) postIt.para_equipe = true;
+        if (!(postIt.equipe_ids || []).length && postIt.cliente_ids.length === 0) postIt.para_equipe = true;
         await setDoc(doc(db, 'atualizacoes', id), postIt);
       }
     } catch (err) {
@@ -181,22 +234,38 @@ export const MuralAtualizacoes: React.FC = () => {
     <li className="relative min-h-[180px] -rotate-1 rounded-sm shadow-[0_6px_14px_rgba(0,0,0,0.12)]" style={{ backgroundColor: CORES[cor].fundo }}>
       <span aria-hidden className="absolute -top-2 left-1/2 -translate-x-1/2 w-16 h-4 bg-white/60 rotate-1 shadow-sm" />
       <form onSubmit={publicar} className="p-4 pt-5 h-full flex flex-col gap-3">
-        <textarea
+        <CampoMencao
           value={texto}
-          onChange={(e) => setTexto(e.target.value)}
+          onChange={aoEscrever}
+          pessoas={pessoas}
+          multilinha
           rows={4}
           maxLength={600}
-          autoFocus
-          placeholder="Escreva o recado..."
-          aria-label="Texto do post-it"
+          placeholder="Escreva o recado... (@ para marcar alguém)"
           className="w-full flex-1 bg-transparent border-0 resize-none text-[15px] leading-snug text-[#1d1d1b] placeholder:text-neutral-500 focus:outline-none"
         />
         <div className="space-y-1.5">
           <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-600">Para</p>
           <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto" role="group" aria-label="Para quem é o post-it">
             <button type="button" aria-pressed={paraEquipe} onClick={() => setParaEquipe((v) => !v)} className={chip(paraEquipe)}>
-              Equipe
+              Equipe toda
             </button>
+            {!paraEquipe &&
+              equipeAtiva.map((t) => {
+                const sel = paraPessoas.includes(t.id);
+                return (
+                  <button
+                    key={`e-${t.id}`}
+                    type="button"
+                    aria-pressed={sel}
+                    onClick={() => setParaPessoas((l) => (sel ? l.filter((x) => x !== t.id) : [...l, t.id]))}
+                    className={chip(sel)}
+                  >
+                    {t.nome}
+                  </button>
+                );
+              })}
+            <span className="basis-full h-0" aria-hidden />
             {clientesAtivos.map((c) => {
               const sel = paraClientes.includes(c.id);
               return (
@@ -233,7 +302,7 @@ export const MuralAtualizacoes: React.FC = () => {
           </button>
           <button
             type="submit"
-            disabled={salvando || !texto.trim() || (!paraEquipe && paraClientes.length === 0)}
+            disabled={salvando || !texto.trim() || semDestino}
             className="px-4 py-2 rounded-xl bg-[#1d1d1b] text-white text-sm font-bold disabled:opacity-50"
           >
             {salvando ? 'Colando...' : 'Colar'}
@@ -262,7 +331,7 @@ export const MuralAtualizacoes: React.FC = () => {
             style={{ backgroundColor: (CORES[a.cor] || CORES.amarelo).fundo }}
           >
             <span aria-hidden className="absolute -top-2 left-1/2 -translate-x-1/2 w-16 h-4 bg-white/60 rotate-1 shadow-sm" />
-            <p className="flex-1 whitespace-pre-wrap break-words text-[15px] leading-snug text-[#1d1d1b]">{a.texto}</p>
+            <TextoComMencoes texto={a.texto} mencoes={a.mencoes} className="flex-1 whitespace-pre-wrap break-words text-[15px] leading-snug text-[#1d1d1b]" />
             <div className="flex items-end justify-between gap-2 text-[11px] text-neutral-700">
               <span>
                 {a.autor_nome} · {quando(a.ts)}

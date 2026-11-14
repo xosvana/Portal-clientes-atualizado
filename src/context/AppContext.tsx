@@ -245,6 +245,11 @@ interface AppContextType {
   usuarios: UserAccount[];
   /** Quem pode ser marcado com @. cliente: só o cliente da demanda/etapa; 'todos': todos os clientes; sem: nenhum. */
   pessoasMarcaveis: (clientes: number | 'todos' | null) => Mencao[];
+  /** Avisa quem foi marcado com @ (sininho e WhatsApp). */
+  avisarMencoes: (
+    mencoes: Mencao[],
+    ctx: { onde: string; texto: string; publico: boolean; taskId?: number; clienteId?: number; actionTab: string }
+  ) => Promise<void>;
   setWhatsapp: (uid: string, numero: string) => Promise<void>;
   createAdmin: (dados: { nome: string; usuario: string }, senha: string) => Promise<void>;
   updateAdminNome: (uid: string, nome: string) => Promise<void>;
@@ -2598,6 +2603,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         usuarios,
         gruposWhatsapp,
         pessoasMarcaveis,
+        avisarMencoes,
         setWhatsapp,
         createAdmin,
         updateAdminNome,

@@ -740,6 +740,8 @@ describe('mural de post-its', () => {
       await setDoc(doc(db, 'atualizacoes/equipe'), postIt('u-admin'));
       await setDoc(doc(db, 'atualizacoes/c1'), postIt('u-admin', { para_equipe: false, cliente_ids: [1] }));
       await setDoc(doc(db, 'atualizacoes/c2'), postIt('u-admin', { para_equipe: false, cliente_ids: [2] }));
+      await setDoc(doc(db, 'atualizacoes/bia'), postIt('u-admin', { para_equipe: false, equipe_ids: [2] }));
+      await setDoc(doc(db, 'atualizacoes/outra'), postIt('u-admin', { para_equipe: false, equipe_ids: [3] }));
     });
   });
 
@@ -748,6 +750,12 @@ describe('mural de post-its', () => {
     await assertSucceeds(getDocs(collection(db, 'atualizacoes')));
     await assertSucceeds(setDoc(doc(db, 'atualizacoes/novo'), postIt('u-admin', { cliente_ids: [1, 2] })));
     await assertSucceeds(setDoc(doc(db, 'atualizacoes/so-cliente'), postIt('u-admin', { para_equipe: false, cliente_ids: [3] })));
+    await assertSucceeds(
+      setDoc(
+        doc(db, 'atualizacoes/pessoa'),
+        postIt('u-admin', { para_equipe: false, equipe_ids: [2], mencoes: [{ uid: 'u-equipe', nome: 'Bia', tipo: 'equipe' }] })
+      )
+    );
     await assertSucceeds(updateDoc(doc(db, 'atualizacoes/equipe'), { texto: 'Mudou para 11h' }));
     await assertSucceeds(deleteDoc(doc(db, 'atualizacoes/equipe')));
   });
@@ -760,9 +768,12 @@ describe('mural de post-its', () => {
     await assertFails(setDoc(doc(db, 'atualizacoes/outro'), postIt('u-equipe')));
   });
 
-  it('equipe lê só os post-its da equipe e não mexe', async () => {
+  it('equipe lê os da equipe toda e os feitos para ela, e não mexe', async () => {
     const db = as('u-equipe');
     await assertSucceeds(getDocs(query(collection(db, 'atualizacoes'), where('para_equipe', '==', true))));
+    await assertSucceeds(getDocs(query(collection(db, 'atualizacoes'), where('equipe_ids', 'array-contains', 2))));
+    await assertSucceeds(getDoc(doc(db, 'atualizacoes/bia')));
+    await assertFails(getDoc(doc(db, 'atualizacoes/outra')));
     await assertFails(getDoc(doc(db, 'atualizacoes/c1')));
     await assertFails(getDocs(collection(db, 'atualizacoes')));
     await assertFails(setDoc(doc(db, 'atualizacoes/novo'), postIt('u-equipe')));
