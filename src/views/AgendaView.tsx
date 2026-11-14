@@ -42,7 +42,14 @@ import { EventoGoogle, conectarGoogle, desconectarGoogle, eventosGoogle, googleC
 
 const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
-const HORIZONTE_DIAS = 28; // a fila é encaixada nas próximas 4 semanas
+const HORIZONTE_DIAS = 28; // a fila é encaixada pelo menos nas próximas 4 semanas...
+// ...e sempre até o fim do mês que está na tela (a fila é mensal).
+const fimDoMes = (s: string) => {
+  const d = paraData(s);
+  const f = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+};
+const diasEntre = (a: string, b: string) => Math.round((paraData(b).getTime() - paraData(a).getTime()) / 86400000);
 
 const paraData = (s: string) => {
   const [a, m, d] = s.split('-').map(Number);
@@ -273,12 +280,18 @@ export const AgendaView: React.FC<{
   );
   const temResponsaveis = responsaveisDefinidos(responsaveis);
 
-  // Período que interessa: a semana na tela e as próximas 4 semanas (onde a fila é encaixada).
+  // Até onde a fila é encaixada: 4 semanas a partir de hoje ou o fim do mês na tela, o que for mais longe.
+  const mesNaTela = diaSel.slice(0, 7);
+  const encaixeAte = (() => {
+    const a = somarDias(hoje, HORIZONTE_DIAS - 1);
+    const b = fimDoMes(diaSel > hoje ? diaSel : hoje);
+    return a > b ? a : b;
+  })();
+  // Período que interessa: a semana na tela e o período da fila (para os eventos do Google).
   const periodoDe = semana < hoje ? semana : hoje;
   const periodoAte = (() => {
-    const a = somarDias(hoje, HORIZONTE_DIAS - 1);
     const b = somarDias(semana, 6);
-    return a > b ? a : b;
+    return encaixeAte > b ? encaixeAte : b;
   })();
 
   const [googleToken, setGoogleToken] = useState<string | null>(() => tokenGoogle());
@@ -330,10 +343,10 @@ export const AgendaView: React.FC<{
     ...eventos.filter((e) => e.data === data && e.inicio).map((e) => ({ ini: minutos(e.inicio), fim: minutos(e.fim) })),
   ];
   const { encaixes, semEspaco } = useMemo(() => {
-    const datas = Array.from({ length: HORIZONTE_DIAS }, (_, i) => somarDias(hoje, i));
+    const datas = Array.from({ length: diasEntre(hoje, encaixeAte) + 1 }, (_, i) => somarDias(hoje, i));
     return encaixarFila(fila, datas, ocupadoNoDia, expediente, { data: hoje, min: minAgora }, (d) => !!diaLivre(d));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fila, blocos, eventos, expediente, hoje, minAgora]);
+  }, [fila, blocos, eventos, expediente, hoje, minAgora, encaixeAte]);
 
   // Feriado nacional ou folga marcada (lembrete de Folga sem horário): a fila não usa o dia.
   function diaLivre(d: string): string | undefined {
@@ -964,14 +977,24 @@ export const AgendaView: React.FC<{
 
   /** Lista da fila: todas as demandas em ordem, com o dia e a hora em que caíram. */
   const painelFila = () => {
-    if (fila.length === 0) return null;
+    // A fila é mensal: mostra as demandas com data no mês da tela (no mês atual, também as atrasadas).
+    const doMes = fila.filter((t) => t.data.slice(0, 7) === mesNaTela || (mesNaTela === hoje.slice(0, 7) && t.data < hoje.slice(0, 7)));
+    const nomeMes = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'][
+      paraData(diaSel).getMonth()
+    ];
+    if (doMes.length === 0)
+      return fila.length ? (
+        <p className="text-xs text-neutral-500 max-w-3xl">Nenhuma demanda na fila em {nomeMes.toLowerCase()}.</p>
+      ) : null;
     const todas = filaTodas;
     const setTodas = setFilaTodas;
-    const lista = todas ? fila : fila.slice(0, 12);
+    const lista = todas ? doMes : doMes.slice(0, 12);
     return (
       <div className="bg-white rounded-3xl border border-neutral-200 p-4 sm:p-6 space-y-3 max-w-3xl">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-neutral-700">Fila de demandas ({fila.length})</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-neutral-700">
+            Fila de demandas · {nomeMes} ({doMes.length})
+          </p>
           <p className="text-[11px] text-neutral-500 mt-0.5">
             Em ordem de data. Quando uma demanda muda de etapa (vai para aprovação, programado...), as próximas sobem sozinhas.
           </p>
@@ -1009,7 +1032,7 @@ export const AgendaView: React.FC<{
                     {primeiro
                       ? `${DIAS_CURTOS[paraData(primeiro.data).getDay()]} ${ddmm(primeiro.data)} · ${horaCurta(minParaHora(primeiro.ini))}`
                       : sem
-                        ? 'Sem espaço em 4 semanas'
+                        ? `Sem espaço até ${ddmm(encaixeAte)}`
                         : ''}
                   </span>
                 </button>
@@ -1017,9 +1040,9 @@ export const AgendaView: React.FC<{
             );
           })}
         </ol>
-        {fila.length > 12 && (
+        {doMes.length > 12 && (
           <button type="button" onClick={() => setTodas((v) => !v)} className="text-xs font-bold text-[#0025ff] hover:underline">
-            {todas ? 'Mostrar menos' : `Ver as ${fila.length} demandas`}
+            {todas ? 'Mostrar menos' : `Ver as ${doMes.length} demandas`}
           </button>
         )}
       </div>
