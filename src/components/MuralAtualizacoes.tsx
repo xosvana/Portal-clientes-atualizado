@@ -431,15 +431,15 @@ export const MuralAtualizacoes: React.FC = () => {
           );
         })}
         {podeEditar && !escrevendo && (
-          <li>
+          <li className="flex items-start">
             <button
               type="button"
               onClick={() => setEscrevendo(true)}
               aria-label="Novo post-it"
               title="Novo post-it"
-              className="w-full min-h-[130px] h-full rounded-sm border-2 border-dashed border-neutral-300 text-neutral-400 hover:border-neutral-500 hover:text-neutral-600 flex items-center justify-center transition-colors"
+              className="w-11 h-11 rounded-full border-2 border-dashed border-neutral-300 text-neutral-400 hover:border-neutral-500 hover:text-neutral-600 flex items-center justify-center transition-colors"
             >
-              <Plus className="w-6 h-6" />
+              <Plus className="w-5 h-5" />
             </button>
           </li>
         )}
