@@ -4,6 +4,7 @@ import { Task, TaskFormat, NovaDemandaDefaults, FORMAT_LABELS, STATUS_META, ORDE
 import { KanbanBoard } from '../components/KanbanBoard';
 import { StatusConfigModal } from '../components/StatusConfigModal';
 import { FiltroMulti } from '../components/FiltroMulti';
+import { DeslizarParaConcluir } from '../components/DeslizarParaConcluir';
 import { formatarData } from '../utils/datas';
 import { ChevronLeft, ChevronRight, Plus, Palette, Pencil, Trash2, X } from 'lucide-react';
 
@@ -53,6 +54,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
     visibleClients,
     tasks,
     updateTaskDate,
+    updateTaskStatus,
     activeClientId,
     currentTeamMember,
     calendarios,
@@ -92,6 +94,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   // Mostrar só as atrasadas (data passou e ainda depende da agência).
   const [soAtrasadas, setSoAtrasadas] = useState(false);
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+
+  // Concluir deslizando o cartão (celular), com "Desfazer".
+  const [desfazer, setDesfazer] = useState<{ id: number; nome: string; anterior: TaskStatus } | null>(null);
+  useEffect(() => {
+    if (!desfazer) return;
+    const t = setTimeout(() => setDesfazer(null), 6000);
+    return () => clearTimeout(t);
+  }, [desfazer]);
+  const podeConcluir = (t: Task) => isStaff && t.status !== 'concluido';
+  const concluir = (t: Task) => {
+    setDesfazer({ id: t.id, nome: t.nome, anterior: t.status });
+    updateTaskStatus(t.id, 'concluido');
+  };
   const [viewMode, setViewModeState] = useState<ViewMode>(initialViewMode || lerVisao() || 'month');
   const [configAberta, setConfigAberta] = useState(false);
   // Seleção para ações em lote (Lista e Concluídos)
@@ -613,7 +628,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {(tasksByDay[toKey(currentDate)] || []).map((t) => (
-                <TaskChip key={t.id} t={t} grande />
+                <DeslizarParaConcluir key={t.id} ativo={podeConcluir(t)} onConcluir={() => concluir(t)} className="rounded-lg">
+                  <TaskChip t={t} grande />
+                </DeslizarParaConcluir>
               ))}
             </div>
           )}
@@ -829,11 +846,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                 .map((id) => calendarios.find((c) => c.id === id)?.nome)
                 .filter(Boolean);
               return (
+                <DeslizarParaConcluir key={task.id} ativo={podeConcluir(task)} onConcluir={() => concluir(task)}>
                 <div
-                  key={task.id}
                   onClick={() => onSelectTask(task)}
                   className={`p-4 rounded-2xl border transition-shadow hover:shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer ${
-                    marcada ? 'ring-2 ring-[#1d1d1b]' : ''
+                    marcada ? 'ring-2 ring-inset ring-[#1d1d1b]' : ''
                   }`}
                   style={estiloCardStatus(task.status)}
                 >
@@ -871,6 +888,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                     <span className={`text-xs ${atrasada(task) ? 'font-black text-red-600' : 'font-semibold text-neutral-600'}`}>{formatarData(task.data)}</span>
                   </div>
                 </div>
+                </DeslizarParaConcluir>
               );
             })
           )}
@@ -878,6 +896,25 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
       )}
 
       {configAberta && <StatusConfigModal onClose={() => setConfigAberta(false)} />}
+
+      {/* Depois de concluir deslizando: aviso com "Desfazer" por alguns segundos */}
+      {desfazer && (
+        <div className="fixed bottom-4 inset-x-4 sm:left-auto sm:right-6 sm:w-96 z-50 flex items-center justify-between gap-3 bg-[#1d1d1b] text-white text-sm rounded-2xl shadow-xl px-4 py-3">
+          <span className="truncate">
+            ✓ <b>{desfazer.nome}</b> concluída
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              updateTaskStatus(desfazer.id, desfazer.anterior);
+              setDesfazer(null);
+            }}
+            className="shrink-0 font-black uppercase text-xs text-[#cfd53f]"
+          >
+            Desfazer
+          </button>
+        </div>
+      )}
     </div>
   );
 };
