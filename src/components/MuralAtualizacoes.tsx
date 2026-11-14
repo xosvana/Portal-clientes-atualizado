@@ -53,6 +53,7 @@ export const MuralAtualizacoes: React.FC = () => {
   const [paraEquipe, setParaEquipe] = useState(true);
   const [paraClientes, setParaClientes] = useState<number[]>([]);
   const [paraPessoas, setParaPessoas] = useState<number[]>([]);
+  const [listaAberta, setListaAberta] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [migrando, setMigrando] = useState(false);
 
@@ -136,6 +137,7 @@ export const MuralAtualizacoes: React.FC = () => {
     setParaEquipe(true);
     setParaClientes([]);
     setParaPessoas([]);
+    setListaAberta(false);
   };
 
   const publicar = async (e: React.FormEvent) => {
@@ -225,13 +227,37 @@ export const MuralAtualizacoes: React.FC = () => {
   // Nada no mural e ninguém para escrever: não ocupa espaço no Dashboard.
   if (itens.length === 0 && !podeEditar) return null;
 
-  const chip = (ativo: boolean) =>
-    `px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
-      ativo ? 'bg-[#1d1d1b] text-white border-[#1d1d1b]' : 'bg-white/50 text-neutral-700 border-black/10 hover:bg-white/80'
-    }`;
+  const resumoDestino = [
+    paraEquipe ? 'Equipe toda' : null,
+    ...(paraEquipe ? [] : paraPessoas.map(nomePessoa)),
+    ...paraClientes.map(nomeCliente),
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const itemLista = (nome: string, marcado: boolean, alternar: () => void, chave: string) => (
+    <button
+      key={chave}
+      type="button"
+      role="option"
+      aria-selected={marcado}
+      onClick={alternar}
+      className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-neutral-100 min-h-[40px]"
+    >
+      <span
+        aria-hidden
+        className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] font-black ${
+          marcado ? 'bg-[#1d1d1b] border-[#1d1d1b] text-white' : 'border-neutral-400'
+        }`}
+      >
+        {marcado ? '✓' : ''}
+      </span>
+      <span className="truncate">{nome}</span>
+    </button>
+  );
 
   const formulario = (
-    <li className="relative min-h-[180px] -rotate-1 rounded-sm shadow-[0_6px_14px_rgba(0,0,0,0.12)]" style={{ backgroundColor: CORES[cor].fundo }}>
+    <li className="relative z-30 min-h-[180px] -rotate-1 rounded-sm shadow-[0_6px_14px_rgba(0,0,0,0.12)]" style={{ backgroundColor: CORES[cor].fundo }}>
       <span aria-hidden className="absolute -top-2 left-1/2 -translate-x-1/2 w-16 h-4 bg-white/60 rotate-1 shadow-sm" />
       <form onSubmit={publicar} className="p-4 pt-5 h-full flex flex-col gap-3">
         <CampoMencao
@@ -244,43 +270,60 @@ export const MuralAtualizacoes: React.FC = () => {
           placeholder="Escreva o recado... (@ para marcar alguém)"
           className="w-full flex-1 bg-transparent border-0 resize-none text-[15px] leading-snug text-[#1d1d1b] placeholder:text-neutral-500 focus:outline-none"
         />
-        <div className="space-y-1.5">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-600">Para</p>
-          <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto" role="group" aria-label="Para quem é o post-it">
-            <button type="button" aria-pressed={paraEquipe} onClick={() => setParaEquipe((v) => !v)} className={chip(paraEquipe)}>
-              Equipe toda
+        <div className="relative">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setListaAberta((v) => !v)}
+              aria-expanded={listaAberta}
+              aria-haspopup="listbox"
+              aria-label="Escolher para quem é o post-it"
+              title="Para quem"
+              className={`w-9 h-9 shrink-0 rounded-full font-black text-base flex items-center justify-center transition-colors ${
+                listaAberta ? 'bg-[#1d1d1b] text-white' : 'bg-white/60 text-[#1d1d1b] hover:bg-white'
+              }`}
+            >
+              @
             </button>
-            {!paraEquipe &&
-              equipeAtiva.map((t) => {
-                const sel = paraPessoas.includes(t.id);
-                return (
-                  <button
-                    key={`e-${t.id}`}
-                    type="button"
-                    aria-pressed={sel}
-                    onClick={() => setParaPessoas((l) => (sel ? l.filter((x) => x !== t.id) : [...l, t.id]))}
-                    className={chip(sel)}
-                  >
-                    {t.nome}
-                  </button>
-                );
-              })}
-            <span className="basis-full h-0" aria-hidden />
-            {clientesAtivos.map((c) => {
-              const sel = paraClientes.includes(c.id);
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={sel}
-                  onClick={() => setParaClientes((l) => (sel ? l.filter((x) => x !== c.id) : [...l, c.id]))}
-                  className={chip(sel)}
-                >
-                  {c.nome_empresa}
-                </button>
-              );
-            })}
+            <span className={`text-xs leading-snug ${semDestino ? 'text-rose-700 font-bold' : 'text-neutral-700'}`}>
+              {semDestino ? 'Escolha para quem é' : resumoDestino}
+            </span>
           </div>
+          {listaAberta && (
+            <div
+              className="absolute z-20 left-0 top-11 w-64 max-h-72 overflow-y-auto rounded-xl bg-white shadow-2xl border border-neutral-200 py-1 text-sm text-[#1d1d1b]"
+              role="listbox"
+              aria-multiselectable="true"
+              aria-label="Para quem é o post-it"
+            >
+              {itemLista('Equipe toda', paraEquipe, () => setParaEquipe((v) => !v), 'equipe-toda')}
+              {!paraEquipe && equipeAtiva.length > 0 && (
+                <>
+                  <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">Equipe</p>
+                  {equipeAtiva.map((t) =>
+                    itemLista(t.nome, paraPessoas.includes(t.id), () =>
+                      setParaPessoas((l) => (l.includes(t.id) ? l.filter((x) => x !== t.id) : [...l, t.id]))
+                    , `e-${t.id}`)
+                  )}
+                </>
+              )}
+              {clientesAtivos.length > 0 && (
+                <>
+                  <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">Clientes</p>
+                  {clientesAtivos.map((c) =>
+                    itemLista(c.nome_empresa, paraClientes.includes(c.id), () =>
+                      setParaClientes((l) => (l.includes(c.id) ? l.filter((x) => x !== c.id) : [...l, c.id]))
+                    , `c-${c.id}`)
+                  )}
+                </>
+              )}
+              <div className="sticky bottom-0 bg-white border-t border-neutral-100 px-3 py-2 flex justify-end">
+                <button type="button" onClick={() => setListaAberta(false)} className="text-xs font-bold text-[#1d1d1b] hover:underline">
+                  Pronto
+                </button>
+              </div>
+            </div>
+          )}
         </div>
         <div className="flex gap-1.5" role="group" aria-label="Cor do post-it">
           {(Object.keys(CORES) as CorPostIt[]).map((c) => (
