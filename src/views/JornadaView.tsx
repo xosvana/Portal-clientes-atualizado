@@ -262,7 +262,7 @@ export const JornadaView: React.FC = () => {
             className="flex items-center gap-2 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full transition-transform hover:-translate-y-0.5 shadow-md shrink-0 self-start md:self-auto"
           >
             <Plus className="w-4 h-4" />
-            + Novo Cliente
+            Novo Cliente
           </button>
         )}
       </div>

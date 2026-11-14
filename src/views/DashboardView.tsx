@@ -448,10 +448,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const ehAgencia = (): boolean => role !== 'cliente';
   if (ehAgencia() && secao) {
     return (
-      <div className="space-y-6 pb-12 max-w-4xl">
-        <h1 className="font-display text-4xl sm:text-6xl tracking-tight leading-none uppercase text-[#1d1d1b]">
-          {secao === 'metas' ? 'Metas' : 'Demandas internas'}
-        </h1>
+      <div className="space-y-6 pb-12 max-w-4xl pt-2">
         {secao === 'metas' ? blocoMetas : blocoInternas}
       </div>
     );

@@ -28,7 +28,6 @@ const FILTROS: Array<{ id: 'tudo' | Tipo; label: string }> = [
   { id: 'tudo', label: 'Tudo' },
   { id: 'resposta', label: 'Respostas do cliente' },
   { id: 'solicitacao', label: 'Solicitações' },
-  { id: 'nota', label: 'Notas' },
 ];
 
 const ICONES: Record<Tipo, React.ReactNode> = {
@@ -39,9 +38,9 @@ const ICONES: Record<Tipo, React.ReactNode> = {
 
 const diaTs = (data?: string) => (data ? Date.parse(`${data}T12:00:00`) || 0 : 0);
 
-/** Feed da agência: o que os clientes responderam, pediram, e as notas enviadas. */
+/** Feed da agência: o que os clientes responderam e pediram (os recados agora são os post-its do Dashboard). */
 export const FeedView: React.FC<FeedViewProps> = ({ onSelectTask, onNavigateTab }) => {
-  const { tasks, jornada, jornadaComentarios, notas, clients } = useApp();
+  const { tasks, jornada, jornadaComentarios, clients } = useApp();
   const [filtro, setFiltro] = useState<'tudo' | Tipo>('tudo');
   const [clienteFiltro, setClienteFiltro] = useState<number | 0>(0);
 
@@ -91,20 +90,8 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectTask, onNavigateTab 
         irParaJornada: true,
       });
     }
-    for (const n of notas) {
-      lista.push({
-        key: `n-${n.id}`,
-        tipo: 'nota',
-        ts: n.ts,
-        quando: n.criado_em,
-        titulo: 'Nota enviada',
-        texto: n.texto,
-        autor: n.autor_nome,
-        clienteId: n.cliente_ids.length === 1 ? n.cliente_ids[0] : undefined,
-      });
-    }
     return lista.sort((a, b) => b.ts - a.ts);
-  }, [tasks, jornada, jornadaComentarios, notas, clients]);
+  }, [tasks, jornada, jornadaComentarios, clients]);
 
   const visiveis = itens.filter(
     (i) => (filtro === 'tudo' || i.tipo === filtro) && (!clienteFiltro || i.clienteId === clienteFiltro)
@@ -120,7 +107,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectTask, onNavigateTab 
           O que <span className="text-[#cfd53f]">chegou</span>
         </h1>
         <p className="text-neutral-400 text-xs sm:text-sm mt-2 max-w-xl">
-          Respostas dos clientes nas demandas e na jornada, solicitações novas e as notas enviadas, em ordem do mais recente.
+          Respostas dos clientes nas demandas e na jornada e solicitações novas, em ordem do mais recente.
         </p>
       </div>
 
