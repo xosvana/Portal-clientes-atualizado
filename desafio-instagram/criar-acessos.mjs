@@ -15,14 +15,16 @@ const aqui = (p) => fileURLToPath(new URL(p, import.meta.url));
 const firebaseConfig = JSON.parse(readFileSync(aqui('../firebase-config.json'), 'utf8'));
 const cfg = JSON.parse(readFileSync(aqui('./config.local.json'), 'utf8'));
 const DESAFIO_ID = cfg.desafio_id || 'feelin-black';
-const DOMINIO = 'portal.agenciavic.com.br';
+const DOMINIO = 'portal.agenciavic.com.br'; // conta de administração do robô
+const DOMINIO_DESAFIO = 'desafio.agenciavic.com.br'; // logins da Área: e-mail interno separado do portal
 const ACESSOS = [
-  { usuario: 'desafio.feelin', nome: 'Equipe Feelin' },
-  { usuario: 'desafio.vic', nome: 'Equipe VIC' },
+  { usuario: 'feelin', nome: 'Equipe Feelin' },
+  { usuario: 'vic', nome: 'Equipe VIC' },
 ];
 
+// Senha definida pela usuária via DESAFIO_SENHA; sem ela, gera uma aleatória.
 const ALFA = 'abcdefghjkmnpqrstuvwxyz23456789';
-const senha = () => Array.from({ length: 4 }, () => Array.from({ length: 3 }, () => ALFA[randomInt(ALFA.length)]).join('')).join('-');
+const senha = () => process.env.DESAFIO_SENHA || Array.from({ length: 4 }, () => Array.from({ length: 3 }, () => ALFA[randomInt(ALFA.length)]).join('')).join('-');
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -34,7 +36,7 @@ for (const a of ACESSOS) {
   const extra = initializeApp(firebaseConfig, `cadastro-${a.usuario}`);
   const auth2 = getAuth(extra);
   await setPersistence(auth2, inMemoryPersistence);
-  const cred = await createUserWithEmailAndPassword(auth2, `${a.usuario}@${DOMINIO}`, s);
+  const cred = await createUserWithEmailAndPassword(auth2, `${a.usuario}@${DOMINIO_DESAFIO}`, s);
   await signOut(auth2);
   await deleteApp(extra);
   criados.push({ ...a, senha: s, uid: cred.user.uid });

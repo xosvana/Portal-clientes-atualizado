@@ -134,9 +134,14 @@
       if (!u || !senha) return ($('erro-login').textContent = 'Preencha usuário e senha.');
       $('entrar').disabled = true;
       try {
-        const email = await emailDoLogin(u);
-        if (!email) throw new Error('inativo');
-        await signInWithEmailAndPassword(auth, email, senha);
+        // Primeiro os logins próprios da Área (ex.: "feelin", "vic"); depois os do portal.
+        try {
+          await signInWithEmailAndPassword(auth, `${u}@desafio.agenciavic.com.br`, senha);
+        } catch {
+          const email = await emailDoLogin(u);
+          if (!email) throw new Error('inativo');
+          await signInWithEmailAndPassword(auth, email, senha);
+        }
       } catch {
         $('erro-login').textContent = 'Usuário ou senha incorretos.';
       } finally {
