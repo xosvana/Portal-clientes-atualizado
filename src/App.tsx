@@ -171,7 +171,7 @@ const AppContent: React.FC = () => {
           />
         )}
 
-        {currentTab === 'agenda' && role !== 'cliente' && <AgendaView />}
+        {currentTab === 'agenda' && role !== 'cliente' && <AgendaView onSelectTask={handleOpenTask} />}
 
         {currentTab === 'relatorios' && <RelatoriosView />}
 

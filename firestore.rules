@@ -218,15 +218,17 @@ service cloud.firestore {
     }
 
     // ---------- Agenda pessoal ----------
-    // Cada pessoa da equipe lê e organiza só a própria agenda; a administração, a de todos.
+    // Cada pessoa da agência (inclusive a administração) lê e organiza só a própria agenda.
     match /agenda/{blocoId} {
-      allow read, delete: if isAdmin()
-        || (isEquipe() && resource.data.dono_uid == request.auth.uid);
-      allow create: if isAdmin()
-        || (isEquipe() && request.resource.data.dono_uid == request.auth.uid);
-      allow update: if isAdmin()
-        || (isEquipe() && resource.data.dono_uid == request.auth.uid
-            && request.resource.data.dono_uid == request.auth.uid);
+      allow read, delete: if isStaff() && resource.data.dono_uid == request.auth.uid;
+      allow create: if isStaff() && request.resource.data.dono_uid == request.auth.uid;
+      allow update: if isStaff() && resource.data.dono_uid == request.auth.uid
+        && request.resource.data.dono_uid == request.auth.uid;
+    }
+
+    // Expediente de cada pessoa (horário e dias em que a fila de demandas é encaixada).
+    match /agenda_config/{uid} {
+      allow read, write: if isStaff() && request.auth.uid == uid;
     }
 
     // ---------- Metas ----------

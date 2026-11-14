@@ -54,6 +54,22 @@ npx firebase login   # uma vez por computador
 npm run deploy       # checa os tipos, gera o build e publica as regras e o site
 ```
 
+## Agenda
+
+Aba **Agenda** (admin e equipe). Cada pessoa vê só a própria agenda, inclusive a administração.
+
+- **Compromissos fixos**: blocos que a pessoa marca (almoço, médica, "Cobrar Bia"...). Não se mexem.
+- **Fila de demandas**: as demandas do Calendário que estão com a agência (Audiovisual, Copy, Correção, Design, Em andamento, Programar), em ordem de data, encaixadas nos horários livres do expediente a partir de agora. O tempo é estimado pelo formato e pela etapa (ver `src/utils/agendaFila.ts`). Quando uma demanda muda de etapa, as próximas sobem sozinhas.
+- **Expediente**: horário e dias de trabalho de cada pessoa (coleção `agenda_config`).
+- **Google Agenda** (só leitura): cada pessoa conecta a própria conta; os eventos viram compromissos fixos.
+
+### Ligar o Google Agenda (uma vez)
+
+1. No [Google Cloud Console](https://console.cloud.google.com/), no projeto do Firebase `portal-vic-brands`, ative a **Google Calendar API**.
+2. Em **APIs e serviços → Tela de consentimento OAuth**, configure o app (tipo Externo) e adicione o escopo `calendar.events.readonly`. Enquanto o app estiver em teste, cadastre o e-mail Google de cada pessoa da equipe em "Usuários de teste".
+3. Em **Credenciais → Criar credenciais → ID do cliente OAuth → Aplicativo da Web**, adicione em "Origens JavaScript autorizadas": `https://portal-vic-brands.web.app` e `http://localhost:3000`.
+4. Crie o arquivo `.env.production` na raiz com `VITE_GOOGLE_CLIENT_ID=<o ID gerado>` (o ID não é segredo) e rode `npm run deploy`.
+
 ## Estrutura
 
 - `src/context/AppContext.tsx`: sessão, dados em tempo real e todas as ações.

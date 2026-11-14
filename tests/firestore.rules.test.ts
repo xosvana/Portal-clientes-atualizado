@@ -666,13 +666,25 @@ describe('agenda pessoal', () => {
     await assertFails(deleteDoc(doc(db, 'agenda/a-outra')));
   });
 
-  it('a administração organiza a agenda de todos; cliente e visitante não veem', async () => {
+  it('a administração também só vê a própria agenda; cliente e visitante não veem', async () => {
     const db = as('u-admin');
-    await assertSucceeds(getDocs(collection(db, 'agenda')));
-    await assertSucceeds(setDoc(doc(db, 'agenda/da-adm'), bloco('u-equipe')));
-    await assertSucceeds(updateDoc(doc(db, 'agenda/a-outra'), { titulo: 'Outro' }));
+    await assertSucceeds(getDocs(query(collection(db, 'agenda'), where('dono_uid', '==', 'u-admin'))));
+    await assertSucceeds(setDoc(doc(db, 'agenda/da-adm'), bloco('u-admin')));
+    await assertFails(getDocs(collection(db, 'agenda')));
+    await assertFails(getDoc(doc(db, 'agenda/a-bia')));
+    await assertFails(setDoc(doc(db, 'agenda/para-bia'), bloco('u-equipe')));
+    await assertFails(updateDoc(doc(db, 'agenda/a-outra'), { titulo: 'Outro' }));
     await assertFails(getDoc(doc(as('u-c1'), 'agenda/a-bia')));
     await assertFails(setDoc(doc(as('u-c1'), 'agenda/c'), bloco('u-c1')));
     await assertFails(getDoc(doc(anon(), 'agenda/a-bia')));
+  });
+
+  it('expediente: cada pessoa só lê e grava o próprio', async () => {
+    const exp = { inicio: '09:00', fim: '19:00', dias: [1, 2, 3, 4, 5] };
+    await assertSucceeds(setDoc(doc(as('u-equipe'), 'agenda_config/u-equipe'), exp));
+    await assertSucceeds(getDoc(doc(as('u-equipe'), 'agenda_config/u-equipe')));
+    await assertFails(setDoc(doc(as('u-equipe'), 'agenda_config/u-admin'), exp));
+    await assertFails(getDoc(doc(as('u-admin'), 'agenda_config/u-equipe')));
+    await assertFails(setDoc(doc(as('u-c1'), 'agenda_config/u-c1'), exp));
   });
 });

@@ -2,25 +2,38 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   CalendarClock,
+  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Globe,
   Palette,
   Pencil,
   Plus,
+  RefreshCw,
   Video,
   X,
 } from 'lucide-react';
 import { db } from '../firebase';
 import { useApp, avisarErro } from '../context/AppContext';
-import { AgendaBloco, AgendaCategoria, AgendaTipo } from '../types';
+import { AgendaBloco, AgendaCategoria, AgendaTipo, STATUS_META, Task } from '../types';
 import { hojeLocal } from '../utils/datas';
+import {
+  EXPEDIENTE_PADRAO,
+  Encaixe,
+  Expediente,
+  encaixarFila,
+  filaDeDemandas,
+  minutosEstimados,
+} from '../utils/agendaFila';
+import { EventoGoogle, conectarGoogle, desconectarGoogle, eventosGoogle, googleConfigurado, tokenGoogle } from '../utils/googleAgenda';
 
 /* ---------- datas e horários ---------- */
 
 const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const HORIZONTE_DIAS = 28; // a fila é encaixada nas próximas 4 semanas
 
 const paraData = (s: string) => {
   const [a, m, d] = s.split('-').map(Number);
@@ -40,6 +53,7 @@ const minutos = (h?: string) => {
   const [hh, mm] = h.split(':').map(Number);
   return hh * 60 + (mm || 0);
 };
+const minParaHora = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const horaCurta = (h?: string) => (h ? h.replace(/^0/, '').replace(':00', 'h').replace(':', 'h') : '');
 const textoDuracao = (m: number) => {
   const h = Math.floor(m / 60);
@@ -78,6 +92,7 @@ const COR_CATEGORIA: Record<Exclude<AgendaCategoria, 'cliente'>, string> = {
   pausa: 'bg-neutral-100 text-neutral-500',
   folga: 'bg-amber-50 text-amber-900',
 };
+const COR_GOOGLE = 'bg-white text-neutral-800';
 const NOME_CATEGORIA: Record<AgendaCategoria, string> = {
   cliente: 'Cliente',
   pessoal: 'Pessoal',
@@ -87,6 +102,7 @@ const NOME_CATEGORIA: Record<AgendaCategoria, string> = {
 };
 const ICONE_TIPO: Record<AgendaTipo, React.FC<{ className?: string }>> = { video: Video, design: Palette, site: Globe };
 const NOME_TIPO: Record<AgendaTipo, string> = { video: 'Vídeo', design: 'Design', site: 'Site' };
+const tipoDaDemanda = (t: Task): AgendaTipo => (t.formato === 'video' || t.formato === 'captacao' ? 'video' : 'design');
 
 const IconeTipo: React.FC<{ tipo?: AgendaTipo; className?: string }> = ({ tipo, className = 'w-4 h-4' }) => {
   if (!tipo) return null;
@@ -125,37 +141,39 @@ interface FormDefaults {
   interna_id?: number;
 }
 
-/** Agenda pessoal por horário: visão Dia (feita para o celular) e Semana. */
-export const AgendaView: React.FC = () => {
-  const { role, currentUser, team, usuarios, clients, internalTasks, updateInternalTaskStatus, activeStaffName } = useApp();
-  const isAdmin = role === 'admin';
+/** O que aparece num dia: bloco da agenda, evento do Google ou demanda encaixada pela fila. */
+type Item =
+  | { tipo: 'bloco'; ini: number; fim: number; b: AgendaBloco }
+  | { tipo: 'google'; ini: number; fim: number; ev: EventoGoogle }
+  | { tipo: 'demanda'; ini: number; fim: number; enc: Encaixe };
+
+const agoraMin = () => {
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes();
+};
+
+/**
+ * Agenda pessoal por horário: visão Dia (feita para o celular) e Semana.
+ * Cada pessoa só vê a própria. Junta três coisas: blocos fixos que a pessoa marca, eventos do
+ * Google Agenda dela e as demandas do Calendário, encaixadas em ordem de data nos horários livres.
+ */
+export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ onSelectTask }) => {
+  const { currentUser, clients, visibleTasks, internalTasks, updateInternalTaskStatus, activeStaffName } = useApp();
   const meuUid = currentUser?.id || '';
 
-  // Pessoas cuja agenda dá para abrir: a própria e, para a administração, a de cada pessoa da equipe.
-  const pessoas = useMemo(() => {
-    const lista: { uid: string; nome: string; equipeId?: number }[] = [
-      { uid: meuUid, nome: 'Minha agenda', equipeId: currentUser?.equipe_id },
-    ];
-    if (isAdmin) {
-      team
-        .filter((t) => t.ativo !== false)
-        .forEach((t) => {
-          const uid = t.uid || usuarios.find((u) => u.role === 'equipe' && u.equipe_id === t.id)?.id;
-          if (uid && uid !== meuUid) lista.push({ uid, nome: t.nome, equipeId: t.id });
-        });
-    }
-    return lista;
-  }, [isAdmin, team, usuarios, meuUid, currentUser?.equipe_id]);
-
-  const [donoUid, setDonoUid] = useState<string>(() => (isAdmin && lerPref('portal_agenda_pessoa')) || meuUid);
-  const dono = pessoas.find((p) => p.uid === donoUid) || pessoas[0];
+  // "Agora" anda sozinho: a fila do dia de hoje é sempre encaixada daqui para a frente.
+  const [hoje, setHoje] = useState(hojeLocal());
+  const [minAgora, setMinAgora] = useState(agoraMin());
   useEffect(() => {
-    if (!pessoas.some((p) => p.uid === donoUid)) setDonoUid(meuUid);
-  }, [pessoas, donoUid, meuUid]);
+    const t = setInterval(() => {
+      setHoje(hojeLocal());
+      setMinAgora(agoraMin());
+    }, 60_000);
+    return () => clearInterval(t);
+  }, []);
 
-  const hoje = hojeLocal();
-  const [semana, setSemana] = useState(() => inicioDaSemana(hoje));
-  const [diaSel, setDiaSel] = useState(hoje);
+  const [semana, setSemana] = useState(() => inicioDaSemana(hojeLocal()));
+  const [diaSel, setDiaSel] = useState(hojeLocal());
   const [visao, setVisaoState] = useState<Visao>(() => {
     const salva = lerPref('portal_agenda_visao');
     if (salva === 'dia' || salva === 'semana') return salva;
@@ -166,12 +184,14 @@ export const AgendaView: React.FC = () => {
     gravarPref('portal_agenda_visao', v);
   };
 
+  /* ---------- dados ---------- */
+
   const [blocos, setBlocos] = useState<AgendaBloco[]>([]);
   const [carregando, setCarregando] = useState(true);
   useEffect(() => {
-    if (!dono?.uid) return;
+    if (!meuUid) return;
     setCarregando(true);
-    const q = query(collection(db, 'agenda'), where('dono_uid', '==', dono.uid));
+    const q = query(collection(db, 'agenda'), where('dono_uid', '==', meuUid));
     return onSnapshot(
       q,
       (snap) => {
@@ -183,20 +203,105 @@ export const AgendaView: React.FC = () => {
         setCarregando(false);
       }
     );
-  }, [dono?.uid]);
+  }, [meuUid]);
+
+  const [expediente, setExpediente] = useState<Expediente>(EXPEDIENTE_PADRAO);
+  useEffect(() => {
+    if (!meuUid) return;
+    return onSnapshot(
+      doc(db, 'agenda_config', meuUid),
+      (snap) => {
+        const d = snap.data() as Partial<Expediente> | undefined;
+        setExpediente({ ...EXPEDIENTE_PADRAO, ...(d || {}) });
+      },
+      (err) => console.error('Expediente:', err)
+    );
+  }, [meuUid]);
+  const salvarExpediente = async (e: Expediente) => {
+    setExpediente(e);
+    try {
+      await setDoc(doc(db, 'agenda_config', meuUid), e);
+    } catch (err) {
+      console.error(err);
+      avisarErro('Não foi possível salvar o expediente. Confira a internet e tente de novo.');
+    }
+  };
+
+  // Período que interessa: a semana na tela e as próximas 4 semanas (onde a fila é encaixada).
+  const periodoDe = semana < hoje ? semana : hoje;
+  const periodoAte = (() => {
+    const a = somarDias(hoje, HORIZONTE_DIAS - 1);
+    const b = somarDias(semana, 6);
+    return a > b ? a : b;
+  })();
+
+  const [googleToken, setGoogleToken] = useState<string | null>(() => tokenGoogle());
+  const [eventos, setEventos] = useState<EventoGoogle[]>([]);
+  const [googleErro, setGoogleErro] = useState<string | null>(null);
+  const [googleLendo, setGoogleLendo] = useState(false);
+  const [googleVersao, setGoogleVersao] = useState(0);
+  useEffect(() => {
+    if (!googleToken) {
+      setEventos([]);
+      return;
+    }
+    let vivo = true;
+    setGoogleLendo(true);
+    eventosGoogle(googleToken, periodoDe, periodoAte)
+      .then((evs) => {
+        if (!vivo) return;
+        setEventos(evs);
+        setGoogleErro(null);
+      })
+      .catch((err: Error) => {
+        if (!vivo) return;
+        setGoogleErro(err.message);
+        if (!tokenGoogle()) setGoogleToken(null);
+      })
+      .finally(() => vivo && setGoogleLendo(false));
+    return () => {
+      vivo = false;
+    };
+  }, [googleToken, periodoDe, periodoAte, googleVersao]);
+  const conectar = async () => {
+    setGoogleErro(null);
+    try {
+      setGoogleToken(await conectarGoogle());
+    } catch (err) {
+      setGoogleErro(err instanceof Error ? err.message : 'Não foi possível conectar ao Google.');
+    }
+  };
+
+  /* ---------- fila de demandas ---------- */
+
+  const fila = useMemo(() => filaDeDemandas(visibleTasks), [visibleTasks]);
+  const ocupadoNoDia = (data: string) => [
+    ...blocos.filter((b) => b.data === data && b.inicio).map((b) => ({ ini: minutos(b.inicio), fim: minutos(b.fim) || minutos(b.inicio) + 15 })),
+    ...eventos.filter((e) => e.data === data && e.inicio).map((e) => ({ ini: minutos(e.inicio), fim: minutos(e.fim) })),
+  ];
+  const { encaixes, semEspaco } = useMemo(() => {
+    const datas = Array.from({ length: HORIZONTE_DIAS }, (_, i) => somarDias(hoje, i));
+    return encaixarFila(fila, datas, ocupadoNoDia, expediente, { data: hoje, min: minAgora });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fila, blocos, eventos, expediente, hoje, minAgora]);
 
   const diasSemana = useMemo(() => Array.from({ length: 7 }, (_, i) => somarDias(semana, i)), [semana]);
-  const doDia = (dia: string) =>
-    blocos
-      .filter((b) => b.data === dia)
-      .sort((a, b) => minutos(a.inicio) - minutos(b.inicio) || a.ts - b.ts);
 
-  const corDoBloco = (b: AgendaBloco) => {
-    if (b.categoria !== 'cliente') return COR_CATEGORIA[b.categoria];
-    if (!b.cliente_id) return 'bg-blue-50 text-blue-900';
-    const ordem = [...clients].sort((x, y) => x.id - y.id).findIndex((c) => c.id === b.cliente_id);
-    return PALETA_CLIENTES[(ordem < 0 ? b.cliente_id : ordem) % PALETA_CLIENTES.length];
+  const itensDoDia = (dia: string): Item[] =>
+    [
+      ...blocos.filter((b) => b.data === dia && b.inicio).map((b): Item => ({ tipo: 'bloco', ini: minutos(b.inicio), fim: minutos(b.fim), b })),
+      ...eventos.filter((e) => e.data === dia && e.inicio).map((ev): Item => ({ tipo: 'google', ini: minutos(ev.inicio), fim: minutos(ev.fim), ev })),
+      ...encaixes.filter((e) => e.data === dia).map((enc): Item => ({ tipo: 'demanda', ini: enc.ini, fim: enc.fim, enc })),
+    ].sort((a, b) => a.ini - b.ini);
+  const lembretesBlocos = (dia: string) => blocos.filter((b) => b.data === dia && !b.inicio).sort((a, b) => a.ts - b.ts);
+  const lembretesGoogle = (dia: string) => eventos.filter((e) => e.data === dia && !e.inicio);
+
+  const corCliente = (clienteId?: number) => {
+    if (!clienteId) return 'bg-blue-50 text-blue-900';
+    const ordem = [...clients].sort((x, y) => x.id - y.id).findIndex((c) => c.id === clienteId);
+    return PALETA_CLIENTES[(ordem < 0 ? clienteId : ordem) % PALETA_CLIENTES.length];
   };
+  const corDoBloco = (b: AgendaBloco) => (b.categoria === 'cliente' ? corCliente(b.cliente_id) : COR_CATEGORIA[b.categoria]);
   const nomeCliente = (id?: number) => clients.find((c) => c.id === id)?.nome_empresa;
 
   const irParaDia = (dia: string) => {
@@ -226,6 +331,8 @@ export const AgendaView: React.FC = () => {
 
   const [modal, setModal] = useState<{ bloco?: AgendaBloco; defaults?: FormDefaults } | null>(null);
   const novoBloco = (defaults?: Partial<FormDefaults>) => setModal({ defaults: { data: diaSel, ...defaults } });
+  const [editandoExpediente, setEditandoExpediente] = useState(false);
+  const [filaTodas, setFilaTodas] = useState(false);
 
   /* ---------- arrastar para trocar de dia ---------- */
 
@@ -259,17 +366,20 @@ export const AgendaView: React.FC = () => {
 
   const internasAbertas = useMemo(
     () =>
-      dono?.equipeId == null
+      currentUser?.equipe_id == null
         ? []
         : internalTasks
-            .filter((it) => it.equipe_id === dono.equipeId && it.status !== 'concluida')
+            .filter((it) => it.equipe_id === currentUser.equipe_id && it.status !== 'concluida')
             .sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999')),
-    [internalTasks, dono?.equipeId]
+    [internalTasks, currentUser?.equipe_id]
   );
 
   /* ---------- partes da tela ---------- */
 
   const tituloSemana = `${ddmm(semana)} a ${ddmm(somarDias(semana, 6))}`;
+  const diasExpediente = expediente.dias.length
+    ? [...expediente.dias].sort().map((d) => DIAS_CURTOS[d]).join(', ')
+    : 'nenhum dia';
 
   const cabecalho = (
     <div className="bg-[#1d1d1b] text-white p-5 sm:p-7 rounded-3xl shadow-lg space-y-4">
@@ -279,44 +389,26 @@ export const AgendaView: React.FC = () => {
             <CalendarClock className="w-3.5 h-3.5" /> Organização
           </span>
           <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-            Agenda <span className="text-[#cfd53f]">da semana</span>
+            Minha <span className="text-[#cfd53f]">agenda</span>
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {isAdmin && pessoas.length > 1 && (
-            <select
-              value={dono?.uid}
-              onChange={(e) => {
-                setDonoUid(e.target.value);
-                gravarPref('portal_agenda_pessoa', e.target.value);
-              }}
-              aria-label="Agenda de quem"
-              className="text-sm bg-neutral-900 border border-neutral-700 text-white rounded-full px-4 py-2.5 min-h-[44px]"
+        <div className="inline-flex bg-neutral-900 border border-neutral-700 rounded-full p-1" role="group" aria-label="Visualização">
+          {(['dia', 'semana'] as Visao[]).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={visao === v}
+              onClick={() => setVisao(v)}
+              className={`px-5 py-2 rounded-full text-sm font-bold min-h-[40px] transition-colors ${
+                visao === v ? 'bg-[#cfd53f] text-[#1d1d1b]' : 'text-neutral-300 hover:text-white'
+              }`}
             >
-              {pessoas.map((p) => (
-                <option key={p.uid} value={p.uid}>
-                  {p.nome}
-                </option>
-              ))}
-            </select>
-          )}
-          <div className="inline-flex bg-neutral-900 border border-neutral-700 rounded-full p-1" role="group" aria-label="Visualização">
-            {(['dia', 'semana'] as Visao[]).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={visao === v}
-                onClick={() => setVisao(v)}
-                className={`px-5 py-2 rounded-full text-sm font-bold min-h-[40px] transition-colors ${
-                  visao === v ? 'bg-[#cfd53f] text-[#1d1d1b]' : 'text-neutral-300 hover:text-white'
-                }`}
-              >
-                {v === 'dia' ? 'Dia' : 'Semana'}
-              </button>
-            ))}
-          </div>
+              {v === 'dia' ? 'Dia' : 'Semana'}
+            </button>
+          ))}
         </div>
       </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => mudarSemana(-1)} className="p-2.5 rounded-full hover:bg-neutral-800" aria-label="Semana anterior">
@@ -337,22 +429,85 @@ export const AgendaView: React.FC = () => {
           onClick={() => novoBloco()}
           className="inline-flex items-center gap-1.5 bg-[#cfd53f] text-[#1d1d1b] font-bold text-sm px-4 py-2.5 rounded-full min-h-[44px] hover:brightness-95"
         >
-          <Plus className="w-4 h-4" /> Novo bloco
+          <Plus className="w-4 h-4" /> Compromisso fixo
         </button>
       </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <button
+          type="button"
+          onClick={() => setEditandoExpediente((v) => !v)}
+          aria-expanded={editandoExpediente}
+          className="inline-flex items-center gap-1.5 rounded-full border border-neutral-700 px-3 py-2 text-neutral-200 hover:bg-neutral-800"
+        >
+          <Clock className="w-3.5 h-3.5" /> Expediente {horaCurta(expediente.inicio)} às {horaCurta(expediente.fim)} · {diasExpediente}
+        </button>
+        {googleToken ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-700 text-emerald-300 px-3 py-2">
+            <CalendarDays className="w-3.5 h-3.5" /> Google Agenda conectado
+            <button
+              type="button"
+              onClick={() => setGoogleVersao((v) => v + 1)}
+              className="ml-1 hover:text-white"
+              aria-label="Atualizar eventos do Google"
+              title="Atualizar"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${googleLendo ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                desconectarGoogle();
+                setGoogleToken(null);
+              }}
+              className="ml-1 underline hover:text-white"
+            >
+              desconectar
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={conectar}
+            disabled={!googleConfigurado}
+            title={googleConfigurado ? undefined : 'A conexão com o Google ainda não foi configurada no portal.'}
+            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-700 px-3 py-2 text-neutral-200 hover:bg-neutral-800 disabled:opacity-50"
+          >
+            <CalendarDays className="w-3.5 h-3.5" /> Puxar do Google Agenda
+          </button>
+        )}
+      </div>
+      {googleErro && <p className="text-xs text-rose-300">{googleErro}</p>}
+      {!googleConfigurado && !googleToken && (
+        <p className="text-[11px] text-neutral-500">A conexão com o Google Agenda ainda precisa ser configurada no portal pela administração.</p>
+      )}
+
+      {editandoExpediente && (
+        <ExpedienteForm
+          valor={expediente}
+          onSalvar={(e) => {
+            salvarExpediente(e);
+            setEditandoExpediente(false);
+          }}
+          onCancelar={() => setEditandoExpediente(false)}
+        />
+      )}
+
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-neutral-400">
         {(Object.keys(ICONE_TIPO) as AgendaTipo[]).map((t) => (
           <span key={t} className="inline-flex items-center gap-1">
             <IconeTipo tipo={t} className="w-3.5 h-3.5" /> {NOME_TIPO[t]}
           </span>
         ))}
-        <span>· Toque num bloco para marcar como feito</span>
+        <span className="inline-flex items-center gap-1">
+          <span className="w-3 h-3 rounded border border-dashed border-neutral-400" /> Demanda da fila
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <CalendarDays className="w-3.5 h-3.5" /> Google
+        </span>
       </div>
     </div>
   );
-
-  const lembretes = (dia: string) => doDia(dia).filter((b) => !b.inicio);
-  const comHorario = (dia: string) => doDia(dia).filter((b) => b.inicio);
 
   const chipLembrete = (b: AgendaBloco, compacto = false) => (
     <span
@@ -371,14 +526,40 @@ export const AgendaView: React.FC = () => {
       )}
     </span>
   );
+  const chipGoogle = (ev: EventoGoogle, compacto = false) => (
+    <span
+      key={ev.id}
+      className={`inline-flex items-center gap-1 rounded-full font-bold border border-neutral-300 ${COR_GOOGLE} ${
+        compacto ? 'text-[10px] px-2 py-0.5' : 'text-xs px-3 py-1.5'
+      }`}
+    >
+      <CalendarDays className="w-3 h-3" /> {ev.titulo}
+    </span>
+  );
+
+  /** Textos de cada item (iguais nas duas visões). */
+  const descreverDemanda = (enc: Encaixe) => {
+    const t = enc.task;
+    const total = minutosEstimados(t);
+    const parte = enc.partes > 1 ? ` (parte ${enc.parte} de ${enc.partes})` : '';
+    return {
+      titulo: t.nome,
+      dur: `${textoDuracao(enc.fim - enc.ini)}${enc.partes > 1 ? ` de ${textoDuracao(total)}` : ''} estimado${parte}`,
+      sub: [nomeCliente(t.cliente_id), STATUS_META[t.status]?.label, `data ${ddmm(t.data)}`].filter(Boolean).join(' · '),
+      atrasada: t.data < hoje,
+    };
+  };
 
   /* ---------- visão Dia ---------- */
 
   const visaoDia = () => {
     const dIdx = paraData(diaSel).getDay();
-    const itens = comHorario(diaSel);
-    const tarefas = itens.filter((b) => b.categoria !== 'pausa' && b.categoria !== 'folga');
-    const feitas = tarefas.filter((b) => b.feito).length;
+    const itens = itensDoDia(diaSel);
+    const blocosTarefa = itens.filter(
+      (i): i is Extract<Item, { tipo: 'bloco' }> => i.tipo === 'bloco' && i.b.categoria !== 'pausa' && i.b.categoria !== 'folga'
+    );
+    const feitas = blocosTarefa.filter((i) => i.b.feito).length;
+    const temLembretes = lembretesBlocos(diaSel).length + lembretesGoogle(diaSel).length > 0;
     return (
       <div className="space-y-4" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" data-sem-arraste>
@@ -410,13 +591,18 @@ export const AgendaView: React.FC = () => {
             <h2 className="font-display text-2xl uppercase tracking-tight text-neutral-900">
               {DIAS_LONGOS[dIdx]}, {ddmm(diaSel)}
             </h2>
-            {lembretes(diaSel).length > 0 && <div className="flex flex-wrap gap-1.5">{lembretes(diaSel).map((b) => chipLembrete(b))}</div>}
-            {tarefas.length > 0 && (
+            {temLembretes && (
+              <div className="flex flex-wrap gap-1.5">
+                {lembretesBlocos(diaSel).map((b) => chipLembrete(b))}
+                {lembretesGoogle(diaSel).map((e) => chipGoogle(e))}
+              </div>
+            )}
+            {blocosTarefa.length > 0 && (
               <div className="flex items-center gap-3 text-xs text-neutral-500 tabular-nums">
                 <div className="flex-1 h-1.5 rounded-full bg-neutral-200 overflow-hidden">
-                  <div className="h-full bg-[#1d1d1b] rounded-full transition-all" style={{ width: `${Math.round((feitas / tarefas.length) * 100)}%` }} />
+                  <div className="h-full bg-[#1d1d1b] rounded-full transition-all" style={{ width: `${Math.round((feitas / blocosTarefa.length) * 100)}%` }} />
                 </div>
-                {feitas} de {tarefas.length} feitas
+                {feitas} de {blocosTarefa.length} compromissos feitos
               </div>
             )}
           </div>
@@ -425,76 +611,23 @@ export const AgendaView: React.FC = () => {
             <p className="text-sm text-neutral-500">Carregando...</p>
           ) : itens.length === 0 ? (
             <div className="text-sm text-neutral-500 py-6 text-center space-y-3">
-              <p>Nada marcado neste dia.</p>
+              <p>{diaSel < hoje ? 'Nada marcado neste dia.' : 'Nada marcado e nenhuma demanda na fila para este dia.'}</p>
               <button type="button" onClick={() => novoBloco()} className="inline-flex items-center gap-1.5 text-[#0025ff] font-bold hover:underline">
-                <Plus className="w-4 h-4" /> Adicionar um bloco
+                <Plus className="w-4 h-4" /> Marcar um compromisso
               </button>
             </div>
           ) : (
             <ul className="space-y-2">
-              {itens.map((b) => {
-                const parada = b.categoria === 'pausa' || b.categoria === 'folga';
-                const dur = duracaoBloco(b);
-                const cli = b.categoria === 'cliente' ? nomeCliente(b.cliente_id) : undefined;
-                return (
-                  <li key={b.id}>
-                    <div
-                      role={parada ? undefined : 'button'}
-                      tabIndex={parada ? undefined : 0}
-                      aria-pressed={parada ? undefined : b.feito}
-                      onClick={() => alternarFeito(b)}
-                      onKeyDown={(e) => {
-                        if (!parada && (e.key === 'Enter' || e.key === ' ')) {
-                          e.preventDefault();
-                          alternarFeito(b);
-                        }
-                      }}
-                      className={`grid grid-cols-[58px_1fr_auto] items-center gap-3 rounded-2xl px-3.5 py-3 border-2 ${corDoBloco(b)} ${
-                        b.destaque ? 'border-current' : 'border-transparent'
-                      } ${parada ? 'min-h-[48px]' : 'min-h-[64px] cursor-pointer'} ${b.feito ? 'opacity-45' : ''} transition-opacity`}
-                    >
-                      <div className="flex flex-col leading-tight tabular-nums">
-                        <b className="text-[15px]">{horaCurta(b.inicio)}</b>
-                        <small className="text-[11px] opacity-75">até {horaCurta(b.fim)}</small>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-start gap-2">
-                          <IconeTipo tipo={b.tipo} className="w-4 h-4 mt-0.5" />
-                          <span className={`text-[15px] font-bold leading-snug ${b.feito ? 'line-through' : ''}`}>
-                            {b.titulo}
-                            {dur && <span className="font-medium opacity-75"> - {dur}</span>}
-                          </span>
-                        </div>
-                        {cli && <p className="text-[11px] font-bold uppercase tracking-wider opacity-60 mt-0.5">{cli}</p>}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setModal({ bloco: b });
-                          }}
-                          aria-label={`Editar ${b.titulo}`}
-                          className="p-2 rounded-full opacity-50 hover:opacity-100 hover:bg-black/5"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        {!parada && (
-                          <span
-                            aria-hidden="true"
-                            className={`w-7 h-7 rounded-full border-2 border-current grid place-items-center ${b.feito ? 'bg-current' : 'opacity-50'}`}
-                          >
-                            {b.feito && <Check className="w-4 h-4 text-white" strokeWidth={3} />}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
+              {itens.map((it) => (
+                <li key={it.tipo === 'bloco' ? it.b.id : it.tipo === 'google' ? `g-${it.ev.id}` : `d-${it.enc.task.id}-${it.enc.parte}`}>
+                  {linhaDia(it)}
+                </li>
+              ))}
             </ul>
           )}
         </div>
+
+        {painelFila()}
 
         {internasAbertas.length > 0 && (
           <div className="bg-white rounded-3xl border border-neutral-200 p-4 sm:p-6 space-y-3 max-w-3xl">
@@ -533,13 +666,180 @@ export const AgendaView: React.FC = () => {
     );
   };
 
+  const colunaHora = (ini: number, fim: number) => (
+    <div className="flex flex-col leading-tight tabular-nums">
+      <b className="text-[15px]">{horaCurta(minParaHora(ini))}</b>
+      <small className="text-[11px] opacity-75">até {horaCurta(minParaHora(fim))}</small>
+    </div>
+  );
+
+  const linhaDia = (it: Item) => {
+    if (it.tipo === 'google') {
+      return (
+        <div className={`grid grid-cols-[58px_1fr] items-center gap-3 rounded-2xl px-3.5 py-3 min-h-[56px] border border-neutral-300 ${COR_GOOGLE}`}>
+          {colunaHora(it.ini, it.fim)}
+          <div className="flex items-start gap-2 min-w-0">
+            <CalendarDays className="w-4 h-4 mt-0.5 shrink-0" />
+            <span className="text-[15px] font-bold leading-snug">
+              {it.ev.titulo}
+              <span className="font-medium opacity-60"> - {textoDuracao(it.fim - it.ini)} · Google</span>
+            </span>
+          </div>
+        </div>
+      );
+    }
+    if (it.tipo === 'demanda') {
+      const d = descreverDemanda(it.enc);
+      return (
+        <button
+          type="button"
+          onClick={() => onSelectTask(it.enc.task)}
+          className={`w-full text-left grid grid-cols-[58px_1fr] items-center gap-3 rounded-2xl px-3.5 py-3 min-h-[64px] border-2 border-dashed ${corCliente(
+            it.enc.task.cliente_id
+          )}`}
+          style={{ borderColor: 'color-mix(in srgb, currentColor 35%, transparent)' }}
+        >
+          {colunaHora(it.ini, it.fim)}
+          <div className="min-w-0">
+            <div className="flex items-start gap-2">
+              <IconeTipo tipo={tipoDaDemanda(it.enc.task)} className="w-4 h-4 mt-0.5" />
+              <span className="text-[15px] font-bold leading-snug">
+                {d.titulo}
+                <span className="font-medium opacity-75"> - {d.dur}</span>
+              </span>
+            </div>
+            <p className="text-[11px] font-bold uppercase tracking-wider opacity-60 mt-0.5">
+              {d.sub}
+              {d.atrasada && <span className="text-rose-700 opacity-100"> · atrasada</span>}
+            </p>
+          </div>
+        </button>
+      );
+    }
+    const b = it.b;
+    const parada = b.categoria === 'pausa' || b.categoria === 'folga';
+    const dur = duracaoBloco(b);
+    const cli = b.categoria === 'cliente' ? nomeCliente(b.cliente_id) : undefined;
+    return (
+      <div
+        role={parada ? undefined : 'button'}
+        tabIndex={parada ? undefined : 0}
+        aria-pressed={parada ? undefined : b.feito}
+        onClick={() => alternarFeito(b)}
+        onKeyDown={(e) => {
+          if (!parada && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            alternarFeito(b);
+          }
+        }}
+        className={`grid grid-cols-[58px_1fr_auto] items-center gap-3 rounded-2xl px-3.5 py-3 border-2 ${corDoBloco(b)} ${
+          b.destaque ? 'border-current' : 'border-transparent'
+        } ${parada ? 'min-h-[48px]' : 'min-h-[64px] cursor-pointer'} ${b.feito ? 'opacity-45' : ''} transition-opacity`}
+      >
+        {colunaHora(it.ini, it.fim)}
+        <div className="min-w-0">
+          <div className="flex items-start gap-2">
+            <IconeTipo tipo={b.tipo} className="w-4 h-4 mt-0.5" />
+            <span className={`text-[15px] font-bold leading-snug ${b.feito ? 'line-through' : ''}`}>
+              {b.titulo}
+              {dur && <span className="font-medium opacity-75"> - {dur}</span>}
+            </span>
+          </div>
+          {cli && <p className="text-[11px] font-bold uppercase tracking-wider opacity-60 mt-0.5">{cli}</p>}
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setModal({ bloco: b });
+            }}
+            aria-label={`Editar ${b.titulo}`}
+            className="p-2 rounded-full opacity-50 hover:opacity-100 hover:bg-black/5"
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
+          {!parada && (
+            <span aria-hidden="true" className={`w-7 h-7 rounded-full border-2 border-current grid place-items-center ${b.feito ? 'bg-current' : 'opacity-50'}`}>
+              {b.feito && <Check className="w-4 h-4 text-white" strokeWidth={3} />}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  /** Lista da fila: todas as demandas em ordem, com o dia e a hora em que caíram. */
+  const painelFila = () => {
+    if (fila.length === 0) return null;
+    const todas = filaTodas;
+    const setTodas = setFilaTodas;
+    const lista = todas ? fila : fila.slice(0, 12);
+    return (
+      <div className="bg-white rounded-3xl border border-neutral-200 p-4 sm:p-6 space-y-3 max-w-3xl">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-neutral-700">Fila de demandas ({fila.length})</p>
+          <p className="text-[11px] text-neutral-500 mt-0.5">
+            Em ordem de data. Quando uma demanda muda de etapa (vai para aprovação, programado...), as próximas sobem sozinhas.
+          </p>
+        </div>
+        <ol className="space-y-1.5">
+          {lista.map((t, i) => {
+            const primeiro = encaixes.find((e) => e.task.id === t.id);
+            const sem = semEspaco.some((s) => s.id === t.id);
+            return (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelectTask(t)}
+                  className="w-full text-left flex items-center gap-3 text-sm border border-neutral-200 rounded-2xl px-3.5 py-2.5 hover:border-neutral-400"
+                >
+                  <span className="text-[11px] font-black text-neutral-400 tabular-nums w-5 shrink-0">{i + 1}</span>
+                  <IconeTipo tipo={tipoDaDemanda(t)} className="w-4 h-4 text-neutral-500" />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-bold text-neutral-900 block truncate">{t.nome}</span>
+                    <span className="text-[11px] text-neutral-500">
+                      {[nomeCliente(t.cliente_id), STATUS_META[t.status]?.label, `data ${ddmm(t.data)}`, textoDuracao(minutosEstimados(t))]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </span>
+                  <span
+                    className={`text-[11px] font-bold shrink-0 text-right ${sem ? 'text-rose-700' : 'text-neutral-700'}`}
+                    onClick={(e) => {
+                      if (!primeiro) return;
+                      e.stopPropagation();
+                      irParaDia(primeiro.data);
+                      setVisao('dia');
+                    }}
+                  >
+                    {primeiro
+                      ? `${DIAS_CURTOS[paraData(primeiro.data).getDay()]} ${ddmm(primeiro.data)} · ${horaCurta(minParaHora(primeiro.ini))}`
+                      : sem
+                        ? 'Sem espaço em 4 semanas'
+                        : ''}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        {fila.length > 12 && (
+          <button type="button" onClick={() => setTodas((v) => !v)} className="text-xs font-bold text-[#0025ff] hover:underline">
+            {todas ? 'Mostrar menos' : `Ver as ${fila.length} demandas`}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   /* ---------- visão Semana ---------- */
 
   const HORA_PX = 64;
   const visaoSemana = () => {
-    const daSemana = blocos.filter((b) => b.inicio && b.data >= semana && b.data <= somarDias(semana, 6));
-    const ini = Math.min(8, ...daSemana.map((b) => Math.floor(minutos(b.inicio) / 60)));
-    const fim = Math.max(20, ...daSemana.map((b) => Math.ceil(minutos(b.fim || b.inicio) / 60)));
+    const daSemana = diasSemana.flatMap((d) => itensDoDia(d));
+    const ini = Math.min(8, Math.floor(minutos(expediente.inicio) / 60), ...daSemana.map((i) => Math.floor(i.ini / 60)));
+    const fim = Math.max(20, Math.ceil(minutos(expediente.fim) / 60), ...daSemana.map((i) => Math.ceil(i.fim / 60)));
     const altura = (fim - ini) * HORA_PX;
     return (
       <div className="bg-white rounded-3xl border border-neutral-200 overflow-x-auto">
@@ -558,7 +858,12 @@ export const AgendaView: React.FC = () => {
               >
                 {DIAS_CURTOS[i]} <span className="text-xs text-neutral-500 font-sans tabular-nums">{ddmm(dia)}</span>
               </button>
-              {lembretes(dia).length > 0 && <div className="flex flex-wrap gap-1">{lembretes(dia).map((b) => chipLembrete(b, true))}</div>}
+              {(lembretesBlocos(dia).length > 0 || lembretesGoogle(dia).length > 0) && (
+                <div className="flex flex-wrap gap-1">
+                  {lembretesBlocos(dia).map((b) => chipLembrete(b, true))}
+                  {lembretesGoogle(dia).map((e) => chipGoogle(e, true))}
+                </div>
+              )}
             </div>
           ))}
           <div className="relative" style={{ height: altura }}>
@@ -577,10 +882,53 @@ export const AgendaView: React.FC = () => {
                 backgroundImage: `repeating-linear-gradient(to bottom, #f1f1f1 0 1px, transparent 1px ${HORA_PX / 2}px)`,
               }}
             >
-              {comHorario(dia).map((b) => {
-                const s = minutos(b.inicio);
-                const e = Math.max(minutos(b.fim), s + 15);
+              {itensDoDia(dia).map((it) => {
+                const s = it.ini;
+                const e = Math.max(it.fim, s + 15);
                 const curto = e - s <= 30;
+                const pos = { top: ((s - ini * 60) / 60) * HORA_PX + 1, height: ((e - s) / 60) * HORA_PX - 2 };
+                const base = `absolute left-1 right-1 rounded-lg px-2 overflow-hidden text-left ${curto ? 'flex items-center gap-1.5 whitespace-nowrap' : 'py-1'}`;
+                const hora = (
+                  <span className="flex items-center gap-1 text-[10px] opacity-80 tabular-nums">
+                    {it.tipo === 'google' ? (
+                      <CalendarDays className="w-3 h-3" />
+                    ) : (
+                      <IconeTipo tipo={it.tipo === 'bloco' ? it.b.tipo : tipoDaDemanda(it.enc.task)} className="w-3 h-3" />
+                    )}
+                    {horaCurta(minParaHora(s))}
+                  </span>
+                );
+                const nome = (titulo: string, extra: string, riscado = false) => (
+                  <span className={`text-[12px] font-bold leading-tight ${curto ? 'truncate' : 'block'} ${riscado ? 'line-through' : ''}`}>
+                    {titulo}
+                    {extra && <span className="font-medium opacity-75"> - {extra}</span>}
+                  </span>
+                );
+                if (it.tipo === 'google') {
+                  return (
+                    <div key={`g-${it.ev.id}`} className={`${base} border border-neutral-300 ${COR_GOOGLE}`} style={pos} title={`${it.ev.titulo} · Google Agenda`}>
+                      {hora}
+                      {nome(it.ev.titulo, textoDuracao(it.fim - it.ini))}
+                    </div>
+                  );
+                }
+                if (it.tipo === 'demanda') {
+                  const d = descreverDemanda(it.enc);
+                  return (
+                    <button
+                      key={`d-${it.enc.task.id}-${it.enc.parte}`}
+                      type="button"
+                      onClick={() => onSelectTask(it.enc.task)}
+                      className={`${base} border-2 border-dashed ${corCliente(it.enc.task.cliente_id)}`}
+                      style={{ ...pos, borderColor: 'color-mix(in srgb, currentColor 35%, transparent)' }}
+                      title={`${d.titulo} · ${d.sub} · ${d.dur}`}
+                    >
+                      {hora}
+                      {nome(d.titulo, d.dur)}
+                    </button>
+                  );
+                }
+                const b = it.b;
                 const parada = b.categoria === 'pausa' || b.categoria === 'folga';
                 const dur = duracaoBloco(b);
                 return (
@@ -597,19 +945,13 @@ export const AgendaView: React.FC = () => {
                       }
                     }}
                     title={`${horaCurta(b.inicio)} até ${horaCurta(b.fim)} · ${b.titulo}${dur ? ` - ${dur}` : ''} (duplo clique para editar)`}
-                    className={`absolute left-1 right-1 rounded-lg px-2 overflow-hidden cursor-pointer border ${corDoBloco(b)} ${
-                      b.destaque ? 'border-current' : 'border-transparent'
-                    } ${b.feito ? 'opacity-40' : ''} ${curto ? 'flex items-center gap-1.5 whitespace-nowrap' : 'py-1'}`}
-                    style={{ top: ((s - ini * 60) / 60) * HORA_PX + 1, height: ((e - s) / 60) * HORA_PX - 2 }}
+                    className={`${base} cursor-pointer border ${corDoBloco(b)} ${b.destaque ? 'border-current' : 'border-transparent'} ${
+                      b.feito ? 'opacity-40' : ''
+                    }`}
+                    style={pos}
                   >
-                    <span className="flex items-center gap-1 text-[10px] opacity-80 tabular-nums">
-                      <IconeTipo tipo={b.tipo} className="w-3 h-3" />
-                      {horaCurta(b.inicio)}
-                    </span>
-                    <span className={`text-[12px] font-bold leading-tight ${curto ? 'truncate' : 'block'} ${b.feito ? 'line-through' : ''}`}>
-                      {b.titulo}
-                      {dur && <span className="font-medium opacity-75"> - {dur}</span>}
-                    </span>
+                    {hora}
+                    {nome(b.titulo, dur, b.feito)}
                   </div>
                 );
               })}
@@ -625,13 +967,17 @@ export const AgendaView: React.FC = () => {
       {cabecalho}
       {visao === 'dia' ? visaoDia() : visaoSemana()}
       {visao === 'semana' && (
-        <p className="text-[11px] text-neutral-500">Clique num bloco para marcar como feito. Clique duas vezes para editar. Clique no nome do dia para abrir a visão do dia.</p>
+        <p className="text-[11px] text-neutral-500">
+          Compromisso: clique para marcar como feito, duplo clique para editar. Demanda da fila (borda tracejada): clique para abrir. Clique no nome do dia
+          para abrir a visão do dia.
+        </p>
       )}
-      {modal && dono && (
+      {visao === 'semana' && painelFila()}
+      {modal && (
         <BlocoModal
           bloco={modal.bloco}
           defaults={modal.defaults}
-          donoUid={dono.uid}
+          donoUid={meuUid}
           semana={diasSemana}
           autor={activeStaffName}
           onClose={() => setModal(null)}
@@ -641,7 +987,67 @@ export const AgendaView: React.FC = () => {
   );
 };
 
-/* ---------- criar / editar bloco ---------- */
+/* ---------- expediente ---------- */
+
+const ExpedienteForm: React.FC<{ valor: Expediente; onSalvar: (e: Expediente) => void; onCancelar: () => void }> = ({ valor, onSalvar, onCancelar }) => {
+  const [inicio, setInicio] = useState(valor.inicio);
+  const [fim, setFim] = useState(valor.fim);
+  const [dias, setDias] = useState<number[]>(valor.dias);
+  const [erro, setErro] = useState<string | null>(null);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (minutos(fim) <= minutos(inicio)) return setErro('O fim do expediente precisa ser depois do início.');
+        onSalvar({ inicio, fim, dias: [...dias].sort() });
+      }}
+      className="bg-neutral-900 border border-neutral-700 rounded-2xl p-4 space-y-3 text-sm"
+    >
+      <p className="text-xs text-neutral-400">
+        A fila de demandas só é encaixada dentro do expediente. Almoço e outros compromissos fixos você marca como compromisso.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="space-y-1">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-neutral-400">Começa</span>
+          <input type="time" step={900} value={inicio} onChange={(e) => setInicio(e.target.value)} className="bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-white" />
+        </label>
+        <label className="space-y-1">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-neutral-400">Termina</span>
+          <input type="time" step={900} value={fim} onChange={(e) => setFim(e.target.value)} className="bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-white" />
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Dias de trabalho">
+        {DIAS_CURTOS.map((nome, d) => {
+          const marcado = dias.includes(d);
+          return (
+            <button
+              key={nome}
+              type="button"
+              aria-pressed={marcado}
+              onClick={() => setDias((v) => (v.includes(d) ? v.filter((x) => x !== d) : [...v, d]))}
+              className={`w-11 h-11 rounded-xl border text-xs font-bold ${
+                marcado ? 'bg-[#cfd53f] border-[#cfd53f] text-[#1d1d1b]' : 'border-neutral-700 text-neutral-300'
+              }`}
+            >
+              {nome}
+            </button>
+          );
+        })}
+      </div>
+      {erro && <p className="text-xs text-rose-300">{erro}</p>}
+      <div className="flex gap-2">
+        <button type="submit" className="px-4 py-2 rounded-xl bg-[#cfd53f] text-[#1d1d1b] font-bold">
+          Salvar expediente
+        </button>
+        <button type="button" onClick={onCancelar} className="px-4 py-2 rounded-xl text-neutral-300 hover:bg-neutral-800">
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+};
+
+/* ---------- criar / editar compromisso ---------- */
 
 const inputClass =
   'w-full text-sm bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2.5 text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]';
@@ -675,7 +1081,7 @@ const BlocoModal: React.FC<{
   const salvar = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
-    if (!titulo.trim()) return setErro('Dê um nome para o bloco.');
+    if (!titulo.trim()) return setErro('Dê um nome para o compromisso.');
     if (!semHorario && minutos(fim) <= minutos(inicio)) return setErro('O fim precisa ser depois do início.');
     const qtd = parseInt(quantidade, 10);
     const dados: Omit<AgendaBloco, 'id' | 'data'> = {
@@ -735,17 +1141,22 @@ const BlocoModal: React.FC<{
         className="bg-white rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 w-full max-w-lg shadow-2xl border border-neutral-200 space-y-4 sm:my-auto max-h-[92vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
-          <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">{bloco ? 'Editar bloco' : 'Novo bloco'}</h3>
+          <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">{bloco ? 'Editar compromisso' : 'Compromisso fixo'}</h3>
           <button type="button" onClick={onClose} className="text-neutral-400 hover:text-black p-1" aria-label="Fechar">
             <X className="w-5 h-5" />
           </button>
         </div>
+        {!bloco && (
+          <p className="text-xs text-neutral-500 -mt-1">
+            Compromissos fixos não se mexem, e a fila de demandas se encaixa em volta deles. Exemplos: almoço, médica, Cobrar Bia, captação.
+          </p>
+        )}
 
         <div>
           <label className={labelClass} htmlFor="ag-titulo">
-            Tarefa
+            O quê
           </label>
-          <input id="ag-titulo" autoFocus value={titulo} onChange={(e) => setTitulo(e.target.value)} className={inputClass} placeholder="Ex.: Editar Black Friday #01" />
+          <input id="ag-titulo" autoFocus value={titulo} onChange={(e) => setTitulo(e.target.value)} className={inputClass} placeholder="Ex.: Cobrar Bia" />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -886,7 +1297,7 @@ const BlocoModal: React.FC<{
           {bloco ? (
             confirmarExcluir ? (
               <span className="flex items-center gap-2 text-xs">
-                Excluir este bloco?
+                Excluir este compromisso?
                 <button type="button" onClick={excluir} disabled={salvando} className="font-bold text-rose-700 hover:underline">
                   Sim, excluir
                 </button>
