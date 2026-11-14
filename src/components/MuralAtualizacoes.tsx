@@ -4,7 +4,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { db } from '../firebase';
 import { useApp, avisarErro } from '../context/AppContext';
 import { CampoMencao, TextoComMencoes, mencoesNoTexto } from './CampoMencao';
-import type { Mencao } from '../types';
+import { corTexto, type Mencao } from '../types';
 
 /**
  * Mural de post-its (coleção "atualizacoes"), que substitui as antigas notas.
@@ -13,7 +13,7 @@ import type { Mencao } from '../types';
  * A administração vê todos (com o "para quem" no rodapé) e é a única que cola e tira.
  */
 
-export type CorPostIt = 'amarelo' | 'rosa' | 'verde' | 'azul' | 'laranja';
+export type CorPostIt = 'verde' | 'amarelo' | 'rosa' | 'azul' | 'preto' | 'laranja';
 export interface Atualizacao {
   id: string;
   texto: string;
@@ -27,13 +27,21 @@ export interface Atualizacao {
   ts: number;
 }
 
+// Cores do KV da VIC (as mesmas do tailwind.config: vic.verde, vic.amarelo, vic.rosa, vic.azul, vic.preto).
 const CORES: Record<CorPostIt, { fundo: string; nome: string }> = {
-  amarelo: { fundo: '#fff3a6', nome: 'Amarelo' },
-  rosa: { fundo: '#ffd1e3', nome: 'Rosa' },
-  verde: { fundo: '#d4f5c4', nome: 'Verde' },
-  azul: { fundo: '#cfe6ff', nome: 'Azul' },
-  laranja: { fundo: '#ffdcb8', nome: 'Laranja' },
+  verde: { fundo: '#cfd53f', nome: 'Verde VIC' },
+  amarelo: { fundo: '#e2e28e', nome: 'Amarelo VIC' },
+  rosa: { fundo: '#ba327f', nome: 'Rosa VIC' },
+  azul: { fundo: '#0025ff', nome: 'Azul VIC' },
+  preto: { fundo: '#1d1d1b', nome: 'Preto VIC' },
+  laranja: { fundo: '#e8652b', nome: 'Laranja VIC' }, // só para post-its antigos
 };
+const CORES_OFERECIDAS: CorPostIt[] = ['verde', 'amarelo', 'rosa', 'azul', 'preto'];
+const fundoDe = (c?: CorPostIt) => (CORES[c as CorPostIt] || CORES.verde).fundo;
+const tintaDe = (c?: CorPostIt) => corTexto(fundoDe(c));
+const escuro = (c?: CorPostIt) => tintaDe(c) === '#ffffff';
+/** Recado curto, para o post-it continuar bonito. */
+const LIMITE_TEXTO = 180;
 // Inclinação leve e fixa por post-it, para parecer colado à mão.
 const GIROS = ['-rotate-2', 'rotate-1', '-rotate-1', 'rotate-2', 'rotate-0'];
 
@@ -49,7 +57,8 @@ export const MuralAtualizacoes: React.FC = () => {
   const [itens, setItens] = useState<Atualizacao[]>([]);
   const [escrevendo, setEscrevendo] = useState(false);
   const [texto, setTexto] = useState('');
-  const [cor, setCor] = useState<CorPostIt>('amarelo');
+  const [cor, setCor] = useState<CorPostIt>('verde');
+  const [abertos, setAbertos] = useState<string[]>([]);
   const [paraEquipe, setParaEquipe] = useState(true);
   const [paraClientes, setParaClientes] = useState<number[]>([]);
   const [paraPessoas, setParaPessoas] = useState<number[]>([]);
@@ -257,19 +266,25 @@ export const MuralAtualizacoes: React.FC = () => {
   );
 
   const formulario = (
-    <li className="relative z-30 min-h-[180px] -rotate-1 rounded-sm shadow-[0_6px_14px_rgba(0,0,0,0.12)]" style={{ backgroundColor: CORES[cor].fundo }}>
-      <span aria-hidden className="absolute -top-2 left-1/2 -translate-x-1/2 w-16 h-4 bg-white/60 rotate-1 shadow-sm" />
-      <form onSubmit={publicar} className="p-4 pt-5 h-full flex flex-col gap-3">
+    <li
+      className="relative z-30 col-span-2 sm:col-span-1 min-h-[150px] -rotate-1 rounded-sm shadow-[0_6px_14px_rgba(0,0,0,0.15)]"
+      style={{ backgroundColor: fundoDe(cor), color: tintaDe(cor) }}
+    >
+      <span aria-hidden className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-12 h-3 bg-white/60 rotate-1 shadow-sm" />
+      <form onSubmit={publicar} className="p-3 pt-4 h-full flex flex-col gap-2.5">
         <CampoMencao
           value={texto}
           onChange={aoEscrever}
           pessoas={pessoas}
           multilinha
-          rows={4}
-          maxLength={2000}
-          placeholder="Escreva o recado... (@ para marcar alguém)"
-          className="w-full flex-1 bg-transparent border-0 resize-none text-[15px] leading-snug text-[#1d1d1b] placeholder:text-neutral-500 focus:outline-none"
+          rows={3}
+          maxLength={LIMITE_TEXTO}
+          placeholder="Escreva o recado..."
+          className="w-full flex-1 bg-transparent border-0 resize-none text-[13px] leading-snug text-current placeholder:text-current placeholder:opacity-60 focus:outline-none"
         />
+        <p className="text-[10px] opacity-70 text-right tabular-nums -mt-1">
+          {texto.length}/{LIMITE_TEXTO}
+        </p>
         <div className="relative">
           <div className="flex items-center gap-2">
             <button
@@ -279,13 +294,13 @@ export const MuralAtualizacoes: React.FC = () => {
               aria-haspopup="listbox"
               aria-label="Escolher para quem é o post-it"
               title="Para quem"
-              className={`w-9 h-9 shrink-0 rounded-full font-black text-base flex items-center justify-center transition-colors ${
+              className={`w-8 h-8 shrink-0 rounded-full font-black text-sm flex items-center justify-center transition-colors ${
                 listaAberta ? 'bg-[#1d1d1b] text-white' : 'bg-white/60 text-[#1d1d1b] hover:bg-white'
               }`}
             >
               @
             </button>
-            <span className={`text-xs leading-snug ${semDestino ? 'text-rose-700 font-bold' : 'text-neutral-700'}`}>
+            <span className={`text-[11px] leading-snug ${semDestino ? 'font-bold underline' : 'opacity-80'}`}>
               {semDestino ? 'Escolha para quem é' : resumoDestino}
             </span>
           </div>
@@ -326,7 +341,7 @@ export const MuralAtualizacoes: React.FC = () => {
           )}
         </div>
         <div className="flex gap-1.5" role="group" aria-label="Cor do post-it">
-          {(Object.keys(CORES) as CorPostIt[]).map((c) => (
+          {CORES_OFERECIDAS.map((c) => (
             <button
               key={c}
               type="button"
@@ -334,19 +349,21 @@ export const MuralAtualizacoes: React.FC = () => {
               aria-label={CORES[c].nome}
               title={CORES[c].nome}
               onClick={() => setCor(c)}
-              className={`w-7 h-7 rounded-full border-2 ${cor === c ? 'border-[#1d1d1b]' : 'border-black/10'}`}
-              style={{ backgroundColor: CORES[c].fundo }}
+              className="w-6 h-6 rounded-full border-2"
+              style={{ backgroundColor: CORES[c].fundo, borderColor: cor === c ? tintaDe(cor) : 'rgba(0,0,0,0.15)' }}
             />
           ))}
         </div>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={fecharFormulario} className="px-3 py-2 rounded-xl text-sm text-neutral-700 hover:bg-black/5">
+          <button type="button" onClick={fecharFormulario} className="px-2.5 py-1.5 rounded-lg text-xs opacity-80 hover:opacity-100">
             Cancelar
           </button>
           <button
             type="submit"
             disabled={salvando || !texto.trim() || semDestino}
-            className="px-4 py-2 rounded-xl bg-[#1d1d1b] text-white text-sm font-bold disabled:opacity-50"
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-50 ${
+              escuro(cor) ? 'bg-white text-[#1d1d1b]' : 'bg-[#1d1d1b] text-white'
+            }`}
           >
             {salvando ? 'Colando...' : 'Colar'}
           </button>
@@ -365,17 +382,35 @@ export const MuralAtualizacoes: React.FC = () => {
           </button>
         </p>
       )}
-      <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6 pt-2">
+      <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 sm:gap-5 pt-2">
         {podeEditar && escrevendo && formulario}
-        {itens.map((a, i) => (
+        {itens.map((a, i) => {
+          const aberto = abertos.includes(a.id);
+          const longo = a.texto.length > LIMITE_TEXTO || a.texto.split('\n').length > 5;
+          return (
           <li
             key={a.id}
-            className={`relative min-h-[160px] p-4 pt-5 rounded-sm shadow-[0_6px_14px_rgba(0,0,0,0.12)] flex flex-col gap-3 ${GIROS[i % GIROS.length]} transition-transform hover:rotate-0`}
-            style={{ backgroundColor: (CORES[a.cor] || CORES.amarelo).fundo }}
+            className={`relative min-h-[130px] p-3 pt-4 rounded-sm shadow-[0_6px_14px_rgba(0,0,0,0.15)] flex flex-col gap-2 ${GIROS[i % GIROS.length]} transition-transform hover:rotate-0`}
+            style={{ backgroundColor: fundoDe(a.cor), color: tintaDe(a.cor) }}
           >
-            <span aria-hidden className="absolute -top-2 left-1/2 -translate-x-1/2 w-16 h-4 bg-white/60 rotate-1 shadow-sm" />
-            <TextoComMencoes texto={a.texto} mencoes={a.mencoes} className="flex-1 whitespace-pre-wrap break-words text-[15px] leading-snug text-[#1d1d1b]" />
-            <div className="flex items-end justify-between gap-2 text-[11px] text-neutral-700">
+            <span aria-hidden className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-12 h-3 bg-white/60 rotate-1 shadow-sm" />
+            <div className="flex-1 flex flex-col items-start gap-1">
+              <TextoComMencoes
+                texto={a.texto}
+                mencoes={a.mencoes}
+                className={`w-full whitespace-pre-wrap break-words text-[13px] leading-snug [&_span.font-bold]:!text-current [&_span.font-bold]:underline ${longo && !aberto ? 'line-clamp-5' : ''}`}
+              />
+              {longo && (
+                <button
+                  type="button"
+                  onClick={() => setAbertos((l) => (aberto ? l.filter((x) => x !== a.id) : [...l, a.id]))}
+                  className="text-[11px] font-bold underline opacity-80 hover:opacity-100"
+                >
+                  {aberto ? 'ver menos' : 'ver mais'}
+                </button>
+              )}
+            </div>
+            <div className="flex items-end justify-between gap-2 text-[10px] opacity-75">
               <span>
                 {a.autor_nome} · {quando(a.ts)}
                 {podeEditar && <span className="block font-bold">Para: {paraQuem(a)}</span>}
@@ -386,14 +421,15 @@ export const MuralAtualizacoes: React.FC = () => {
                   onClick={() => tirar(a)}
                   aria-label="Tirar post-it"
                   title="Tirar post-it"
-                  className="p-1.5 rounded-full hover:bg-black/10"
+                  className="p-1 rounded-full hover:bg-black/10"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
           </li>
-        ))}
+          );
+        })}
         {podeEditar && !escrevendo && (
           <li>
             <button
@@ -401,9 +437,9 @@ export const MuralAtualizacoes: React.FC = () => {
               onClick={() => setEscrevendo(true)}
               aria-label="Novo post-it"
               title="Novo post-it"
-              className="w-full min-h-[160px] h-full rounded-sm border-2 border-dashed border-neutral-300 text-neutral-400 hover:border-neutral-500 hover:text-neutral-600 flex items-center justify-center transition-colors"
+              className="w-full min-h-[130px] h-full rounded-sm border-2 border-dashed border-neutral-300 text-neutral-400 hover:border-neutral-500 hover:text-neutral-600 flex items-center justify-center transition-colors"
             >
-              <Plus className="w-8 h-8" />
+              <Plus className="w-6 h-6" />
             </button>
           </li>
         )}
