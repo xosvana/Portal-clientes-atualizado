@@ -141,18 +141,13 @@ export const Navbar: React.FC<NavbarProps> = ({
         ];
       }
       return [
+        // O briefing fica só dentro da Jornada (pedido da agência).
         { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
-        {
-          id: 'briefing',
-          label: 'Briefing',
-          icon: FileText,
-          badge: !isBriefingDone ? 'Pendente' : undefined,
-        },
         { id: 'aprovacao', label: 'Aprovações', icon: CheckCircle2, badge: pendingApprovalsCount },
         { id: 'solicitacoes', label: 'Solicitações', icon: FileSpreadsheet },
         { id: 'calendario', label: 'Calendário', icon: CalendarIcon },
         { id: 'relatorios', label: 'Relatórios', icon: BarChart3 },
-        { id: 'jornada', label: 'Jornada', icon: Compass },
+        { id: 'jornada', label: 'Jornada', icon: Compass, badge: !isBriefingDone ? 'Briefing' : undefined },
       ];
     }
 
