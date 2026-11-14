@@ -611,7 +611,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
 
       {/* Visões */}
       {viewMode === 'kanban' ? (
-        <KanbanBoard tasks={comPeriodo} onSelectTask={onSelectTask} onNova={isAdmin ? (status) => nova({ status }) : undefined} />
+        <KanbanBoard tasks={comPeriodo} soColunasComAtraso={soAtrasadas} onSelectTask={onSelectTask} onNova={isAdmin ? (status) => nova({ status }) : undefined} />
       ) : viewMode === 'day' ? (
         <div {...dropProps(toKey(currentDate))} className="bg-white rounded-3xl border border-neutral-200 shadow-sm p-4 sm:p-6 space-y-3">
           {isAdmin && (
