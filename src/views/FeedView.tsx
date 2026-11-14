@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { AppNotification, NotificationType } from '../types';
-import { Bell, CheckCheck, CheckCircle2, Clock, Edit3, FileSpreadsheet, MessageSquare, Sparkles, ArrowRight } from 'lucide-react';
+import { Bell, CheckCheck, SlidersHorizontal, CheckCircle2, Clock, Edit3, FileSpreadsheet, MessageSquare, Sparkles, ArrowRight } from 'lucide-react';
 
 /**
  * Feed: as notificações do portal numa página (o mesmo que chega no sininho), separadas por dia.
@@ -10,9 +10,7 @@ import { Bell, CheckCheck, CheckCircle2, Clock, Edit3, FileSpreadsheet, MessageS
 
 type Filtro = 'tudo' | 'nao_lidas' | 'aprovacoes' | 'pedidos' | 'comentarios' | 'atualizacoes';
 
-const FILTROS: Array<{ id: Filtro; label: string }> = [
-  { id: 'tudo', label: 'Tudo' },
-  { id: 'nao_lidas', label: 'Não lidas' },
+const TIPOS: Array<{ id: Filtro; label: string }> = [
   { id: 'aprovacoes', label: 'Aprovações' },
   { id: 'pedidos', label: 'Pedidos' },
   { id: 'comentarios', label: 'Comentários' },
@@ -61,13 +59,20 @@ export const FeedView: React.FC<{ onNavigateTab: (tab: string) => void; onOpenTa
   onOpenTaskById,
 }) => {
   const { userNotifications, unreadNotificationsCount, markNotificationAsRead, markAllNotificationsAsRead, clients } = useApp();
-  const [filtro, setFiltro] = useState<Filtro>('tudo');
-  const [clienteFiltro, setClienteFiltro] = useState<number | ''>('');
+  const [soNaoLidas, setSoNaoLidas] = useState(false);
+  const [tipos, setTipos] = useState<Filtro[]>([]);
+  const [clientesSel, setClientesSel] = useState<number[]>([]);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const qtdFiltros = (soNaoLidas ? 1 : 0) + tipos.length + clientesSel.length;
+  const alternar = <T,>(l: T[], v: T) => (l.includes(v) ? l.filter((x) => x !== v) : [...l, v]);
 
   const visiveis = userNotifications.filter(
     (n) =>
-      (filtro === 'tudo' || (filtro === 'nao_lidas' ? !n.read : GRUPO[n.type] === filtro)) &&
-      (clienteFiltro === '' || n.clientId === clienteFiltro || n.targetClientId === clienteFiltro)
+      (!soNaoLidas || !n.read) &&
+      (tipos.length === 0 || tipos.includes(GRUPO[n.type])) &&
+      (clientesSel.length === 0 ||
+        (n.clientId !== undefined && clientesSel.includes(n.clientId)) ||
+        (n.targetClientId !== undefined && clientesSel.includes(n.targetClientId)))
   );
 
   // Separadas por dia (mais recentes primeiro).
@@ -80,6 +85,30 @@ export const FeedView: React.FC<{ onNavigateTab: (tab: string) => void; onOpenTa
     return [...grupos.entries()];
   }, [visiveis]);
 
+  const opcao = (nome: string, marcado: boolean, alternarOpcao: () => void, chave: string, contador?: number) => (
+    <button
+      key={chave}
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={marcado}
+      onClick={alternarOpcao}
+      className="w-full flex items-center gap-2.5 px-4 py-2 min-h-[40px] text-left hover:bg-neutral-100"
+    >
+      <span
+        aria-hidden
+        className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] font-black ${
+          marcado ? 'bg-[#1d1d1b] border-[#1d1d1b] text-white' : 'border-neutral-400'
+        }`}
+      >
+        {marcado ? '✓' : ''}
+      </span>
+      <span className="flex-1 truncate">{nome}</span>
+      {contador !== undefined && (
+        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#ba327f] text-white text-[10px] font-bold flex items-center justify-center">{contador}</span>
+      )}
+    </button>
+  );
+
   const abrir = (n: AppNotification) => {
     markNotificationAsRead(n.id);
     if (n.actionTab) onNavigateTab(n.actionTab);
@@ -91,67 +120,74 @@ export const FeedView: React.FC<{ onNavigateTab: (tab: string) => void; onOpenTa
 
   return (
     <div className="space-y-5 pb-12 max-w-4xl">
-      <div className="space-y-4 pt-1 sm:pt-2">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none text-[#1d1d1b]">Feed</h1>
+      <div className="flex items-center justify-between gap-3 pt-1 sm:pt-2">
+        <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none text-[#1d1d1b]">Feed</h1>
+        <div className="flex items-center gap-2">
           {unreadNotificationsCount > 0 && (
             <button
               type="button"
               onClick={markAllNotificationsAsRead}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-600 hover:text-[#1d1d1b] px-3 py-2 rounded-full hover:bg-white"
+              className="w-10 h-10 rounded-full bg-white border border-neutral-200 flex items-center justify-center text-[#1d1d1b] hover:border-neutral-400"
+              aria-label="Marcar todas como lidas"
               title="Marcar todas como lidas"
             >
-              <CheckCheck className="w-4 h-4" /> <span className="hidden sm:inline">Marcar todas como lidas</span>
-              <span className="sm:hidden">Ler todas</span>
+              <CheckCheck className="w-5 h-5" />
             </button>
           )}
-        </div>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          {/* Filtros numa barra só (no celular, rola para o lado). */}
-          <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <div className="inline-flex bg-white border border-neutral-200 rounded-full p-1 gap-0.5" role="group" aria-label="Filtrar">
-              {FILTROS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  aria-pressed={filtro === f.id}
-                  onClick={() => setFiltro(f.id)}
-                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-bold transition-colors ${
-                    filtro === f.id ? 'bg-[#1d1d1b] text-white' : 'text-neutral-600 hover:text-[#1d1d1b]'
-                  }`}
-                >
-                  {f.label}
-                  {f.id === 'nao_lidas' && unreadNotificationsCount > 0 && (
-                    <span className="inline-flex min-w-[18px] h-[18px] px-1 rounded-full bg-[#ba327f] text-white text-[10px] items-center justify-center">
-                      {unreadNotificationsCount}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setFiltrosAbertos((v) => !v)}
+              aria-expanded={filtrosAbertos}
+              aria-label={qtdFiltros ? `Filtros (${qtdFiltros} ligados)` : 'Filtros'}
+              title="Filtrar"
+              className={`relative w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
+                qtdFiltros ? 'bg-[#1d1d1b] border-[#1d1d1b] text-white' : 'bg-white border-neutral-200 text-[#1d1d1b] hover:border-neutral-400'
+              }`}
+            >
+              <SlidersHorizontal className="w-5 h-5" />
+              {qtdFiltros > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ba327f] text-white text-[10px] font-bold flex items-center justify-center">
+                  {qtdFiltros}
+                </span>
+              )}
+            </button>
+            {filtrosAbertos && (
+              <div className="absolute z-30 right-0 top-12 w-72 max-h-[70vh] overflow-y-auto rounded-2xl bg-white shadow-2xl border border-neutral-200 py-2 text-sm text-[#1d1d1b]">
+                {opcao('Só não lidas', soNaoLidas, () => setSoNaoLidas((v) => !v), 'nl', unreadNotificationsCount || undefined)}
+                <p className="px-4 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">Tipo</p>
+                {TIPOS.map((t) => opcao(t.label, tipos.includes(t.id), () => setTipos((l) => alternar(l, t.id)), t.id))}
+                <p className="px-4 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">Clientes</p>
+                {[...clients]
+                  .sort((a, b) => a.nome_empresa.localeCompare(b.nome_empresa, 'pt-BR'))
+                  .map((c) => opcao(c.nome_empresa, clientesSel.includes(c.id), () => setClientesSel((l) => alternar(l, c.id)), `c${c.id}`))}
+                <div className="sticky bottom-0 bg-white border-t border-neutral-100 mt-2 px-4 pt-2 flex justify-between">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSoNaoLidas(false);
+                      setTipos([]);
+                      setClientesSel([]);
+                    }}
+                    className="text-xs font-semibold text-neutral-500 hover:text-[#1d1d1b] disabled:opacity-40"
+                    disabled={!qtdFiltros}
+                  >
+                    Limpar
+                  </button>
+                  <button type="button" onClick={() => setFiltrosAbertos(false)} className="text-xs font-bold hover:underline">
+                    Pronto
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-          <select
-            value={clienteFiltro}
-            onChange={(e) => setClienteFiltro(e.target.value ? Number(e.target.value) : '')}
-            className="sm:ml-auto self-start text-[13px] font-bold text-neutral-700 bg-white border border-neutral-200 rounded-full pl-4 pr-8 py-2"
-            aria-label="Filtrar por cliente"
-          >
-            <option value="">Todos os clientes</option>
-            {[...clients]
-              .sort((a, b) => a.nome_empresa.localeCompare(b.nome_empresa, 'pt-BR'))
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome_empresa}
-                </option>
-              ))}
-          </select>
         </div>
       </div>
 
       {porDia.length === 0 ? (
         <div className="text-center py-16 text-neutral-500 space-y-2">
           <Bell className="w-8 h-8 mx-auto text-neutral-300" />
-          <p className="text-sm font-semibold">{filtro === 'nao_lidas' ? 'Tudo lido por aqui.' : 'Nada por aqui ainda.'}</p>
+          <p className="text-sm font-semibold">{qtdFiltros ? 'Nada com esses filtros.' : 'Nada por aqui ainda.'}</p>
         </div>
       ) : (
         porDia.map(([dia, lista]) => (
