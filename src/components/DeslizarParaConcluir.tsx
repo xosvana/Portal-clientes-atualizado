@@ -54,7 +54,7 @@ export const DeslizarParaConcluir: React.FC<Props> = ({ ativo, onConcluir, class
   };
 
   return (
-    <div className={`relative overflow-hidden ${className}`}>
+    <div data-deslizar className={`relative overflow-hidden ${className}`}>
       {/* Ação por trás do cartão */}
       <button
         type="button"
