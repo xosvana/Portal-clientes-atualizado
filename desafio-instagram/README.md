@@ -1,6 +1,8 @@
 # Robô do Desafio (comentários do Instagram → placar)
 
-`sincronizar.mjs` lê, a cada 30 min, os comentários do Instagram da marca pela API da Meta e grava os pontos no portal, na tela **Desafios**. Só comentários pontuam; não existe lançamento manual (as regras do banco só deixam a administração/robô gravar pontos).
+`sincronizar.mjs` lê, a cada 30 min, os comentários do Instagram da marca pela API da Meta, grava os pontos em `desafios/{id}/pontos` e publica a ordem dos @ (sem pontos) em `desafios_publicos/{id}`. Só comentários pontuam; não existe lançamento manual (as regras do banco só deixam a administração/robô gravar).
+
+O placar fica fora do Portal VIC, no site **https://desafio-feelinados.web.app** (pasta `desafio-site/`, alvo de hosting `desafio`): página pública com o ranking só de posições e `equipe.html` (Área da Feelin), com o login do portal, com pontos e a arte do story. Publicar: `npx.cmd firebase deploy --only hosting:desafio`. Teste local: simulador + `npx serve desafio-site` e abrir com `?emulador=1`.
 
 Pontuação: comentário ou resposta feito entre o início e o fim do desafio, com pelo menos 2 palavras (só emoji não vale), no máximo 3 por pessoa em cada post, sem contar as contas em `excluidos`. O peso vem do desafio (`pesos.comentario`, hoje 2).
 
@@ -29,7 +31,7 @@ Se aparecer **ERRO DE TOKEN** no log (token revogado ou ativo removido do robô)
 - Copie `config.exemplo.json` para `config.local.json` (fora do Git) com o usuário/senha da conta de administração do robô (a mesma do robô de avisos), o `desafio_id` e o `ig_user_id`.
 - Teste uma rodada: `node desafio-instagram/sincronizar.mjs` com `DESAFIO_UMA_VEZ=1`.
 - Se o desafio não existir no portal, o robô cria o da Feelin (`feelin-black`) na primeira rodada.
-- Rodando sempre: tarefa agendada **"Portal Desafio"** (ao iniciar a sessão) chama `C:\Users\agenc\openwa-proxy\run-desafio.ps1`, vigia que reinicia se cair. Logs em `openwa-proxy\logs\desafio-*.log.out`.
+- Rodando sempre: tarefa agendada **"Portal Desafio"** (ao iniciar a sessão) chama `wscript //B C:\Users\agenc\openwa-proxy\launcher-desafio.vbs`, que abre sem janela o vigia `run-desafio.ps1` (reinicia se cair). Sem o .vbs, fechar um terminal derrubava o robô. Logs em `openwa-proxy\logs\desafio-*.log.out`.
 
 ## Teste local (sem token, sem tocar no banco real)
 

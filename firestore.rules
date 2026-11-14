@@ -353,19 +353,39 @@ service cloud.firestore {
 
     // ---------- Desafios de engajamento (ex.: Desafio Feelin(ados)) ----------
     // A agência configura o desafio; só o robô do Instagram (conta de administração) grava os
-    // pontos, um por comentário. Não há lançamento manual: a equipe do cliente só lê o placar.
+    // pontos, um por comentário. Não há lançamento manual. O placar completo (com pontos) é lido no
+    // site do desafio pela agência e pelo próprio cliente (área da Feelin, com o login do portal).
     function desafioCliente(did) {
       return get(/databases/$(database)/documents/desafios/$(did)).data.cliente_id;
     }
 
+    // Acessos só da Área do desafio (ex.: um da Feelin e um da agência): contas sem perfil em
+    // users/, então não entram no portal; cada uma vale para um desafio.
+    function acessoDesafio(did) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/desafio_acessos/$(request.auth.uid))
+        && get(/databases/$(database)/documents/desafio_acessos/$(request.auth.uid)).data.desafio_id == did;
+    }
+
+    match /desafio_acessos/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+
     match /desafios/{desafioId} {
-      allow read: if staffFor(resource.data.cliente_id);
+      allow read: if canSeeClient(resource.data.cliente_id) || acessoDesafio(desafioId);
       allow write: if isAdmin();
 
       match /pontos/{pontoId} {
-        allow read: if staffFor(desafioCliente(desafioId));
+        allow read: if canSeeClient(desafioCliente(desafioId)) || acessoDesafio(desafioId);
         allow write: if isAdmin();
       }
+    }
+
+    // Ranking público do site do desafio: só a ordem dos @ (sem pontos), escrito pelo robô.
+    match /desafios_publicos/{desafioId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
     // Todo o resto fica fechado.

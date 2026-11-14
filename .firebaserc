@@ -1,5 +1,13 @@
 {
   "projects": {
     "default": "portal-vic-brands"
+  },
+  "targets": {
+    "portal-vic-brands": {
+      "hosting": {
+        "portal": ["portal-vic-brands"],
+        "desafio": ["desafio-feelinados"]
+      }
+    }
   }
 }

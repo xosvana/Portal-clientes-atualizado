@@ -48,6 +48,12 @@ h1, h2, h3, .font-display {
   scrollbar-width: none;
 }
 
+/* Arrastar para o lado é do portal (abre/fecha o menu), não "voltar página" do navegador. */
+html,
+body {
+  overscroll-behavior-x: none;
+}
+
 /* Barra de rolagem sempre visível (no Mac a barra padrão some quando não está rolando). */
 .barra-sempre::-webkit-scrollbar {
   height: 12px;

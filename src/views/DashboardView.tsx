@@ -211,7 +211,89 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Hero Section */}
+      {/* Cliente: topo objetivo, com o que está esperando por ele em destaque */}
+      {role === 'cliente' ? (
+        <section className="relative pt-2 sm:pt-4">
+          <div className="relative space-y-5 sm:space-y-6">
+            {/* Saudação */}
+            <h1 className="font-display text-[44px] sm:text-7xl leading-[0.95] tracking-tight text-[#1d1d1b]">
+              Oii{' '}
+              <span className="inline-block max-w-full break-words -rotate-2 bg-[#0025ff] text-white px-3 pb-1 sm:px-4 sm:pb-2">
+                {currentClient?.nome_empresa || activeStaffName}
+              </span>{' '}
+              <span className="text-[#ba327f]">:)</span>
+            </h1>
+
+            {/* Botões */}
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              {!currentClient?.liberado ? (
+                <button
+                  onClick={() => onNavigateTab('jornada')}
+                  className="flex items-center gap-1.5 bg-amber-400 text-[#1d1d1b] font-bold text-xs sm:text-sm uppercase tracking-wider px-5 py-3 rounded-full border-2 border-[#1d1d1b] shadow-[3px_3px_0_#1d1d1b] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0_#1d1d1b] transition-all"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Em onboarding · Ver jornada
+                </button>
+              ) : (
+                <button
+                  onClick={onOpenNewRequest}
+                  className="bg-[#cfd53f] text-[#1d1d1b] font-bold text-xs sm:text-sm uppercase tracking-wider px-5 py-3 rounded-full border-2 border-[#1d1d1b] shadow-[3px_3px_0_#1d1d1b] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0_#1d1d1b] transition-all"
+                >
+                  + Nova solicitação
+                </button>
+              )}
+              <button
+                onClick={() => onNavigateTab('calendario')}
+                className="bg-white text-[#1d1d1b] font-bold text-xs sm:text-sm uppercase tracking-wider px-5 py-3 rounded-full border-2 border-[#1d1d1b] shadow-[3px_3px_0_#1d1d1b] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0_#1d1d1b] transition-all"
+              >
+                Calendário
+              </button>
+            </div>
+
+            {/* O que está esperando o cliente */}
+            {pendingApprovals.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('aprovacao')}
+                className="group relative w-full text-left bg-[#0025ff] text-white rounded-3xl border-[3px] border-[#1d1d1b] shadow-[6px_6px_0_#1d1d1b] p-5 sm:p-7 flex items-center justify-between gap-4 hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[4px_4px_0_#1d1d1b] transition-all"
+              >
+                <span className="flex items-center gap-4 sm:gap-6 min-w-0">
+                  <span className="font-display text-[64px] sm:text-[88px] leading-[0.8] text-[#cfd53f] shrink-0">
+                    {pendingApprovals.length}
+                  </span>
+                  <span className="font-display text-xl sm:text-3xl leading-[1.05]">
+                    {pendingApprovals.length === 1 ? 'demanda está' : 'demandas estão'}
+                    <br />
+                    te esperando
+                  </span>
+                </span>
+                <span className="shrink-0 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-[#cfd53f] text-[#1d1d1b] border-2 border-[#1d1d1b] flex items-center justify-center text-xl sm:text-2xl font-black group-hover:rotate-[-12deg] transition-transform">
+                  →
+                </span>
+              </button>
+            ) : (
+              <div className="w-full bg-white rounded-3xl border-[3px] border-[#1d1d1b] shadow-[6px_6px_0_#1d1d1b] p-5 sm:p-7 flex items-center gap-4">
+                <CheckCircle2 className="w-10 h-10 sm:w-12 sm:h-12 text-[#0025ff] shrink-0" />
+                <span className="font-display text-xl sm:text-3xl leading-[1.05] text-[#1d1d1b]">
+                  Tudo em dia,
+                  <br />
+                  nada te esperando
+                </span>
+              </div>
+            )}
+
+            <p className="text-xs sm:text-sm text-neutral-500">
+              <button type="button" onClick={() => onNavigateTab('calendario')} className="hover:text-[#1d1d1b]">
+                <b className="text-[#1d1d1b]">{inProduction.length}</b> em produção
+              </button>
+              <span className="mx-2">·</span>
+              <button type="button" onClick={() => onNavigateTab('solicitacoes')} className="hover:text-[#1d1d1b]">
+                <b className="text-[#1d1d1b]">{pendingRequests.length}</b> {pendingRequests.length === 1 ? 'solicitação aberta' : 'solicitações abertas'}
+              </button>
+            </p>
+          </div>
+        </section>
+      ) : (
       <section className="bg-[#1d1d1b] text-white p-6 sm:p-10 rounded-3xl shadow-xl relative overflow-hidden">
         <div className="max-w-4xl relative z-10 space-y-3">
           <p className="text-[#cfd53f] font-sans text-sm sm:text-base font-semibold tracking-wide">
@@ -221,37 +303,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             Dashboard
           </h1>
           <p className="text-neutral-400 text-xs sm:text-sm max-w-xl">
-            {role === 'cliente'
-              ? `Acompanhe em tempo real as etapas de criação, aprove novos materiais e solicite conteúdos.`
-              : `Central unificada de produção: aprovação de copys e artes, metas e calendário editorial.`}
+            Central unificada de produção: aprovação de copys e artes, metas e calendário editorial.
           </p>
 
           <div className="flex flex-wrap items-center gap-2 pt-2">
-            {role === 'cliente' ? (
-              !currentClient?.liberado ? (
-                <button
-                  onClick={() => onNavigateTab('jornada')}
-                  className="bg-amber-400 text-neutral-900 font-bold text-xs uppercase tracking-wider px-5 py-2.5 rounded-full hover:bg-amber-300 transition-transform shadow-md flex items-center gap-1.5"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  Em Onboarding · Ver Jornada
-                </button>
-              ) : (
-                <button
-                  onClick={onOpenNewRequest}
-                  className="bg-[#cfd53f] text-[#1d1d1b] font-bold text-xs uppercase tracking-wider px-5 py-2.5 rounded-full hover:bg-[#e2e28e] transition-transform hover:-translate-y-0.5 shadow-md"
-                >
-                  + Nova Solicitação
-                </button>
-              )
-            ) : (
-              <button
-                onClick={onOpenNewTask}
-                className="bg-[#cfd53f] text-[#1d1d1b] font-bold text-xs uppercase tracking-wider px-5 py-2.5 rounded-full hover:bg-[#e2e28e] transition-transform hover:-translate-y-0.5 shadow-md"
-              >
-                + Nova Demanda
-              </button>
-            )}
+            <button
+              onClick={onOpenNewTask}
+              className="bg-[#cfd53f] text-[#1d1d1b] font-bold text-xs uppercase tracking-wider px-5 py-2.5 rounded-full hover:bg-[#e2e28e] transition-transform hover:-translate-y-0.5 shadow-md"
+            >
+              + Nova Demanda
+            </button>
 
             <button
               onClick={() => onNavigateTab('aprovacao')}
@@ -269,11 +330,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* Notas da administração */}
       <NotasPainel />
 
-      {/* Números do momento */}
+      {/* Números do momento (só a agência; o cliente vê o resumo no topo) */}
+      {role !== 'cliente' && (
       <BlocoRecolhivel id="resumo" icone={<LayoutGrid className="w-4 h-4 text-[#0025ff] shrink-0" />} titulo="Resumo">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {/* Card 1: Aprovações */}
@@ -321,7 +384,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           >
             <div className="flex items-center justify-between text-neutral-400 mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-                {role === 'cliente' ? 'Minhas Solicitações' : 'Triagem de Pedidos'}
+                Triagem de Pedidos
               </span>
               <FileSpreadsheet className="w-5 h-5 text-[#ba327f] group-hover:scale-110 transition-transform" />
             </div>
@@ -361,6 +424,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       </BlocoRecolhivel>
+      )}
 
       {/* Main Grid: Priority Approvals & Upcoming Contents */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">

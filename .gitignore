@@ -19,3 +19,5 @@ avisos-whatsapp/config.local.json
 # Robô do desafio do Instagram (senha e token)
 desafio-instagram/config.local.json
 desafio-instagram/.ig-token.json
+
+desafio-instagram/acessos.local.txt

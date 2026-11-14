@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { UserRole, Task } from '../types';
 import { GlobalSearch } from './GlobalSearch';
@@ -21,7 +21,6 @@ import {
   ShieldCheck,
   LogOut,
   History,
-  Trophy,
   CalendarClock,
 } from 'lucide-react';
 
@@ -68,6 +67,49 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
 
+  // Celular: arrastar o dedo da esquerda para a direita abre o menu; da direita para a esquerda fecha.
+  useEffect(() => {
+    let inicio: { x: number; y: number; valido: boolean } | null = null;
+    const rolaDeLado = (el: Element | null) => {
+      for (let e = el; e && e !== document.body; e = e.parentElement) {
+        const ox = getComputedStyle(e).overflowX;
+        if ((ox === 'auto' || ox === 'scroll') && e.scrollWidth > e.clientWidth + 2) return true;
+      }
+      return false;
+    };
+    const onStart = (ev: TouchEvent) => {
+      if (window.matchMedia('(min-width: 1024px)').matches || ev.touches.length !== 1) {
+        inicio = null;
+        return;
+      }
+      const t = ev.touches[0];
+      const alvo = ev.target as Element | null;
+      // Não briga com: cartões que deslizam, faixas que rolam de lado, janelas abertas por cima e campos de texto.
+      const valido =
+        !alvo?.closest('[data-deslizar], input, textarea, select, [contenteditable="true"]') &&
+        (!alvo?.closest('.fixed') || !!alvo?.closest('[data-menu-celular]')) &&
+        !rolaDeLado(alvo);
+      inicio = { x: t.clientX, y: t.clientY, valido };
+    };
+    const onEnd = (ev: TouchEvent) => {
+      const i = inicio;
+      inicio = null;
+      if (!i?.valido) return;
+      const t = ev.changedTouches[0];
+      const dx = t.clientX - i.x;
+      const dy = Math.abs(t.clientY - i.y);
+      if (Math.abs(dx) < 70 || dy > Math.abs(dx) * 0.6) return;
+      if (dx > 0) setMobileMenuOpen(true);
+      else setMobileMenuOpen(false);
+    };
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', onStart);
+      document.removeEventListener('touchend', onEnd);
+    };
+  }, []);
+
   // Count pending items
   const pendingRequestsCount = tasks.filter(
     (t) => t.origem === 'cliente' && t.status === 'tarefa'
@@ -100,18 +142,13 @@ export const Navbar: React.FC<NavbarProps> = ({
         ];
       }
       return [
+        // O briefing fica só dentro da Jornada (pedido da agência).
         { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
-        {
-          id: 'briefing',
-          label: 'Briefing',
-          icon: FileText,
-          badge: !isBriefingDone ? 'Pendente' : undefined,
-        },
         { id: 'aprovacao', label: 'Aprovações', icon: CheckCircle2, badge: pendingApprovalsCount },
         { id: 'solicitacoes', label: 'Solicitações', icon: FileSpreadsheet },
         { id: 'calendario', label: 'Calendário', icon: CalendarIcon },
         { id: 'relatorios', label: 'Relatórios', icon: BarChart3 },
-        { id: 'jornada', label: 'Jornada', icon: Compass },
+        { id: 'jornada', label: 'Jornada', icon: Compass, badge: !isBriefingDone ? 'Briefing' : undefined },
       ];
     }
 
@@ -126,7 +163,6 @@ export const Navbar: React.FC<NavbarProps> = ({
       { id: 'solicitacoes', label: 'Solicitações', icon: FileSpreadsheet, badge: pendingRequestsCount },
       { id: 'jornada', label: 'Jornada', icon: Compass },
       { id: 'relatorios', label: 'Relatórios', icon: BarChart3 },
-      { id: 'desafios', label: 'Desafios', icon: Trophy },
       { id: 'auditoria', label: 'Auditoria', icon: History },
       ...(role === 'admin' ? [{ id: 'equipe', label: 'Equipe', icon: ShieldCheck }] : []),
     ];
@@ -224,7 +260,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* No celular, a mesma lista abre por cima, pelo botão ☰ */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
+        <div data-menu-celular className="lg:hidden fixed inset-0 z-50 flex">
           <div className="w-64 max-w-[80vw] bg-[#1d1d1b] text-white shadow-2xl">{listaNavegacao}</div>
           <button type="button" aria-label="Fechar menu" onClick={() => setMobileMenuOpen(false)} className="flex-1 bg-black/60" />
         </div>

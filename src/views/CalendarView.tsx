@@ -4,6 +4,7 @@ import { Task, TaskFormat, NovaDemandaDefaults, FORMAT_LABELS, STATUS_META, ORDE
 import { KanbanBoard } from '../components/KanbanBoard';
 import { StatusConfigModal } from '../components/StatusConfigModal';
 import { FiltroMulti } from '../components/FiltroMulti';
+import { DeslizarParaConcluir } from '../components/DeslizarParaConcluir';
 import { formatarData } from '../utils/datas';
 import { ChevronLeft, ChevronRight, Plus, Palette, Pencil, Trash2, X } from 'lucide-react';
 
@@ -53,6 +54,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
     visibleClients,
     tasks,
     updateTaskDate,
+    updateTaskStatus,
     activeClientId,
     currentTeamMember,
     calendarios,
@@ -91,6 +93,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   const [ate, setAte] = useState('');
   // Mostrar só as atrasadas (data passou e ainda depende da agência).
   const [soAtrasadas, setSoAtrasadas] = useState(false);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+
+  // Concluir deslizando o cartão (celular), com "Desfazer".
+  const [desfazer, setDesfazer] = useState<{ id: number; nome: string; anterior: TaskStatus } | null>(null);
+  useEffect(() => {
+    if (!desfazer) return;
+    const t = setTimeout(() => setDesfazer(null), 6000);
+    return () => clearTimeout(t);
+  }, [desfazer]);
+  const podeConcluir = (t: Task) => isStaff && t.status !== 'concluido';
+  const concluir = (t: Task) => {
+    setDesfazer({ id: t.id, nome: t.nome, anterior: t.status });
+    updateTaskStatus(t.id, 'concluido');
+  };
   const [viewMode, setViewModeState] = useState<ViewMode>(initialViewMode || lerVisao() || 'month');
   const [configAberta, setConfigAberta] = useState(false);
   // Seleção para ações em lote (Lista e Concluídos)
@@ -158,6 +174,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   // Quantas atrasadas há com os filtros atuais (o número do botão "Atrasadas").
   const totalAtrasadas = tarefasFiltradas.filter(atrasada).length;
   const filteredTasks = soAtrasadas ? tarefasFiltradas.filter(atrasada) : tarefasFiltradas;
+  // Quantos filtros estão ligados (mostrado no botão "Filtros" do celular).
+  const filtrosAtivos =
+    (role !== 'cliente' && selectedClientFilter.length > 0 ? 1 : 0) +
+    (selectedMembroFilter.length > 0 ? 1 : 0) +
+    (selectedStatusFilter.length > 0 ? 1 : 0) +
+    (selectedFormatFilter.length > 0 ? 1 : 0) +
+    (soAtrasadas ? 1 : 0);
 
   // Período só vale para Lista, Kanban e Concluídos (as grades já mostram um dia/semana/mês).
   const noPeriodo = (t: Task) => (ehGrade ? true : (!de || t.data >= de) && (!ate || t.data <= ate));
@@ -198,7 +221,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
       ? { main: 'Kanban', sub: periodoTexto }
       : viewMode === 'concluidos'
       ? { main: 'Concluídos', sub: `${concluidos.length} demandas` }
-      : { main: 'Lista', sub: periodoTexto };
+      : { main: 'Calendário', sub: periodoTexto };
 
   // Cartão de demanda das grades (dia, semana, mês).
   const TaskChip: React.FC<{ t: Task; grande?: boolean }> = ({ t, grande }) => {
@@ -214,7 +237,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
         onClick={() => onSelectTask(t)}
         className={`rounded-lg cursor-pointer transition-transform hover:scale-[1.02] shadow-xs ${
           atr ? 'border-2' : 'border border-neutral-200'
-        } ${grande ? 'p-3 text-sm' : 'p-1.5 text-[11px] leading-snug'}`}
+        } ${grande ? 'p-3 text-sm' : 'px-0.5 py-px sm:p-1.5 text-[8px] sm:text-[11px] leading-tight sm:leading-snug !rounded sm:!rounded-lg'}`}
         /* Atrasada: contorno vermelho, mantendo a faixa da cor do status à esquerda. */
         style={{
           ...estiloCardStatus(t.status),
@@ -225,10 +248,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
         }`}
       >
         <div className="font-bold text-neutral-900 truncate">
-          {atr && <span aria-label="Atrasada">⏰ </span>}
+          {/* No celular o cartão pequeno fica só com o contorno vermelho (o ⏰ tomaria o espaço do nome). */}
+          {atr && <span aria-label="Atrasada" className={grande ? '' : 'hidden sm:inline'}>⏰ </span>}
           {t.nome}
         </div>
-        <div className="flex items-center justify-between gap-2 text-[10px] text-neutral-600 mt-0.5">
+        {/* No celular o cartão pequeno mostra só o nome (para o calendário caber na tela). */}
+        <div className={`items-center justify-between gap-2 text-[10px] text-neutral-600 mt-0.5 ${grande ? 'flex' : 'hidden sm:flex'}`}>
           <span className="truncate">{grande ? `${client?.nome_empresa} · ${FORMAT_LABELS[t.formato]}` : client?.nome_empresa}</span>
           {grande ? (
             <span className="flex items-center gap-1 shrink-0">
@@ -273,7 +298,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
           e.stopPropagation();
           nova({ data: dateKey });
         }}
-        className="w-5 h-5 rounded-full flex items-center justify-center text-neutral-400 hover:text-[#1d1d1b] hover:bg-[#cfd53f] opacity-0 group-hover/dia:opacity-100 focus:opacity-100 transition-opacity"
+        className="w-5 h-5 rounded-full hidden sm:flex items-center justify-center text-neutral-400 hover:text-[#1d1d1b] hover:bg-[#cfd53f] opacity-0 group-hover/dia:opacity-100 focus:opacity-100 transition-opacity"
         title="Nova demanda neste dia"
         aria-label="Nova demanda neste dia"
       >
@@ -325,13 +350,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
   return (
     <div className="space-y-5 pb-12">
       {/* Cabeçalho */}
-      <div className="bg-[#1d1d1b] text-white p-6 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[#1d1d1b] text-white p-4 sm:p-6 rounded-3xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <span className="text-[#cfd53f] font-sans text-xs font-bold uppercase tracking-widest">Cronograma de Publicações</span>
-          <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none mt-1">
-            {titulo.main} <span className="text-[#cfd53f] text-2xl sm:text-4xl">{titulo.sub}</span>
+          <span className="hidden sm:inline text-[#cfd53f] font-sans text-xs font-bold uppercase tracking-widest">Cronograma de Publicações</span>
+          <h1 className="font-display text-2xl sm:text-5xl uppercase tracking-tight leading-none sm:mt-1">
+            {titulo.main} <span className="text-[#cfd53f] text-xl sm:text-4xl">{titulo.sub}</span>
           </h1>
-          <p className="text-neutral-400 text-xs sm:text-sm mt-1">
+          <p className="hidden sm:block text-neutral-400 text-xs sm:text-sm mt-1">
             {role === 'cliente'
               ? 'Acompanhe as publicações programadas para sua marca.'
               : 'Grade unificada de todas as demandas e posts de todos os clientes.'}
@@ -361,24 +386,39 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white text-xs font-bold uppercase"
               title="Nomes e cores dos status"
             >
-              <Palette className="w-4 h-4" /> Status
+              <Palette className="w-4 h-4" /> <span className="hidden sm:inline">Status</span>
             </button>
           )}
           {isAdmin && (
             <button
               onClick={() => nova(viewMode === 'day' ? { data: toKey(currentDate) } : {})}
-              className="ml-1 flex items-center gap-1.5 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-full shadow-md"
+              className="ml-auto sm:ml-1 flex items-center gap-1.5 bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-3 sm:px-4 py-2 sm:py-2.5 rounded-full shadow-md"
             >
-              <Plus className="w-4 h-4" /> Nova Demanda
+              <Plus className="w-4 h-4" /> <span className="sm:hidden">Nova</span>
+              <span className="hidden sm:inline">Nova Demanda</span>
             </button>
           )}
         </div>
       </div>
 
       {/* Filtros + visões */}
-      <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm space-y-3">
+      <div className="bg-white p-3 sm:p-4 rounded-2xl border border-neutral-200 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
+          {/* No celular os filtros ficam recolhidos atrás de um botão */}
+          <button
+            type="button"
+            onClick={() => setFiltrosAbertos((v) => !v)}
+            aria-expanded={filtrosAbertos}
+            className={`sm:hidden w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-bold ${
+              filtrosAtivos > 0 ? 'border-[#1d1d1b] bg-[#cfd53f]/30 text-[#1d1d1b]' : 'border-neutral-200 bg-neutral-50 text-neutral-700'
+            }`}
+          >
+            <span>
+              Filtros{filtrosAtivos > 0 ? ` (${filtrosAtivos})` : ''}
+            </span>
+            <ChevronRight className={`w-4 h-4 transition-transform ${filtrosAbertos ? 'rotate-90' : ''}`} />
+          </button>
+          <div className={`${filtrosAbertos ? 'flex' : 'hidden'} sm:flex flex-wrap items-center gap-2.5`}>
             {isStaff && (
               <div className="flex items-center gap-1.5">
                 <span className="text-xs text-neutral-500 font-semibold">Cliente:</span>
@@ -502,7 +542,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
               <button
                 key={id}
                 onClick={() => setViewMode(id)}
-                className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all ${
+                className={`px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold uppercase transition-all ${
                   viewMode === id ? 'bg-[#1d1d1b] text-white shadow-xs' : 'text-neutral-500 hover:text-neutral-900'
                 }`}
               >
@@ -570,7 +610,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
 
       {/* Visões */}
       {viewMode === 'kanban' ? (
-        <KanbanBoard tasks={comPeriodo} onSelectTask={onSelectTask} onNova={isAdmin ? (status) => nova({ status }) : undefined} />
+        <KanbanBoard tasks={comPeriodo} soColunasComAtraso={soAtrasadas} onSelectTask={onSelectTask} onNova={isAdmin ? (status) => nova({ status }) : undefined} />
       ) : viewMode === 'day' ? (
         <div {...dropProps(toKey(currentDate))} className="bg-white rounded-3xl border border-neutral-200 shadow-sm p-4 sm:p-6 space-y-3">
           {isAdmin && (
@@ -587,26 +627,28 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {(tasksByDay[toKey(currentDate)] || []).map((t) => (
-                <TaskChip key={t.id} t={t} grande />
+                <DeslizarParaConcluir key={t.id} ativo={podeConcluir(t)} onConcluir={() => concluir(t)} className="rounded-lg">
+                  <TaskChip t={t} grande />
+                </DeslizarParaConcluir>
               ))}
             </div>
           )}
         </div>
       ) : viewMode === 'week' ? (
         <div className="bg-white rounded-3xl border border-neutral-200 shadow-sm overflow-hidden w-full max-w-full">
-          <div className="overflow-x-auto w-full">
-            <div className="grid grid-cols-7 min-w-[760px] bg-neutral-200 gap-px">
+          <div className="md:overflow-x-auto w-full">
+            <div className="grid grid-cols-7 md:min-w-[760px] bg-neutral-200 gap-px">
               {weekDays.map((d) => {
                 const key = toKey(d);
                 const dayTasks = tasksByDay[key] || [];
                 const isToday = key === todayKey;
                 return (
-                  <div key={key} {...dropProps(key)} className={`group/dia bg-white min-h-[260px] p-2 flex flex-col gap-1.5 ${isToday ? 'bg-[#cfd53f]/10' : ''}`}>
+                  <div key={key} {...dropProps(key)} className={`group/dia bg-white min-w-0 min-h-[200px] sm:min-h-[260px] p-0.5 pt-1.5 first:pl-2 sm:p-2 flex flex-col gap-0.5 sm:gap-1.5 ${isToday ? 'bg-[#cfd53f]/10' : ''}`}>
                     <div className="flex items-start justify-between">
                     <button type="button" onClick={() => openDay(key)} className="text-left mb-1 group" title="Ver o dia">
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">{SEMANA_CURTA[d.getDay()]}</span>
+                      <span className="block text-[8px] sm:text-[10px] font-bold uppercase sm:tracking-wider text-neutral-400">{SEMANA_CURTA[d.getDay()]}</span>
                       <span
-                        className={`inline-flex w-7 h-7 rounded-full items-center justify-center text-sm font-bold group-hover:bg-neutral-100 ${
+                        className={`inline-flex w-5 h-5 sm:w-7 sm:h-7 rounded-full items-center justify-center text-[11px] sm:text-sm font-bold group-hover:bg-neutral-100 ${
                           isToday ? 'bg-[#1d1d1b] text-white group-hover:bg-[#1d1d1b]' : 'text-neutral-800'
                         }`}
                       >
@@ -626,9 +668,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
         </div>
       ) : viewMode === 'month' ? (
         <div className="bg-white rounded-3xl border border-neutral-200 shadow-sm overflow-hidden w-full max-w-full">
-          <div className="overflow-x-auto w-full">
-            <div className="min-w-[620px]">
-              <div className="grid grid-cols-7 bg-[#1d1d1b] text-neutral-300 text-center text-xs font-bold uppercase tracking-wider py-3">
+          {/* No celular a grade encolhe para caber na largura da tela (sem rolar para o lado). */}
+          <div className="md:overflow-x-auto w-full">
+            <div className="md:min-w-[620px]">
+              <div className="grid grid-cols-7 bg-[#1d1d1b] text-neutral-300 text-center text-[10px] sm:text-xs font-bold uppercase sm:tracking-wider py-2 sm:py-3">
                 {SEMANA_CURTA.map((w, idx) => (
                   <div key={idx} className={idx === 0 || idx === 6 ? 'text-neutral-500' : ''}>
                     {w}
@@ -637,7 +680,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
               </div>
               <div className="grid grid-cols-7 border-t border-neutral-200 bg-neutral-200 gap-px">
                 {calendarDays.map((dayNum, idx) => {
-                  if (!dayNum) return <div key={idx} className="bg-neutral-50/60 min-h-[110px] p-2" />;
+                  if (!dayNum) return <div key={idx} className="bg-neutral-50/60 min-h-[64px] sm:min-h-[110px] p-2" />;
                   const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
                   const dayTasks = tasksByDay[dateKey] || [];
                   const isToday = todayKey === dateKey;
@@ -645,14 +688,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                     <div
                       key={idx}
                       {...dropProps(dateKey)}
-                      className={`group/dia bg-white min-h-[120px] p-2 flex flex-col justify-between ${isToday ? 'bg-[#cfd53f]/10 ring-1 ring-inset ring-[#cfd53f]' : ''}`}
+                      className={`group/dia bg-white min-w-0 min-h-[64px] sm:min-h-[120px] p-0.5 sm:p-2 flex flex-col justify-between ${isToday ? 'bg-[#cfd53f]/10 ring-1 ring-inset ring-[#cfd53f]' : ''}`}
                     >
-                      <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center justify-between mb-0.5 sm:mb-1.5">
                         <button
                           type="button"
                           onClick={() => openDay(dateKey)}
                           title="Ver o dia"
-                          className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center hover:bg-neutral-100 ${
+                          className={`text-[10px] sm:text-xs font-bold w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center hover:bg-neutral-100 ${
                             isToday ? 'bg-[#1d1d1b] text-white hover:bg-[#1d1d1b]' : 'text-neutral-700'
                           }`}
                         >
@@ -660,20 +703,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                         </button>
                         <span className="flex items-center gap-1">
                           {dayTasks.length > 0 && (
-                            <span className="text-[10px] text-neutral-400 font-semibold">
+                            <span className="hidden sm:inline text-[10px] text-neutral-400 font-semibold">
                               {dayTasks.length} {dayTasks.length === 1 ? 'card' : 'cards'}
                             </span>
                           )}
                           <BotaoDia dateKey={dateKey} />
                         </span>
                       </div>
-                      <div className="space-y-1 flex-1 pr-0.5">
+                      <div className="space-y-0.5 sm:space-y-1 flex-1 min-w-0 sm:pr-0.5">
                         {dayTasks.slice(0, 3).map((t) => (
                           <TaskChip key={t.id} t={t} />
                         ))}
                         {dayTasks.length > 3 && (
-                          <button type="button" onClick={() => openDay(dateKey)} className="text-[10px] font-bold text-[#0025ff] hover:underline">
-                            +{dayTasks.length - 3} ver mais
+                          <button type="button" onClick={() => openDay(dateKey)} className="text-[9px] sm:text-[10px] font-bold text-[#0025ff] hover:underline">
+                            +{dayTasks.length - 3}<span className="hidden sm:inline"> ver mais</span>
                           </button>
                         )}
                       </div>
@@ -802,11 +845,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                 .map((id) => calendarios.find((c) => c.id === id)?.nome)
                 .filter(Boolean);
               return (
+                <DeslizarParaConcluir key={task.id} ativo={podeConcluir(task)} onConcluir={() => concluir(task)}>
                 <div
-                  key={task.id}
                   onClick={() => onSelectTask(task)}
                   className={`p-4 rounded-2xl border transition-shadow hover:shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer ${
-                    marcada ? 'ring-2 ring-[#1d1d1b]' : ''
+                    marcada ? 'ring-2 ring-inset ring-[#1d1d1b]' : ''
                   }`}
                   style={estiloCardStatus(task.status)}
                 >
@@ -844,6 +887,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
                     <span className={`text-xs ${atrasada(task) ? 'font-black text-red-600' : 'font-semibold text-neutral-600'}`}>{formatarData(task.data)}</span>
                   </div>
                 </div>
+                </DeslizarParaConcluir>
               );
             })
           )}
@@ -851,6 +895,25 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectTask, onOpen
       )}
 
       {configAberta && <StatusConfigModal onClose={() => setConfigAberta(false)} />}
+
+      {/* Depois de concluir deslizando: aviso com "Desfazer" por alguns segundos */}
+      {desfazer && (
+        <div className="fixed bottom-4 inset-x-4 sm:left-auto sm:right-6 sm:w-96 z-50 flex items-center justify-between gap-3 bg-[#1d1d1b] text-white text-sm rounded-2xl shadow-xl px-4 py-3">
+          <span className="truncate">
+            ✓ <b>{desfazer.nome}</b> concluída
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              updateTaskStatus(desfazer.id, desfazer.anterior);
+              setDesfazer(null);
+            }}
+            className="shrink-0 font-black uppercase text-xs text-[#cfd53f]"
+          >
+            Desfazer
+          </button>
+        </div>
+      )}
     </div>
   );
 };

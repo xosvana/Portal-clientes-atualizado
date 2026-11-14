@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
-import { Task, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, STATUS_DO_CLIENTE, estiloCardStatus, estaAtrasada, corPastel, corTexto } from '../types';
+import { Task, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, STATUS_DO_CLIENTE, STATUS_SEM_ATRASO, estiloCardStatus, estaAtrasada, corPastel, corTexto } from '../types';
 import { Calendar, Layers, MessageSquare, ExternalLink, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 
 // Setas "avançar" / "voltar" dos cards seguem o fluxo de produção.
@@ -40,10 +40,12 @@ interface KanbanBoardProps {
   onSelectTask: (task: Task) => void;
   /** Abre uma demanda nova já com o status da coluna (só quem pode criar). */
   onNova?: (status: TaskStatus) => void;
+  /** Só as colunas de status que podem ter atraso (filtro "atrasadas" ligado). */
+  soColunasComAtraso?: boolean;
 }
 
 /** Kanban: uma coluna por status, na ordem do fluxo. É uma visão do Calendário. */
-export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask, onNova }) => {
+export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask, onNova, soColunasComAtraso }) => {
   const { role, clients, updateTaskStatus } = useApp();
   const [draggedTaskId, setDraggedTaskId] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null);
@@ -117,7 +119,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, onSelectTask, o
   };
 
   // O cliente não vê colunas internas (Banco de Ideias, Triagem).
-  const colunas = ORDEM_STATUS.filter((s) => role !== 'cliente' || STATUS_META[s].isClientVisible);
+  const colunas = ORDEM_STATUS.filter(
+    (s) => (role !== 'cliente' || STATUS_META[s].isClientVisible) && !(soColunasComAtraso && STATUS_SEM_ATRASO.includes(s))
+  );
 
   const mover = (taskId: number, destino?: TaskStatus) => {
     const t = tasks.find((x) => x.id === taskId);
