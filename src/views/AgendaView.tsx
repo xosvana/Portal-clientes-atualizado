@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   Globe,
+  MoreHorizontal,
   Palette,
   Pencil,
   Plus,
@@ -149,7 +150,7 @@ const gravarPref = (k: string, v: string) => {
   }
 };
 
-type Visao = 'dia' | 'semana';
+type Visao = 'dia' | 'semana' | 'mes';
 interface FormDefaults {
   data: string;
   inicio?: string;
@@ -175,6 +176,16 @@ const agoraMin = () => {
  * Cada pessoa só vê a própria. Junta três coisas: blocos fixos que a pessoa marca, eventos do
  * Google Agenda dela e as demandas do Calendário, encaixadas em ordem de data nos horários livres.
  */
+/** "G" do Google, para o botão de puxar o Google Agenda. */
+const IconeGoogle: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 48 48" className={className} aria-hidden>
+    <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.6 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z" />
+    <path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.7-3-.7-4.7s.3-3.2.7-4.7l-7.8-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.8-6.1z" />
+    <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.4 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z" />
+  </svg>
+);
+
 export const AgendaView: React.FC<{
   onSelectTask: (task: Task) => void;
   /** Dentro do Dashboard: abre no dia, sem as configurações (que ficam na aba Agenda). */
@@ -200,7 +211,7 @@ export const AgendaView: React.FC<{
   const [visao, setVisaoState] = useState<Visao>(() => {
     if (embutida) return 'dia';
     const salva = lerPref('portal_agenda_visao');
-    if (salva === 'dia' || salva === 'semana') return salva;
+    if (salva === 'dia' || salva === 'semana' || salva === 'mes') return salva;
     return window.matchMedia('(min-width: 1024px)').matches ? 'semana' : 'dia';
   });
   const setVisao = (v: Visao) => {
@@ -537,132 +548,159 @@ export const AgendaView: React.FC<{
     </div>
   );
 
+  // Setas andam conforme a visão (dia, semana ou mês); o título mostra sempre o mês.
+  const andar = (n: number) => {
+    if (visao === 'dia') irParaDia(somarDias(diaSel, n));
+    else if (visao === 'semana') mudarSemana(n);
+    else mudarMes(n);
+  };
+  const noHoje = visao === 'dia' ? diaSel === hoje : visao === 'semana' ? semana <= hoje && hoje <= somarDias(semana, 6) : mesNaTela === hoje.slice(0, 7);
+  const botaoIcone =
+    'relative w-10 h-10 rounded-full bg-white border border-neutral-200 text-[#1d1d1b] flex items-center justify-center hover:border-neutral-400 transition-colors disabled:opacity-40';
+  const [menuGoogle, setMenuGoogle] = useState(false);
+  const [menuMais, setMenuMais] = useState(false);
+
   const cabecalho = (
-    <CabecalhoPagina
-      rotulo={
-        <>
-          <CalendarClock className="w-3.5 h-3.5" /> Organização
-        </>
-      }
-      titulo="Minha agenda"
-      acoes={
-        <div className="inline-flex bg-white border border-neutral-200 rounded-full p-1" role="group" aria-label="Visualização">
-          {(['dia', 'semana'] as Visao[]).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={visao === v}
-              onClick={() => setVisao(v)}
-              className={`px-5 py-2 rounded-full text-sm font-bold min-h-[40px] transition-colors ${
-                visao === v ? 'bg-[#1d1d1b] text-white' : 'text-neutral-600 hover:text-[#1d1d1b]'
-              }`}
-            >
-              {v === 'dia' ? 'Dia' : 'Semana'}
-            </button>
-          ))}
-        </div>
-      }
-    >
+    <div className="space-y-3 pt-2">
+      <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none text-[#1d1d1b]">Minha agenda</h1>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1 text-[#1d1d1b]">
-          <button type="button" onClick={() => mudarSemana(-1)} className="p-2.5 rounded-full hover:bg-neutral-200" aria-label="Semana anterior">
+          <button type="button" onClick={() => andar(-1)} className="p-2 rounded-full hover:bg-neutral-200" aria-label="Anterior">
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <span className="text-sm font-bold tabular-nums min-w-[120px] text-center">{tituloSemana}</span>
-          <button type="button" onClick={() => mudarSemana(1)} className="p-2.5 rounded-full hover:bg-neutral-200" aria-label="Próxima semana">
+          <span className="text-base font-bold min-w-[140px] text-center">
+            {tituloMes}
+            {visao === 'semana' && <span className="block text-[11px] font-semibold text-neutral-500 tabular-nums">{tituloSemana}</span>}
+          </span>
+          <button type="button" onClick={() => andar(1)} className="p-2 rounded-full hover:bg-neutral-200" aria-label="Próximo">
             <ChevronRight className="w-5 h-5" />
           </button>
-          {!(semana <= hoje && hoje <= somarDias(semana, 6)) && (
+          {!noHoje && (
             <button type="button" onClick={() => irParaDia(hoje)} className="ml-1 text-xs font-bold text-[#0025ff] hover:underline">
               Hoje
             </button>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => novoBloco()}
-          className="inline-flex items-center gap-1.5 bg-[#cfd53f] text-[#1d1d1b] font-bold text-sm px-4 py-2.5 rounded-full min-h-[44px] hover:brightness-95"
-        >
-          <Plus className="w-4 h-4" /> Compromisso fixo
-        </button>
+        <div className="inline-flex bg-white border border-neutral-200 rounded-full p-1" role="group" aria-label="Visualização">
+          {(['dia', 'semana', 'mes'] as Visao[]).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={visao === v}
+              onClick={() => setVisao(v)}
+              className={`px-4 py-1.5 rounded-full text-sm font-bold min-h-[36px] transition-colors ${
+                visao === v ? 'bg-[#1d1d1b] text-white' : 'text-neutral-600 hover:text-[#1d1d1b]'
+              }`}
+            >
+              {v === 'dia' ? 'Dia' : v === 'semana' ? 'Semana' : 'Mês'}
+            </button>
+          ))}
+        </div>
       </div>
 
-
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <button
-          type="button"
-          onClick={() => setEditandoExpediente((v) => !v)}
-          aria-expanded={editandoExpediente}
-          className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-2 text-neutral-700 hover:border-neutral-400 hover:text-[#1d1d1b]"
-        >
-          <Clock className="w-3.5 h-3.5" /> Expediente {horaCurta(expediente.inicio)} às {horaCurta(expediente.fim)} · {diasExpediente}
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => novoBloco()} className={`${botaoIcone} !bg-[#cfd53f] !border-[#cfd53f]`} aria-label="Novo compromisso" title="Novo compromisso">
+          <Plus className="w-5 h-5" />
         </button>
-        <button
-          type="button"
-          onClick={() => setImportando((v) => !v)}
-          aria-expanded={importando}
-          className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-2 text-neutral-700 hover:border-neutral-400 hover:text-[#1d1d1b]"
-        >
-          <Upload className="w-3.5 h-3.5" /> Importar agenda
-        </button>
-        {googleToken ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-800 px-3 py-2">
-            <CalendarDays className="w-3.5 h-3.5" /> Google Agenda conectado
-            <button
-              type="button"
-              onClick={() => setGoogleVersao((v) => v + 1)}
-              className="ml-1 hover:text-emerald-950"
-              aria-label="Atualizar eventos do Google"
-              title="Atualizar"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${googleLendo ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                desconectarGoogle();
-                setGoogleToken(null);
-              }}
-              className="ml-1 underline hover:text-emerald-950"
-            >
-              desconectar
-            </button>
-          </span>
-        ) : (
+        <div className="relative">
           <button
             type="button"
-            onClick={conectar}
-            disabled={!googleConfigurado}
-            title={googleConfigurado ? undefined : 'A conexão com o Google ainda não foi configurada no portal.'}
-            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-2 text-neutral-700 hover:border-neutral-400 hover:text-[#1d1d1b] disabled:opacity-50"
+            onClick={() => (googleToken ? setMenuGoogle((v) => !v) : conectar())}
+            disabled={!googleToken && !googleConfigurado}
+            className={botaoIcone}
+            aria-label={googleToken ? 'Google Agenda conectado' : 'Puxar do Google Agenda'}
+            title={googleToken ? 'Google Agenda conectado' : googleConfigurado ? 'Puxar do Google Agenda' : 'A conexão com o Google ainda não foi configurada.'}
+            aria-expanded={googleToken ? menuGoogle : undefined}
           >
-            <CalendarDays className="w-3.5 h-3.5" /> Puxar do Google Agenda
+            <IconeGoogle className={`w-5 h-5 ${googleLendo ? 'animate-pulse' : ''}`} />
+            {googleToken && <span aria-hidden className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />}
           </button>
-        )}
-      </div>
-      {role === 'admin' && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {menuGoogle && googleToken && (
+            <div className="absolute z-30 left-0 top-12 w-52 rounded-xl bg-white shadow-xl border border-neutral-200 py-1 text-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  setGoogleVersao((v) => v + 1);
+                  setMenuGoogle(false);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 hover:bg-neutral-100 text-left"
+              >
+                <RefreshCw className="w-4 h-4" /> Atualizar eventos
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  desconectarGoogle();
+                  setGoogleToken(null);
+                  setMenuGoogle(false);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 hover:bg-neutral-100 text-left text-rose-700"
+              >
+                <X className="w-4 h-4" /> Desconectar
+              </button>
+            </div>
+          )}
+        </div>
+        {role === 'admin' && (
           <button
             type="button"
             onClick={() => setEditandoResponsaveis((v) => !v)}
             aria-expanded={editandoResponsaveis}
-            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-2 text-neutral-700 hover:border-neutral-400 hover:text-[#1d1d1b]"
+            className={botaoIcone}
+            aria-label="Quem faz cada etapa"
+            title={temResponsaveis ? 'Quem faz cada etapa' : 'Quem faz cada etapa (ainda não definido)'}
           >
-            <Users className="w-3.5 h-3.5" /> Quem faz cada etapa
+            <Users className="w-5 h-5" />
+            {!temResponsaveis && <span aria-hidden className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-amber-500 border-2 border-white" />}
           </button>
-          {!temResponsaveis && (
-            <span className="text-amber-700">Ainda não definido: por enquanto a fila mostra todas as demandas para todo mundo.</span>
+        )}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setMenuMais((v) => !v)}
+            aria-expanded={menuMais}
+            className={botaoIcone}
+            aria-label="Mais opções: expediente e importar agenda"
+            title="Expediente e importar agenda"
+          >
+            <MoreHorizontal className="w-5 h-5" />
+          </button>
+          {menuMais && (
+            <div className="absolute z-30 left-0 top-12 w-60 rounded-xl bg-white shadow-xl border border-neutral-200 py-1 text-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditandoExpediente(true);
+                  setMenuMais(false);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 hover:bg-neutral-100 text-left"
+              >
+                <Clock className="w-4 h-4 shrink-0" />
+                <span>
+                  Expediente
+                  <span className="block text-[11px] text-neutral-500">
+                    {horaCurta(expediente.inicio)} às {horaCurta(expediente.fim)} · {diasExpediente}
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setImportando(true);
+                  setMenuMais(false);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 hover:bg-neutral-100 text-left"
+              >
+                <Upload className="w-4 h-4 shrink-0" /> Importar agenda
+              </button>
+            </div>
           )}
         </div>
-      )}
+      </div>
+
+      {googleErro && <p className="text-xs text-rose-700">{googleErro}</p>}
       {importando && (
-        <ImportarForm
-          clientes={clients}
-          existentes={blocos}
-          donoUid={meuUid}
-          autor={activeStaffName}
-          onFechar={() => setImportando(false)}
-        />
+        <ImportarForm clientes={clients} existentes={blocos} donoUid={meuUid} autor={activeStaffName} onFechar={() => setImportando(false)} />
       )}
       {editandoResponsaveis && role === 'admin' && (
         <ResponsaveisForm
@@ -675,11 +713,6 @@ export const AgendaView: React.FC<{
           onCancelar={() => setEditandoResponsaveis(false)}
         />
       )}
-      {googleErro && <p className="text-xs text-rose-700">{googleErro}</p>}
-      {!googleConfigurado && !googleToken && (
-        <p className="text-[11px] text-neutral-500">A conexão com o Google Agenda ainda precisa ser configurada no portal pela administração.</p>
-      )}
-
       {editandoExpediente && (
         <ExpedienteForm
           valor={expediente}
@@ -690,21 +723,7 @@ export const AgendaView: React.FC<{
           onCancelar={() => setEditandoExpediente(false)}
         />
       )}
-
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-neutral-500">
-        {(Object.keys(ICONE_TIPO) as AgendaTipo[]).map((t) => (
-          <span key={t} className="inline-flex items-center gap-1">
-            <IconeTipo tipo={t} className="w-3.5 h-3.5" /> {NOME_TIPO[t]}
-          </span>
-        ))}
-        <span className="inline-flex items-center gap-1">
-          <span className="w-3 h-3 rounded border border-dashed border-neutral-400" /> Demanda da fila
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <CalendarDays className="w-3.5 h-3.5" /> Google
-        </span>
-      </div>
-    </CabecalhoPagina>
+    </div>
   );
 
   const chipLembrete = (b: AgendaBloco, compacto = false) => (
@@ -1170,17 +1189,102 @@ export const AgendaView: React.FC<{
     );
   };
 
+  /* ---------- visão Mês ---------- */
+
+  const visaoMes = () => {
+    const base = paraData(diaSel);
+    const primeiro = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-01`;
+    const inicio = inicioDaSemana(primeiro);
+    const ultimo = fimDoMes(primeiro);
+    const semanas = Math.ceil((diasEntre(inicio, ultimo) + 1) / 7);
+    const dias = Array.from({ length: semanas * 7 }, (_, i) => somarDias(inicio, i));
+    return (
+      <div className="bg-white rounded-3xl border border-neutral-200 overflow-hidden">
+        <div className="grid grid-cols-7 text-center text-[10px] sm:text-xs font-bold uppercase tracking-wider text-neutral-500 border-b border-neutral-200 py-2">
+          {DIAS_CURTOS.map((d) => (
+            <div key={d}>{d}</div>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 bg-neutral-200 gap-px">
+          {dias.map((dia) => {
+            const doMes = dia.slice(0, 7) === primeiro.slice(0, 7);
+            const itens = itensDoDia(dia);
+            const lembretes = lembretesBlocos(dia);
+            const feriado = feriadoNacional(dia);
+            const total = itens.length + lembretes.length;
+            return (
+              <button
+                key={dia}
+                type="button"
+                onClick={() => {
+                  irParaDia(dia);
+                  setVisao('dia');
+                }}
+                className={`text-left min-h-[64px] sm:min-h-[112px] p-1 sm:p-2 flex flex-col gap-0.5 sm:gap-1 min-w-0 hover:bg-neutral-50 ${
+                  doMes ? 'bg-white' : 'bg-neutral-50 text-neutral-400'
+                } ${feriado ? '!bg-amber-50' : ''}`}
+                aria-label={`Abrir ${ddmm(dia)}${feriado ? ` (feriado: ${feriado})` : ''}${total ? `, ${total} itens` : ''}`}
+              >
+                <span
+                  className={`text-[11px] sm:text-xs font-bold w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center ${
+                    dia === hoje ? 'bg-[#1d1d1b] text-white' : ''
+                  }`}
+                >
+                  {Number(dia.slice(8, 10))}
+                </span>
+                {feriado && <span className="hidden sm:block text-[9px] font-bold text-amber-800 truncate">{feriado}</span>}
+                {/* Celular: bolinhas coloridas; computador: os três primeiros itens. */}
+                <span className="flex flex-wrap gap-0.5 sm:hidden">
+                  {itens.slice(0, 4).map((it, k) => (
+                    <span
+                      key={k}
+                      className={`w-1.5 h-1.5 rounded-full ${it.tipo === 'bloco' ? corDoBloco(it.b) : it.tipo === 'google' ? 'bg-neutral-400' : ''}`}
+                      style={it.tipo === 'demanda' ? { backgroundColor: estiloDemanda(it.enc.task).backgroundColor } : undefined}
+                    />
+                  ))}
+                </span>
+                <span className="hidden sm:flex flex-col gap-0.5 min-w-0">
+                  {itens.slice(0, 3).map((it, k) => {
+                    const hora = horaCurta(minParaHora(it.ini));
+                    if (it.tipo === 'bloco')
+                      return (
+                        <span key={k} className={`truncate rounded px-1.5 py-0.5 text-[10px] font-semibold ${corDoBloco(it.b)} ${it.b.feito ? 'line-through opacity-50' : ''}`}>
+                          {hora} {it.b.titulo}
+                        </span>
+                      );
+                    if (it.tipo === 'google')
+                      return (
+                        <span key={k} className={`truncate rounded px-1.5 py-0.5 text-[10px] font-semibold border border-neutral-300 ${COR_GOOGLE}`}>
+                          {hora} {it.ev.titulo}
+                        </span>
+                      );
+                    return (
+                      <span key={k} className="truncate rounded px-1.5 py-0.5 text-[10px] font-semibold border border-dashed" style={estiloDemanda(it.enc.task)}>
+                        {hora} {it.enc.task.nome}
+                      </span>
+                    );
+                  })}
+                  {total > 3 && <span className="text-[10px] font-bold text-[#0025ff]">+{total - 3} ver o dia</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-5 pb-12">
       {embutida ? cabecalhoLeve : cabecalho}
-      {visao === 'dia' ? visaoDia() : visaoSemana()}
+      {visao === 'dia' ? visaoDia() : visao === 'semana' ? visaoSemana() : visaoMes()}
       {visao === 'semana' && (
         <p className="text-[11px] text-neutral-500">
           Compromisso: clique para marcar como feito, duplo clique para editar. Demanda da fila (borda tracejada): clique para abrir. Clique no nome do dia
           para abrir a visão do dia.
         </p>
       )}
-      {visao === 'semana' && painelFila()}
+      {visao !== 'dia' && painelFila()}
       {modal && (
         <BlocoModal
           bloco={modal.bloco}
