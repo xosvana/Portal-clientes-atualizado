@@ -30,11 +30,50 @@ const Carregando: React.FC = () => (
 );
 import { Task, NovaDemandaDefaults } from './types';
 
+// A aba aberta fica no endereço (ex.: .../#agenda): ao recarregar (F5) o portal continua nela,
+// e o voltar do navegador volta para a aba anterior.
+const ABAS_CLIENTE = ['dashboard', 'aprovacao', 'solicitacoes', 'calendario', 'relatorios', 'jornada'];
+const ABAS_AGENCIA = [
+  'dashboard', 'feed', 'agenda', 'calendario', 'jornada', 'clientes', 'cliente', 'metas', 'internas',
+  'aprovacao', 'solicitacoes', 'relatorios', 'auditoria', 'equipe',
+];
+const lerEndereco = (): { aba: string; clienteId: number | null } => {
+  const h = window.location.hash.replace(/^#\/?/, '');
+  const m = h.match(/^cliente-(\d+)$/);
+  if (m) return { aba: 'cliente', clienteId: Number(m[1]) };
+  return { aba: [...ABAS_CLIENTE, ...ABAS_AGENCIA].includes(h) ? h : 'dashboard', clienteId: null };
+};
+
 const AppContent: React.FC = () => {
   const { role, currentClient, tasks, isAuthenticated, authReady, setActiveClientId } = useApp();
+  const inicial = lerEndereco();
   // Ficha do cliente (tudo dele numa tela só)
-  const [clienteVisaoId, setClienteVisaoId] = useState<number | null>(null);
-  const [currentTab, setCurrentTabState] = useState('dashboard');
+  const [clienteVisaoId, setClienteVisaoId] = useState<number | null>(inicial.clienteId);
+  const [currentTab, setCurrentTabState] = useState(inicial.aba);
+
+  // Mantém o endereço igual à aba aberta.
+  useEffect(() => {
+    const alvo = currentTab === 'cliente' && clienteVisaoId != null ? `#cliente-${clienteVisaoId}` : `#${currentTab}`;
+    if (window.location.hash !== alvo) window.history.pushState(null, '', alvo);
+  }, [currentTab, clienteVisaoId]);
+  // Voltar/avançar do navegador.
+  useEffect(() => {
+    const aoVoltar = () => {
+      const { aba, clienteId } = lerEndereco();
+      if (clienteId != null) setClienteVisaoId(clienteId);
+      setCurrentTabState(aba);
+    };
+    window.addEventListener('popstate', aoVoltar);
+    return () => window.removeEventListener('popstate', aoVoltar);
+  }, []);
+  // Aba que não existe para este papel (ex.: endereço guardado de outro login) volta para o Dashboard.
+  useEffect(() => {
+    if (!isAuthenticated) return; // antes do login o papel ainda não é conhecido
+    const permitidas = role === 'cliente' ? ABAS_CLIENTE : ABAS_AGENCIA;
+    if (!permitidas.includes(currentTab) || (currentTab === 'equipe' && role !== 'admin')) setCurrentTabState('dashboard');
+    if (currentTab === 'cliente' && clienteVisaoId != null && role !== 'cliente') setActiveClientId(clienteVisaoId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, isAuthenticated]);
   // O Kanban é uma visão do Calendário: 'kanban' abre o Calendário já nessa visão.
   const [visaoPedida, setVisaoPedida] = useState<{ modo: ViewMode; n: number } | null>(null);
   const setCurrentTab = (tab: string) => {
@@ -109,7 +148,7 @@ const AppContent: React.FC = () => {
   }
 
   if (!isAuthenticated) {
-    return <LoginView onLoginSuccess={() => setCurrentTab('dashboard')} />;
+    return <LoginView onLoginSuccess={() => undefined} />;
   }
 
   const handleOpenBriefing = (clientId?: number) => {
