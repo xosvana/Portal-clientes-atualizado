@@ -122,7 +122,8 @@ const MENOR_PEDACO = 15;
  * Encaixa a fila nos buracos do expediente.
  * - datas: dias candidatos em ordem (AAAA-MM-DD);
  * - ocupado: compromissos fixos de cada dia (blocos da agenda, eventos do Google);
- * - agora: dia e minuto atuais; o dia de hoje só é preenchido daqui para a frente.
+ * - agora: dia e minuto atuais; o dia de hoje só é preenchido daqui para a frente;
+ * - diaLivre: feriados e folgas, em que nada é encaixado.
  * Uma demanda maior que o buraco continua no próximo buraco livre (parte 1/2, 2/2...).
  */
 export const encaixarFila = (
@@ -130,7 +131,8 @@ export const encaixarFila = (
   datas: string[],
   ocupado: (data: string) => Intervalo[],
   expediente: Expediente,
-  agora: { data: string; min: number }
+  agora: { data: string; min: number },
+  diaLivre: (data: string) => boolean = () => false
 ): { encaixes: Encaixe[]; semEspaco: Task[] } => {
   const ini = hhmmParaMin(expediente.inicio);
   const fim = hhmmParaMin(expediente.fim);
@@ -140,6 +142,7 @@ export const encaixarFila = (
     if (data < agora.data) continue;
     const [a, m, d] = data.split('-').map(Number);
     if (!expediente.dias.includes(new Date(a, m - 1, d).getDay())) continue;
+    if (diaLivre(data)) continue;
     let comeco = ini;
     if (data === agora.data) comeco = Math.max(ini, Math.ceil(agora.min / MENOR_PEDACO) * MENOR_PEDACO);
     const fixos = ocupado(data)

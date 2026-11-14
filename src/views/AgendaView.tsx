@@ -19,7 +19,8 @@ import {
 } from 'lucide-react';
 import { db } from '../firebase';
 import { useApp, avisarErro } from '../context/AppContext';
-import { AgendaBloco, AgendaCategoria, AgendaTipo, STATUS_META, Task, UserAccount } from '../types';
+import { AgendaBloco, AgendaCategoria, AgendaTipo, STATUS_META, Task, UserAccount, corTexto } from '../types';
+import { feriadoNacional } from '../utils/feriados';
 import { hojeLocal } from '../utils/datas';
 import {
   EXPEDIENTE_PADRAO,
@@ -83,22 +84,23 @@ const duracaoBloco = (b: AgendaBloco) => {
 
 // Classes completas (o Tailwind só gera as que aparecem escritas no código).
 const PALETA_CLIENTES = [
-  'bg-violet-100 text-violet-900',
-  'bg-orange-100 text-orange-900',
-  'bg-teal-100 text-teal-900',
-  'bg-sky-100 text-sky-900',
-  'bg-fuchsia-100 text-fuchsia-900',
-  'bg-lime-100 text-lime-900',
-  'bg-indigo-100 text-indigo-900',
-  'bg-cyan-100 text-cyan-900',
-  'bg-pink-100 text-pink-900',
-  'bg-yellow-100 text-yellow-900',
+  'bg-violet-300 text-violet-950',
+  'bg-orange-300 text-orange-950',
+  'bg-teal-300 text-teal-950',
+  'bg-sky-300 text-sky-950',
+  'bg-fuchsia-300 text-fuchsia-950',
+  'bg-lime-300 text-lime-950',
+  'bg-indigo-300 text-indigo-950',
+  'bg-cyan-300 text-cyan-950',
+  'bg-pink-300 text-pink-950',
+  'bg-yellow-300 text-yellow-950',
 ];
 const COR_CATEGORIA: Record<Exclude<AgendaCategoria, 'cliente'>, string> = {
-  pessoal: 'bg-emerald-100 text-emerald-900',
-  saude: 'bg-rose-100 text-rose-900',
+  // O que é pessoal fica em tom pastel; o que é da agência (clientes e demandas) fica mais forte.
+  pessoal: 'bg-emerald-50 text-emerald-800',
+  saude: 'bg-rose-50 text-rose-800',
   pausa: 'bg-neutral-100 text-neutral-500',
-  folga: 'bg-amber-50 text-amber-900',
+  folga: 'bg-amber-50 text-amber-800',
 };
 const COR_GOOGLE = 'bg-white text-neutral-800';
 const NOME_CATEGORIA: Record<AgendaCategoria, string> = {
@@ -323,9 +325,30 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
   ];
   const { encaixes, semEspaco } = useMemo(() => {
     const datas = Array.from({ length: HORIZONTE_DIAS }, (_, i) => somarDias(hoje, i));
-    return encaixarFila(fila, datas, ocupadoNoDia, expediente, { data: hoje, min: minAgora });
+    return encaixarFila(fila, datas, ocupadoNoDia, expediente, { data: hoje, min: minAgora }, (d) => !!diaLivre(d));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fila, blocos, eventos, expediente, hoje, minAgora]);
+
+  // Feriado nacional ou folga marcada (lembrete de Folga sem horário): a fila não usa o dia.
+  function diaLivre(d: string): string | undefined {
+    const feriado = feriadoNacional(d);
+    if (feriado) return `Feriado: ${feriado}`;
+    const folga = blocos.find((b) => b.data === d && !b.inicio && b.categoria === 'folga');
+    return folga ? folga.titulo || 'Folga' : undefined;
+  }
+  const chipFeriado = (d: string, compacto = false) => {
+    const f = feriadoNacional(d);
+    return f ? (
+      <span className={`inline-flex items-center rounded-full font-bold bg-amber-100 text-amber-900 ${compacto ? 'text-[10px] px-2 py-0.5' : 'text-xs px-3 py-1.5'}`}>
+        Feriado: {f}
+      </span>
+    ) : null;
+  };
+  // Demanda pintada na cor do status dela.
+  const estiloDemanda = (t: Task): React.CSSProperties => {
+    const cor = (STATUS_META[t.status] || STATUS_META.tarefa).color;
+    return { backgroundColor: cor, color: corTexto(cor), borderColor: 'color-mix(in srgb, currentColor 45%, transparent)' };
+  };
 
   const diasSemana = useMemo(() => Array.from({ length: 7 }, (_, i) => somarDias(semana, i)), [semana]);
 
@@ -339,7 +362,7 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
   const lembretesGoogle = (dia: string) => eventos.filter((e) => e.data === dia && !e.inicio);
 
   const corCliente = (clienteId?: number) => {
-    if (!clienteId) return 'bg-blue-50 text-blue-900';
+    if (!clienteId) return 'bg-blue-300 text-blue-950';
     const ordem = [...clients].sort((x, y) => x.id - y.id).findIndex((c) => c.id === clienteId);
     return PALETA_CLIENTES[(ordem < 0 ? clienteId : ordem) % PALETA_CLIENTES.length];
   };
@@ -644,7 +667,7 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
       (i): i is Extract<Item, { tipo: 'bloco' }> => i.tipo === 'bloco' && i.b.categoria !== 'pausa' && i.b.categoria !== 'folga'
     );
     const feitas = blocosTarefa.filter((i) => i.b.feito).length;
-    const temLembretes = lembretesBlocos(diaSel).length + lembretesGoogle(diaSel).length > 0;
+    const temLembretes = !!feriadoNacional(diaSel) || lembretesBlocos(diaSel).length + lembretesGoogle(diaSel).length > 0;
     return (
       <div className="space-y-4" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" data-sem-arraste>
@@ -678,6 +701,7 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
             </h2>
             {temLembretes && (
               <div className="flex flex-wrap gap-1.5">
+                {chipFeriado(diaSel)}
                 {lembretesBlocos(diaSel).map((b) => chipLembrete(b))}
                 {lembretesGoogle(diaSel).map((e) => chipGoogle(e))}
               </div>
@@ -779,10 +803,8 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
         <button
           type="button"
           onClick={() => onSelectTask(it.enc.task)}
-          className={`w-full text-left grid grid-cols-[58px_1fr] items-center gap-3 rounded-2xl px-3.5 py-3 min-h-[64px] border-2 border-dashed ${corCliente(
-            it.enc.task.cliente_id
-          )}`}
-          style={{ borderColor: 'color-mix(in srgb, currentColor 35%, transparent)' }}
+          className="w-full text-left grid grid-cols-[58px_1fr] items-center gap-3 rounded-2xl px-3.5 py-3 min-h-[64px] border-2 border-dashed"
+          style={estiloDemanda(it.enc.task)}
         >
           {colunaHora(it.ini, it.fim)}
           <div className="min-w-0">
@@ -795,7 +817,7 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
             </div>
             <p className="text-[11px] font-bold uppercase tracking-wider opacity-60 mt-0.5">
               {d.sub}
-              {d.atrasada && <span className="text-rose-700 opacity-100"> · atrasada</span>}
+              {d.atrasada && <span className="opacity-100 font-black underline"> · atrasada</span>}
             </p>
           </div>
         </button>
@@ -943,8 +965,9 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
               >
                 {DIAS_CURTOS[i]} <span className="text-xs text-neutral-500 font-sans tabular-nums">{ddmm(dia)}</span>
               </button>
-              {(lembretesBlocos(dia).length > 0 || lembretesGoogle(dia).length > 0) && (
+              {(!!feriadoNacional(dia) || lembretesBlocos(dia).length > 0 || lembretesGoogle(dia).length > 0) && (
                 <div className="flex flex-wrap gap-1">
+                  {chipFeriado(dia, true)}
                   {lembretesBlocos(dia).map((b) => chipLembrete(b, true))}
                   {lembretesGoogle(dia).map((e) => chipGoogle(e, true))}
                 </div>
@@ -1004,8 +1027,8 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
                       key={`d-${it.enc.task.id}-${it.enc.parte}`}
                       type="button"
                       onClick={() => onSelectTask(it.enc.task)}
-                      className={`${base} border-2 border-dashed ${corCliente(it.enc.task.cliente_id)}`}
-                      style={{ ...pos, borderColor: 'color-mix(in srgb, currentColor 35%, transparent)' }}
+                      className={`${base} border-2 border-dashed`}
+                      style={{ ...pos, ...estiloDemanda(it.enc.task) }}
                       title={`${d.titulo} · ${d.sub} · ${d.dur}`}
                     >
                       {hora}
