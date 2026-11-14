@@ -345,12 +345,25 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/desafios/$(did)).data.cliente_id;
     }
 
+    // Acessos só da Área do desafio (ex.: um da Feelin e um da agência): contas sem perfil em
+    // users/, então não entram no portal; cada uma vale para um desafio.
+    function acessoDesafio(did) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/desafio_acessos/$(request.auth.uid))
+        && get(/databases/$(database)/documents/desafio_acessos/$(request.auth.uid)).data.desafio_id == did;
+    }
+
+    match /desafio_acessos/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+
     match /desafios/{desafioId} {
-      allow read: if canSeeClient(resource.data.cliente_id);
+      allow read: if canSeeClient(resource.data.cliente_id) || acessoDesafio(desafioId);
       allow write: if isAdmin();
 
       match /pontos/{pontoId} {
-        allow read: if canSeeClient(desafioCliente(desafioId));
+        allow read: if canSeeClient(desafioCliente(desafioId)) || acessoDesafio(desafioId);
         allow write: if isAdmin();
       }
     }
