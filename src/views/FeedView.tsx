@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { AppNotification, NotificationType } from '../types';
-import { CabecalhoPagina, BOTAO_SECUNDARIO } from '../components/CabecalhoPagina';
 import { Bell, CheckCheck, CheckCircle2, Clock, Edit3, FileSpreadsheet, MessageSquare, Sparkles, ArrowRight } from 'lucide-react';
 
 /**
@@ -92,42 +91,49 @@ export const FeedView: React.FC<{ onNavigateTab: (tab: string) => void; onOpenTa
 
   return (
     <div className="space-y-5 pb-12 max-w-4xl">
-      <CabecalhoPagina
-        titulo="Feed"
-        subtitulo="Tudo o que acontece no portal: aprovações, ajustes, pedidos, comentários e marcações."
-        acoes={
-          unreadNotificationsCount > 0 && (
-            <button type="button" onClick={markAllNotificationsAsRead} className={BOTAO_SECUNDARIO}>
-              <CheckCheck className="w-4 h-4" /> Marcar todas como lidas
+      <div className="space-y-4 pt-1 sm:pt-2">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="font-display text-3xl sm:text-5xl uppercase tracking-tight leading-none text-[#1d1d1b]">Feed</h1>
+          {unreadNotificationsCount > 0 && (
+            <button
+              type="button"
+              onClick={markAllNotificationsAsRead}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-600 hover:text-[#1d1d1b] px-3 py-2 rounded-full hover:bg-white"
+              title="Marcar todas como lidas"
+            >
+              <CheckCheck className="w-4 h-4" /> <span className="hidden sm:inline">Marcar todas como lidas</span>
+              <span className="sm:hidden">Ler todas</span>
             </button>
-          )
-        }
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar">
-            {FILTROS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={filtro === f.id}
-                onClick={() => setFiltro(f.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                  filtro === f.id ? 'bg-[#1d1d1b] text-white' : 'bg-white border border-neutral-200 text-neutral-700 hover:border-neutral-400'
-                }`}
-              >
-                {f.label}
-                {f.id === 'nao_lidas' && unreadNotificationsCount > 0 && (
-                  <span className="ml-1.5 inline-flex min-w-[18px] h-[18px] px-1 rounded-full bg-[#ba327f] text-white text-[10px] items-center justify-center">
-                    {unreadNotificationsCount}
-                  </span>
-                )}
-              </button>
-            ))}
+          )}
+        </div>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          {/* Filtros numa barra só (no celular, rola para o lado). */}
+          <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="inline-flex bg-white border border-neutral-200 rounded-full p-1 gap-0.5" role="group" aria-label="Filtrar">
+              {FILTROS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={filtro === f.id}
+                  onClick={() => setFiltro(f.id)}
+                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-bold transition-colors ${
+                    filtro === f.id ? 'bg-[#1d1d1b] text-white' : 'text-neutral-600 hover:text-[#1d1d1b]'
+                  }`}
+                >
+                  {f.label}
+                  {f.id === 'nao_lidas' && unreadNotificationsCount > 0 && (
+                    <span className="inline-flex min-w-[18px] h-[18px] px-1 rounded-full bg-[#ba327f] text-white text-[10px] items-center justify-center">
+                      {unreadNotificationsCount}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
           <select
             value={clienteFiltro}
             onChange={(e) => setClienteFiltro(e.target.value ? Number(e.target.value) : '')}
-            className="ml-auto text-xs font-semibold bg-white border border-neutral-200 rounded-full px-3 py-1.5"
+            className="sm:ml-auto self-start text-[13px] font-bold text-neutral-700 bg-white border border-neutral-200 rounded-full pl-4 pr-8 py-2"
             aria-label="Filtrar por cliente"
           >
             <option value="">Todos os clientes</option>
@@ -140,7 +146,7 @@ export const FeedView: React.FC<{ onNavigateTab: (tab: string) => void; onOpenTa
               ))}
           </select>
         </div>
-      </CabecalhoPagina>
+      </div>
 
       {porDia.length === 0 ? (
         <div className="text-center py-16 text-neutral-500 space-y-2">
