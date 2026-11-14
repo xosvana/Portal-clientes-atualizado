@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Upload,
   Users,
   Video,
   X,
@@ -33,6 +34,7 @@ import {
   minutosEstimados,
   responsaveisDefinidos,
 } from '../utils/agendaFila';
+import { chaveBloco, lerAgendaImportada } from '../utils/agendaImportar';
 import { EventoGoogle, conectarGoogle, desconectarGoogle, eventosGoogle, googleConfigurado, tokenGoogle } from '../utils/googleAgenda';
 
 /* ---------- datas e horários ---------- */
@@ -244,6 +246,7 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
     );
   }, [meuUid]);
   const [editandoResponsaveis, setEditandoResponsaveis] = useState(false);
+  const [importando, setImportando] = useState(false);
   const salvarResponsaveis = async (r: ResponsaveisAgenda) => {
     setResponsaveis(r);
     try {
@@ -481,6 +484,14 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
         >
           <Clock className="w-3.5 h-3.5" /> Expediente {horaCurta(expediente.inicio)} às {horaCurta(expediente.fim)} · {diasExpediente}
         </button>
+        <button
+          type="button"
+          onClick={() => setImportando((v) => !v)}
+          aria-expanded={importando}
+          className="inline-flex items-center gap-1.5 rounded-full border border-neutral-700 px-3 py-2 text-neutral-200 hover:bg-neutral-800"
+        >
+          <Upload className="w-3.5 h-3.5" /> Importar agenda
+        </button>
         {googleToken ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-700 text-emerald-300 px-3 py-2">
             <CalendarDays className="w-3.5 h-3.5" /> Google Agenda conectado
@@ -530,6 +541,15 @@ export const AgendaView: React.FC<{ onSelectTask: (task: Task) => void }> = ({ o
             <span className="text-amber-300">Ainda não definido: por enquanto a fila mostra todas as demandas para todo mundo.</span>
           )}
         </div>
+      )}
+      {importando && (
+        <ImportarForm
+          clientes={clients}
+          existentes={blocos}
+          donoUid={meuUid}
+          autor={activeStaffName}
+          onFechar={() => setImportando(false)}
+        />
       )}
       {editandoResponsaveis && role === 'admin' && (
         <ResponsaveisForm
@@ -1109,6 +1129,97 @@ const ExpedienteForm: React.FC<{ valor: Expediente; onSalvar: (e: Expediente) =>
         </button>
       </div>
     </form>
+  );
+};
+
+/* ---------- importar agenda (colar lista) ---------- */
+
+const ImportarForm: React.FC<{
+  clientes: { id: number; nome_empresa: string }[];
+  existentes: AgendaBloco[];
+  donoUid: string;
+  autor: string;
+  onFechar: () => void;
+}> = ({ clientes, existentes, donoUid, autor, onFechar }) => {
+  const [texto, setTexto] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [feito, setFeito] = useState<string | null>(null);
+  const lido = useMemo(() => (texto.trim() ? lerAgendaImportada(texto, clientes) : null), [texto, clientes]);
+  const jaTem = useMemo(() => new Set(existentes.map(chaveBloco)), [existentes]);
+  const novos = lido ? lido.blocos.filter((b) => !jaTem.has(chaveBloco(b))) : [];
+  const repetidos = lido ? lido.blocos.length - novos.length : 0;
+
+  const importar = async () => {
+    if (!novos.length) return;
+    setSalvando(true);
+    try {
+      const base = Date.now();
+      await Promise.all(
+        novos.map((b, i) => {
+          const ref = doc(collection(db, 'agenda'));
+          return setDoc(ref, { ...b, id: ref.id, dono_uid: donoUid, feito: false, criado_por: autor, ts: base + i });
+        })
+      );
+      setFeito(`${novos.length} compromisso(s) entraram na sua agenda.`);
+      setTexto('');
+    } catch (err) {
+      console.error(err);
+      avisarErro('Não foi possível importar. Confira a internet e tente de novo.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <div className="bg-neutral-900 border border-neutral-700 rounded-2xl p-4 space-y-3 text-sm">
+      <p className="text-xs text-neutral-400">
+        Cole aqui a agenda em texto (formato JSON) que o Claude montou para você. Cada item vira um compromisso fixo na sua agenda.
+        Se colar a mesma agenda duas vezes, o que já existe não é duplicado.
+      </p>
+      <textarea
+        value={texto}
+        onChange={(e) => {
+          setTexto(e.target.value);
+          setFeito(null);
+        }}
+        rows={6}
+        placeholder='[{"data":"2026-11-16","inicio":"09:00","fim":"09:30","titulo":"Cobrar Bia","categoria":"cliente","cliente":"Feelin"}]'
+        className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-white font-mono text-xs"
+        aria-label="Agenda para importar"
+      />
+      {lido && (
+        <div className="space-y-1 text-xs">
+          <p className="text-neutral-200">
+            {lido.blocos.length} compromisso(s) lidos
+            {repetidos > 0 && `, ${repetidos} já estão na sua agenda`}. {novos.length} novo(s) para importar.
+          </p>
+          {lido.clientesNaoAchados.length > 0 && (
+            <p className="text-amber-300">
+              Não achei no portal o(s) cliente(s): {lido.clientesNaoAchados.join(', ')}. Esses entram como pessoais, com o nome no título.
+            </p>
+          )}
+          {lido.erros.map((e) => (
+            <p key={e} className="text-rose-300">
+              {e}
+            </p>
+          ))}
+        </div>
+      )}
+      {feito && <p className="text-xs text-emerald-300">{feito}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={importar}
+          disabled={salvando || novos.length === 0}
+          className="px-4 py-2 rounded-xl bg-[#cfd53f] text-[#1d1d1b] font-bold disabled:opacity-50"
+        >
+          {salvando ? 'Importando...' : novos.length ? `Importar ${novos.length}` : 'Importar'}
+        </button>
+        <button type="button" onClick={onFechar} className="px-4 py-2 rounded-xl text-neutral-300 hover:bg-neutral-800">
+          Fechar
+        </button>
+      </div>
+    </div>
   );
 };
 
