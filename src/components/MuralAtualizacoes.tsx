@@ -203,7 +203,7 @@ export const MuralAtualizacoes: React.FC = () => {
         const id = `nota-${n.id}`;
         const postIt: Atualizacao = {
           id,
-          texto: (n.texto || '').slice(0, 600) || '(sem texto)',
+          texto: (n.texto || '').trim().slice(0, 5000) || '(sem texto)',
           cor: 'amarelo',
           autor_nome: n.autor_nome || activeStaffName,
           autor_uid: currentUser.id,
@@ -266,7 +266,7 @@ export const MuralAtualizacoes: React.FC = () => {
           pessoas={pessoas}
           multilinha
           rows={4}
-          maxLength={600}
+          maxLength={2000}
           placeholder="Escreva o recado... (@ para marcar alguém)"
           className="w-full flex-1 bg-transparent border-0 resize-none text-[15px] leading-snug text-[#1d1d1b] placeholder:text-neutral-500 focus:outline-none"
         />

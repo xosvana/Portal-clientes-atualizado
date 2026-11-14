@@ -763,7 +763,7 @@ describe('mural de post-its', () => {
   it('administração não cola post-it vazio, gigante, sem destinatário ou em nome de outra pessoa', async () => {
     const db = as('u-admin');
     await assertFails(setDoc(doc(db, 'atualizacoes/vazio'), postIt('u-admin', { texto: '' })));
-    await assertFails(setDoc(doc(db, 'atualizacoes/grande'), postIt('u-admin', { texto: 'x'.repeat(601) })));
+    await assertFails(setDoc(doc(db, 'atualizacoes/grande'), postIt('u-admin', { texto: 'x'.repeat(5001) })));
     await assertFails(setDoc(doc(db, 'atualizacoes/ninguem'), postIt('u-admin', { para_equipe: false, cliente_ids: [] })));
     await assertFails(setDoc(doc(db, 'atualizacoes/outro'), postIt('u-equipe')));
   });

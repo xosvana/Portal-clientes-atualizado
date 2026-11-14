@@ -300,7 +300,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['id', 'texto', 'cor', 'autor_nome', 'autor_uid', 'para_equipe', 'equipe_ids', 'cliente_ids', 'mencoes', 'ts'])
         && request.resource.data.texto is string
         && request.resource.data.texto.size() > 0
-        && request.resource.data.texto.size() <= 600
+        && request.resource.data.texto.size() <= 5000
         && request.resource.data.para_equipe is bool
         && request.resource.data.cliente_ids is list
         && request.resource.data.get('equipe_ids', []) is list
