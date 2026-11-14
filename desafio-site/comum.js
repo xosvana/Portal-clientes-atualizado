@@ -206,25 +206,22 @@ export function desenharStory(canvas, handles, fim) {
   // Como participar.
   y += 14;
   x.fillStyle = CLOUD;
-  roundRect(x, M - 20, y, W - 2 * (M - 20), 186, 40);
+  roundRect(x, M - 20, y, W - 2 * (M - 20), 150, 40);
   x.fill();
   x.textAlign = 'center';
   x.fillStyle = DEEP;
-  x.font = `800 46px ${FONTE_TITULO}`;
-  x.fillText('quer entrar nessa lista?', W / 2, y + 62);
+  x.font = `800 48px ${FONTE_TITULO}`;
+  x.fillText('quer entrar nessa lista?', W / 2, y + 64);
   x.fillStyle = '#7a2fc4';
-  x.fillText('é só interagir com a gente!', W / 2, y + 116);
-  x.fillStyle = DEEP;
-  x.font = `600 30px ${FONTE_TEXTO}`;
-  x.fillText(`comente nos nossos posts até ${dia(fim) || '23/11'}`, W / 2, y + 160);
+  x.fillText('é só interagir com a gente!', W / 2, y + 120);
 
   // Rodapé.
   x.fillStyle = '#b9a8e0';
   x.font = `500 24px ${FONTE_TEXTO}`;
-  x.fillText(`ranking de ${dia(Date.now())} · completo em desafio-feelinados.web.app`, W / 2, y + 232);
+  x.fillText(`ranking de ${dia(Date.now())} · completo em desafio-feelinados.web.app`, W / 2, y + 204);
   x.fillStyle = '#8d7cbc';
   x.font = `400 20px ${FONTE_TEXTO}`;
-  x.fillText('Ação não patrocinada nem administrada pelo Instagram.', W / 2, y + 266);
+  x.fillText('Ação não patrocinada nem administrada pelo Instagram.', W / 2, y + 238);
 }
 
 function roundRect(x, a, b, w, h, r) {
