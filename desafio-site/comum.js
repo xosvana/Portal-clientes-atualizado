@@ -3,6 +3,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { initializeFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { getAuth, connectAuthEmulator } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { FIREBASE, FIRESTORE_DB, LOGO_D, LOGO_VIEWBOX } from './base.js';
+import { TITULO_STORY } from './titulo-story.js';
 
 // ?emulador=1 usa o simulador local (teste), nunca o banco real.
 const EMULADOR = new URLSearchParams(location.search).get('emulador') === '1';
@@ -65,7 +66,35 @@ export function calcula(pontos, excluidos = []) {
 
 export async function fontesProntas() {
   if (!document.fonts?.load) return;
-  await Promise.all([document.fonts.load(`800 40px 'Bricolage Grotesque'`), document.fonts.load(`700 40px Inter`)]).catch(() => undefined);
+  await Promise.all([
+    document.fonts.load(`800 40px 'Bricolage Grotesque'`),
+    document.fonts.load(`800 40px Inter`),
+    document.fonts.load(`700 40px Inter`),
+    document.fonts.load(`600 40px Inter`),
+  ]).catch(() => undefined);
+}
+
+// Desenha uma linha da chamada (vetor da Bootzy) centralizada, com largura e giro dados.
+function chamada(x, linha, cx, topo, largura, cor, giro = 0) {
+  const t = TITULO_STORY[linha];
+  const s = largura / t.w;
+  const alt = t.h * s;
+  x.save();
+  x.translate(cx, topo + alt / 2);
+  x.rotate(giro);
+  x.scale(s, s);
+  x.translate(-(t.x1 + t.w / 2), -(t.y1 + t.h / 2));
+  const p = new Path2D(t.d);
+  // Sombra "carimbada" em violeta, deslocada, para dar peso.
+  x.save();
+  x.translate(5 / s * 1.4, 7 / s * 1.4);
+  x.fillStyle = VIOLET;
+  x.fill(p);
+  x.restore();
+  x.fillStyle = cor;
+  x.fill(p);
+  x.restore();
+  return alt;
 }
 
 export function desenharStory(canvas, handles, fim) {
@@ -76,76 +105,126 @@ export function desenharStory(canvas, handles, fim) {
   canvas.height = H;
   x.fillStyle = DEEP;
   x.fillRect(0, 0, W, H);
-  x.fillStyle = 'rgba(184,99,250,0.22)';
-  x.beginPath();
-  x.ellipse(120, 360, 520, 260, -0.65, 0, Math.PI * 2);
-  x.fill();
-  x.beginPath();
-  x.ellipse(1000, 1680, 560, 280, -0.65, 0, Math.PI * 2);
-  x.fill();
 
+  // Grafismo da marca: elipses giradas (sem rosa).
+  const elipse = (cx, cy, rx, ry, a, cor, contorno = false) => {
+    x.beginPath();
+    x.ellipse(cx, cy, rx, ry, a, 0, Math.PI * 2);
+    if (contorno) {
+      x.strokeStyle = cor;
+      x.lineWidth = 6;
+      x.stroke();
+    } else {
+      x.fillStyle = cor;
+      x.fill();
+    }
+  };
+  elipse(80, 420, 560, 250, -0.6, 'rgba(184,99,250,0.30)');
+  elipse(1040, 1120, 520, 230, -0.6, 'rgba(184,99,250,0.20)');
+  elipse(980, 250, 250, 105, 0.5, LIME, true);
+  elipse(60, 1880, 250, 100, 0.5, LIME, true);
+
+  // Logo pequeno no topo.
   const vb = LOGO_VIEWBOX.split(' ').map(Number);
-  const lw = 300;
+  const lw = 190;
   const s = lw / vb[2];
   x.save();
-  x.translate((W - lw) / 2 - vb[0] * s, 140 - vb[1] * s);
+  x.translate((W - lw) / 2 - vb[0] * s, 170 - vb[1] * s);
   x.scale(s, s);
   x.fillStyle = CLOUD;
   x.fill(new Path2D(LOGO_D));
   x.restore();
 
-  x.textAlign = 'center';
+  // Chamada em Bootzy: "olha quem tá / feelin(ado)!"
+  const a1 = chamada(x, 'olha quem tá', W / 2, 262, 800, CLOUD, -0.02);
+  chamada(x, 'feelin(ado)!', W / 2, 262 + a1 + 26, 960, LIME, -0.05);
+
+  // Selo do prêmio.
+  x.save();
+  x.translate(W / 2, 742);
+  x.rotate(0.035);
   x.fillStyle = CLOUD;
-  x.font = `800 92px ${FONTE_TITULO}`;
-  x.fillText('desafio', W / 2, 360);
-  x.fillStyle = LIME;
-  x.fillText('feelin(ados)', W / 2, 452);
-  x.fillStyle = '#cdbdf0';
-  x.font = `500 34px ${FONTE_TEXTO}`;
-  x.fillText(`top 10 até ${dia(Date.now())}`, W / 2, 520);
-
-  const top = handles.slice(0, 10);
-  const y0 = 600;
-  const alt = 92;
-  if (!top.length) {
-    x.fillStyle = CLOUD;
-    x.font = `600 44px ${FONTE_TEXTO}`;
-    x.fillText('o placar começa agora', W / 2, y0 + 200);
-  }
-  top.forEach((h, i) => {
-    const y = y0 + i * alt;
-    const hh = alt - 14;
-    const lider = i === 0;
-    x.fillStyle = lider ? LIME : 'rgba(240,230,253,0.08)';
-    roundRect(x, 90, y, W - 180, hh, 28);
-    x.fill();
-    x.fillStyle = lider ? DEEP : i < 3 ? VIOLET : 'rgba(240,230,253,0.16)';
-    x.beginPath();
-    x.arc(150, y + hh / 2, 28, 0, Math.PI * 2);
-    x.fill();
-    x.fillStyle = lider ? LIME : i < 3 ? DEEP : CLOUD;
-    x.font = `800 30px ${FONTE_TITULO}`;
-    x.textAlign = 'center';
-    x.fillText(String(i + 1), 150, y + hh / 2 + 11);
-    x.textAlign = 'left';
-    x.fillStyle = lider ? DEEP : CLOUD;
-    x.font = `700 40px ${FONTE_TEXTO}`;
-    x.fillText(corta(x, `@${h}`, W - 330), 200, y + hh / 2 + 14);
-  });
-
-  x.textAlign = 'center';
-  x.fillStyle = LIME;
-  roundRect(x, 140, 1560, W - 280, 110, 55);
+  roundRect(x, -390, -50, 780, 100, 50);
   x.fill();
   x.fillStyle = DEEP;
+  x.textAlign = 'center';
   x.font = `800 44px ${FONTE_TITULO}`;
-  x.fillText('1º lugar leva 3 meses de Feelin', W / 2, 1630);
+  x.fillText('3 meses de Feelin grátis pro 1º', 0, 15);
+  x.restore();
+
+  // Pódio (1º a 3º) e do 4º ao 10º. Vaga sem ninguém vira convite.
+  const M = 80;
+  const linha = (i, y, h, fundo, corTexto, corPos, fundoPos, tamanho) => {
+    const nome = handles[i];
+    if (nome) {
+      x.fillStyle = fundo;
+      roundRect(x, M, y, W - 2 * M, h, h / 2);
+      x.fill();
+    } else {
+      x.save();
+      x.setLineDash([14, 12]);
+      x.strokeStyle = 'rgba(240,230,253,0.45)';
+      x.lineWidth = 3;
+      roundRect(x, M + 2, y + 2, W - 2 * M - 4, h - 4, h / 2);
+      x.stroke();
+      x.restore();
+    }
+    const r = h / 2 - 9;
+    x.fillStyle = nome ? fundoPos : 'rgba(240,230,253,0.14)';
+    x.beginPath();
+    x.arc(M + h / 2, y + h / 2, r, 0, Math.PI * 2);
+    x.fill();
+    x.fillStyle = nome ? corPos : CLOUD;
+    x.textAlign = 'center';
+    x.font = `800 ${Math.round(r * 1.05)}px ${FONTE_TITULO}`;
+    x.fillText(String(i + 1), M + h / 2, y + h / 2 + r * 0.37);
+    x.textAlign = 'left';
+    const tx = M + h + 14;
+    if (nome) {
+      x.fillStyle = corTexto;
+      x.font = `800 ${tamanho}px ${FONTE_TEXTO}`;
+      x.fillText(corta(x, `@${nome}`, W - M - 30 - tx), tx, y + h / 2 + tamanho * 0.36);
+    } else if (i === handles.length || i === Math.max(3, handles.length)) {
+      // Convite só na primeira vaga livre do pódio e da lista (sem repetir em todas).
+      x.fillStyle = 'rgba(240,230,253,0.8)';
+      x.font = `600 ${Math.round(tamanho * 0.8)}px ${FONTE_TEXTO}`;
+      x.fillText('esse lugar pode ser seu', tx, y + h / 2 + tamanho * 0.29);
+    }
+  };
+  let y = 832;
+  linha(0, y, 120, LIME, DEEP, LIME, DEEP, 54);
+  y += 120 + 14;
+  linha(1, y, 96, VIOLET, DEEP, CLOUD, DEEP, 42);
+  y += 96 + 12;
+  linha(2, y, 96, VIOLET, DEEP, CLOUD, DEEP, 42);
+  y += 96 + 18;
+  for (let i = 3; i < 10; i++) {
+    linha(i, y, 54, 'rgba(240,230,253,0.12)', CLOUD, DEEP, CLOUD, 30);
+    y += 54 + 6;
+  }
+
+  // Como participar.
+  y += 14;
   x.fillStyle = CLOUD;
-  x.font = `500 34px ${FONTE_TEXTO}`;
-  x.fillText(`comente nos nossos posts até ${dia(fim) || '23/11'}`, W / 2, 1730);
-  x.fillStyle = '#9d8cc6';
-  x.font = `400 24px ${FONTE_TEXTO}`;
-  x.fillText('Ação não patrocinada nem administrada pelo Instagram.', W / 2, 1790);
+  roundRect(x, M - 20, y, W - 2 * (M - 20), 186, 40);
+  x.fill();
+  x.textAlign = 'center';
+  x.fillStyle = DEEP;
+  x.font = `800 46px ${FONTE_TITULO}`;
+  x.fillText('quer entrar nessa lista?', W / 2, y + 62);
+  x.fillStyle = '#7a2fc4';
+  x.fillText('é só interagir com a gente!', W / 2, y + 116);
+  x.fillStyle = DEEP;
+  x.font = `600 30px ${FONTE_TEXTO}`;
+  x.fillText(`comente nos nossos posts até ${dia(fim) || '23/11'}`, W / 2, y + 160);
+
+  // Rodapé.
+  x.fillStyle = '#b9a8e0';
+  x.font = `500 24px ${FONTE_TEXTO}`;
+  x.fillText(`ranking de ${dia(Date.now())} · completo em desafio-feelinados.web.app`, W / 2, y + 232);
+  x.fillStyle = '#8d7cbc';
+  x.font = `400 20px ${FONTE_TEXTO}`;
+  x.fillText('Ação não patrocinada nem administrada pelo Instagram.', W / 2, y + 266);
 }
 
 function roundRect(x, a, b, w, h, r) {
