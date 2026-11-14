@@ -487,6 +487,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <span className="text-[#ba327f]">:)</span>
             </h1>
 
+            {/* Recados da agência (post-its), logo abaixo da saudação. */}
+            <MuralAtualizacoes />
+
             {/* Botões */}
             <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
               {!currentClient?.liberado ? (
@@ -595,8 +598,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
       )}
 
-      {/* Recados da agência (post-its). O cliente vê só o essencial: saudação, o que espera por ele e os recados. */}
-      <MuralAtualizacoes />
     </div>
   );
 };
