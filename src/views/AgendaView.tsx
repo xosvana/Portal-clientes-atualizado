@@ -180,7 +180,7 @@ export const AgendaView: React.FC<{
   embutida?: boolean;
   onAbrirCompleta?: () => void;
 }> = ({ onSelectTask, embutida = false, onAbrirCompleta }) => {
-  const { currentUser, role, clients, visibleTasks, internalTasks, updateInternalTaskStatus, activeStaffName, team, usuarios } = useApp();
+  const { currentUser, role, clients, visibleTasks, internalTasks, updateInternalTaskStatus, activeStaffName, team, usuarios, logAuditAction } = useApp();
   const meuUid = currentUser?.id || '';
 
   // "Agora" anda sozinho: a fila do dia de hoje é sempre encaixada daqui para a frente.
@@ -266,6 +266,14 @@ export const AgendaView: React.FC<{
     setResponsaveis(r);
     try {
       await setDoc(doc(db, 'config', 'agenda_responsaveis'), r);
+      const nomeDe = (uid: string) => usuarios.find((u) => u.id === uid)?.nome || 'pessoa removida';
+      logAuditAction({
+        action: 'configuracao',
+        actionLabel: 'Quem faz cada etapa (Agenda)',
+        description: FUNCOES_AGENDA.map((f) => `${f.nome}: ${(r[f.id] || []).map(nomeDe).join(', ') || 'ninguém'}`).join(' · '),
+        actorName: activeStaffName,
+        actorRole: role,
+      });
     } catch (err) {
       console.error(err);
       avisarErro('Não foi possível salvar quem faz cada etapa. Confira a internet e tente de novo.');

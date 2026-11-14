@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
-import { Plus, Trash2 } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { db } from '../firebase';
 import { useApp, avisarErro } from '../context/AppContext';
 import { CampoMencao, TextoComMencoes, mencoesNoTexto } from './CampoMencao';
@@ -51,7 +51,7 @@ const quando = (ts: number) =>
 const LIMITE = 40;
 
 export const MuralAtualizacoes: React.FC = () => {
-  const { role, currentUser, activeStaffName, activeClientId, clients, team, usuarios, notas, addNotification, pessoasMarcaveis, avisarMencoes } =
+  const { role, currentUser, activeStaffName, activeClientId, clients, team, usuarios, notas, addNotification, pessoasMarcaveis, avisarMencoes, logAuditAction } =
     useApp();
   const podeEditar = role === 'admin';
   const [itens, setItens] = useState<Atualizacao[]>([]);
@@ -169,6 +169,7 @@ export const MuralAtualizacoes: React.FC = () => {
       if (mencoes.length) nova.mencoes = mencoes;
       await setDoc(ref, nova);
       await avisarMencoes(mencoes, { onde: 'num post-it', texto: nova.texto, publico: false, actionTab: 'dashboard' });
+      registrar('Post-it colado', nova);
       // O cliente recebe o aviso no sininho, como nas notas.
       for (const cid of paraClientes) {
         addNotification({
@@ -191,13 +192,27 @@ export const MuralAtualizacoes: React.FC = () => {
     }
   };
 
+  // Auditoria: quem colou ou fechou cada post-it, com o texto e para quem era.
+  const registrar = (acao: string, a: Atualizacao) => {
+    const unicoCliente = !a.para_equipe && !(a.equipe_ids || []).length && a.cliente_ids.length === 1 ? a.cliente_ids[0] : undefined;
+    logAuditAction({
+      action: 'recado',
+      actionLabel: acao,
+      description: `"${a.texto.slice(0, 160)}${a.texto.length > 160 ? '...' : ''}" · Para: ${paraQuem(a)}`,
+      actorName: activeStaffName,
+      actorRole: role,
+      ...(unicoCliente !== undefined ? { clientId: unicoCliente, clientName: nomeCliente(unicoCliente) } : {}),
+    });
+  };
+
   const tirar = async (a: Atualizacao) => {
-    if (!window.confirm('Tirar este post-it do mural?')) return;
+    if (!window.confirm('Fechar este post-it? Ele sai do mural.')) return;
     try {
       await deleteDoc(doc(db, 'atualizacoes', a.id));
+      registrar('Post-it fechado', a);
     } catch (err) {
       console.error(err);
-      avisarErro('Não foi possível tirar o post-it. Tente de novo.');
+      avisarErro('Não foi possível fechar o post-it. Tente de novo.');
     }
   };
 
@@ -411,11 +426,11 @@ export const MuralAtualizacoes: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => tirar(a)}
-                  aria-label="Tirar post-it"
-                  title="Tirar post-it"
+                  aria-label="Fechar post-it (feito)"
+                  title="Fechar post-it"
                   className="p-1 rounded-full hover:bg-black/10"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Check className="w-4 h-4" strokeWidth={3} />
                 </button>
               )}
             </div>

@@ -199,7 +199,9 @@ export type AuditActionType =
   | 'task_create'
   | 'request_create'
   | 'workflow_change'
-  | 'comment';
+  | 'comment'
+  | 'recado' // post-its do mural
+  | 'configuracao'; // ajustes da agência (ex.: quem faz cada etapa)
 
 export interface AuditLogEntry {
   id: string;

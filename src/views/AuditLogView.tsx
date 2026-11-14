@@ -19,6 +19,8 @@ import {
   Sparkles,
   FileSpreadsheet,
   DownloadCloud,
+  StickyNote,
+  Settings2,
 } from 'lucide-react';
 
 interface AuditLogViewProps {
@@ -173,6 +175,20 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId,
           dotColor: 'bg-purple-500',
           label: 'Jornada & Workflow',
         };
+      case 'recado':
+        return {
+          icon: StickyNote,
+          color: 'bg-lime-50 text-lime-800 border-lime-200',
+          dotColor: 'bg-lime-500',
+          label: 'Post-it',
+        };
+      case 'configuracao':
+        return {
+          icon: Settings2,
+          color: 'bg-neutral-100 text-neutral-800 border-neutral-300',
+          dotColor: 'bg-neutral-700',
+          label: 'Configuração',
+        };
       default:
         return {
           icon: History,
@@ -291,6 +307,8 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId,
               <option value="file_upload">📎 Uploads de Arquivos</option>
               <option value="request_create">📨 Novas Solicitações</option>
               <option value="workflow_change">📍 Onboarding & Workflow</option>
+              <option value="recado">📝 Post-its</option>
+              <option value="configuracao">⚙️ Configurações</option>
             </select>
           </div>
 
