@@ -214,18 +214,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Cliente: topo objetivo, com o que está esperando por ele em destaque */}
       {role === 'cliente' ? (
         <section className="relative pt-2 sm:pt-4">
-          {/* Retícula azul no canto, como no VIC Lab */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -right-6 -top-4 w-56 h-56 sm:w-80 sm:h-80 opacity-40"
-            style={{
-              backgroundImage: 'radial-gradient(#0025ff 1.7px, transparent 1.9px)',
-              backgroundSize: '10px 10px',
-              maskImage: 'radial-gradient(circle at 70% 30%, #000 0%, transparent 62%)',
-              WebkitMaskImage: 'radial-gradient(circle at 70% 30%, #000 0%, transparent 62%)',
-            }}
-          />
-
           <div className="relative space-y-5 sm:space-y-6">
             {/* Saudação */}
             <h1 className="font-display text-[44px] sm:text-7xl leading-[0.95] tracking-tight text-[#1d1d1b]">
