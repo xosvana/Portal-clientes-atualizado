@@ -71,17 +71,60 @@ export async function fontesProntas() {
     document.fonts.load(`800 40px Inter`),
     document.fonts.load(`700 40px Inter`),
     document.fonts.load(`600 40px Inter`),
-    poteCarregado,
   ]).catch(() => undefined);
 }
 
-// Pote da Feelin: o "prêmio" ao lado do 1º lugar no story.
-const POTE = new Image();
-const poteCarregado = new Promise((ok) => {
-  POTE.onload = ok;
-  POTE.onerror = ok;
-});
-POTE.src = new URL('./pote.png', import.meta.url).href;
+// Troféu desenhado (ícone do 1º lugar): copa, alças, haste e base, com brilhinhos.
+function trofeu(x, cx, cy, tam, cor, brilho) {
+  const u = tam / 100;
+  x.save();
+  x.translate(cx, cy);
+  x.rotate(0.12);
+  x.fillStyle = cor;
+  x.strokeStyle = cor;
+  x.lineJoin = 'round';
+  x.lineCap = 'round';
+  // Alças.
+  x.lineWidth = 9 * u;
+  x.beginPath();
+  x.moveTo(-30 * u, -36 * u);
+  x.bezierCurveTo(-58 * u, -38 * u, -60 * u, -4 * u, -26 * u, 4 * u);
+  x.moveTo(30 * u, -36 * u);
+  x.bezierCurveTo(58 * u, -38 * u, 60 * u, -4 * u, 26 * u, 4 * u);
+  x.stroke();
+  // Copa.
+  x.beginPath();
+  x.moveTo(-36 * u, -46 * u);
+  x.lineTo(36 * u, -46 * u);
+  x.bezierCurveTo(36 * u, 4 * u, 18 * u, 18 * u, 0, 18 * u);
+  x.bezierCurveTo(-18 * u, 18 * u, -36 * u, 4 * u, -36 * u, -46 * u);
+  x.fill();
+  // Haste e base.
+  roundRect(x, -7 * u, 14 * u, 14 * u, 20 * u, 4 * u);
+  x.fill();
+  roundRect(x, -26 * u, 32 * u, 52 * u, 14 * u, 6 * u);
+  x.fill();
+  // Estrela na copa.
+  x.fillStyle = brilho;
+  estrela(x, 0, -18 * u, 13 * u);
+  x.restore();
+  // Brilhinhos em volta.
+  x.fillStyle = cor;
+  estrela(x, cx - 62 * u, cy - 44 * u, 10 * u);
+  estrela(x, cx + 60 * u, cy - 50 * u, 7 * u);
+  estrela(x, cx + 58 * u, cy + 34 * u, 6 * u);
+}
+
+function estrela(x, cx, cy, r) {
+  x.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 - Math.PI / 2;
+    const rr = k % 2 ? r * 0.38 : r;
+    x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+  }
+  x.closePath();
+  x.fill();
+}
 
 // Desenha uma linha da chamada (vetor da Bootzy) centralizada, com largura e giro dados.
 function chamada(x, linha, cx, topo, largura, cor, giro = 0) {
@@ -208,33 +251,9 @@ export function desenharStory(canvas, handles, fim) {
   };
   let y = 930;
   const h1 = 160;
-  linha(0, y, h1, LIME, DEEP, LIME, DEEP, 62, 150);
-  // Prêmio: o pote da Feelin "saindo" da faixa do 1º lugar, com um brilho em volta.
-  if (handles[0] && POTE.complete && POTE.naturalWidth) {
-    const ph = 250;
-    const pw = (POTE.naturalWidth / POTE.naturalHeight) * ph;
-    const cx = W - M - 70;
-    const cy = y + h1 / 2 - 22;
-    x.save();
-    x.fillStyle = 'rgba(255,255,255,0.55)';
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2 + 0.2;
-      x.beginPath();
-      x.moveTo(cx + Math.cos(a) * 118, cy + Math.sin(a) * 118);
-      x.lineTo(cx + Math.cos(a) * 150, cy + Math.sin(a) * 150);
-      x.lineWidth = 8;
-      x.lineCap = 'round';
-      x.strokeStyle = LIME;
-      x.stroke();
-    }
-    x.translate(cx, cy);
-    x.rotate(0.14);
-    x.shadowColor = 'rgba(32,15,70,0.45)';
-    x.shadowBlur = 24;
-    x.shadowOffsetY = 10;
-    x.drawImage(POTE, -pw / 2, -ph / 2, pw, ph);
-    x.restore();
-  }
+  linha(0, y, h1, LIME, DEEP, LIME, DEEP, 62, 120);
+  // Prêmio: troféu ao lado do nome do 1º lugar.
+  if (handles[0]) trofeu(x, W - M - 82, y + h1 / 2 + 2, 112, DEEP, LIME);
   y += h1 + 22;
   linha(1, y, 124, VIOLET, DEEP, CLOUD, DEEP, 50);
   y += 124 + 18;
