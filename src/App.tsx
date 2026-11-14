@@ -16,6 +16,7 @@ import { FeedView } from './views/FeedView';
 import { DemandaPublica } from './views/DemandaPublica';
 import { RelatoriosView } from './views/RelatoriosView';
 import { DesafioView } from './views/DesafioView';
+import { AgendaView } from './views/AgendaView';
 import { BriefingModal } from './components/BriefingModal';
 import { LoginView } from './views/LoginView';
 import { Task, NovaDemandaDefaults } from './types';
@@ -169,6 +170,8 @@ const AppContent: React.FC = () => {
             onOpenNewRequest={handleOpenNewRequest}
           />
         )}
+
+        {currentTab === 'agenda' && role !== 'cliente' && <AgendaView />}
 
         {currentTab === 'relatorios' && <RelatoriosView />}
 

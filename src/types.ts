@@ -262,6 +262,32 @@ export interface InternalTask {
   criado_em: string;
 }
 
+/** Tipo de entrega de um bloco da agenda: vira o ícone (câmera, paleta, navegador). */
+export type AgendaTipo = 'video' | 'design' | 'site';
+export type AgendaCategoria = 'cliente' | 'pessoal' | 'saude' | 'pausa' | 'folga';
+
+/**
+ * Bloco da agenda pessoal (coleção "agenda"). Cada pessoa da agência tem a sua (dono_uid);
+ * a administração vê e organiza a de todo mundo. Sem horário (inicio vazio) = lembrete do dia.
+ */
+export interface AgendaBloco {
+  id: string;
+  dono_uid: string;
+  data: string; // AAAA-MM-DD
+  inicio?: string; // HH:MM
+  fim?: string; // HH:MM
+  titulo: string;
+  categoria: AgendaCategoria;
+  cliente_id?: number;
+  tipo?: AgendaTipo;
+  quantidade?: number; // "7 stories": mostra o tempo médio de cada peça
+  destaque?: boolean;
+  feito: boolean;
+  interna_id?: number; // demanda interna agendada neste bloco
+  criado_por: string;
+  ts: number;
+}
+
 export interface ChecklistGoal {
   id: number;
   cliente_id?: number;

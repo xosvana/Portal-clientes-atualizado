@@ -217,6 +217,18 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- Agenda pessoal ----------
+    // Cada pessoa da equipe lê e organiza só a própria agenda; a administração, a de todos.
+    match /agenda/{blocoId} {
+      allow read, delete: if isAdmin()
+        || (isEquipe() && resource.data.dono_uid == request.auth.uid);
+      allow create: if isAdmin()
+        || (isEquipe() && request.resource.data.dono_uid == request.auth.uid);
+      allow update: if isAdmin()
+        || (isEquipe() && resource.data.dono_uid == request.auth.uid
+            && request.resource.data.dono_uid == request.auth.uid);
+    }
+
     // ---------- Metas ----------
     match /goals/{goalId} {
       allow read: if isAdmin()
