@@ -79,111 +79,104 @@ export const MuralAtualizacoes: React.FC = () => {
     }
   };
 
-  return (
-    <section className="space-y-4" aria-labelledby="titulo-atualizacoes">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 id="titulo-atualizacoes" className="font-display text-3xl sm:text-4xl uppercase tracking-tight leading-none text-[#1d1d1b]">
-          Atualizações
-        </h2>
-        {podeEditar && !escrevendo && (
+  // Nada no mural e ninguém para escrever: não ocupa espaço no Dashboard.
+  if (itens.length === 0 && !podeEditar) return null;
+
+  const formulario = (
+    <li className="relative min-h-[180px] -rotate-1 rounded-sm shadow-[0_6px_14px_rgba(0,0,0,0.12)]" style={{ backgroundColor: CORES[cor].fundo }}>
+      <span aria-hidden className="absolute -top-2 left-1/2 -translate-x-1/2 w-16 h-4 bg-white/60 rotate-1 shadow-sm" />
+      <form onSubmit={publicar} className="p-4 pt-5 h-full flex flex-col gap-3">
+        <textarea
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          rows={4}
+          maxLength={600}
+          autoFocus
+          placeholder="Escreva o recado para a equipe..."
+          aria-label="Texto do post-it"
+          className="w-full flex-1 bg-transparent border-0 resize-none text-[15px] leading-snug text-[#1d1d1b] placeholder:text-neutral-500 focus:outline-none"
+        />
+        <div className="flex gap-1.5" role="group" aria-label="Cor do post-it">
+          {(Object.keys(CORES) as CorPostIt[]).map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={cor === c}
+              aria-label={CORES[c].nome}
+              title={CORES[c].nome}
+              onClick={() => setCor(c)}
+              className={`w-7 h-7 rounded-full border-2 ${cor === c ? 'border-[#1d1d1b]' : 'border-black/10'}`}
+              style={{ backgroundColor: CORES[c].fundo }}
+            />
+          ))}
+        </div>
+        <div className="flex justify-end gap-2">
           <button
             type="button"
-            onClick={() => setEscrevendo(true)}
-            className="inline-flex items-center gap-1.5 bg-[#1d1d1b] text-white font-bold text-sm px-4 py-2.5 rounded-full min-h-[44px] hover:bg-neutral-800"
+            onClick={() => {
+              setEscrevendo(false);
+              setTexto('');
+            }}
+            className="px-3 py-2 rounded-xl text-sm text-neutral-700 hover:bg-black/5"
           >
-            <Plus className="w-4 h-4" /> Novo post-it
+            Cancelar
           </button>
-        )}
-      </div>
+          <button
+            type="submit"
+            disabled={salvando || !texto.trim()}
+            className="px-4 py-2 rounded-xl bg-[#1d1d1b] text-white text-sm font-bold disabled:opacity-50"
+          >
+            {salvando ? 'Colando...' : 'Colar'}
+          </button>
+        </div>
+      </form>
+    </li>
+  );
 
-      {escrevendo && (
-        <form
-          onSubmit={publicar}
-          className="max-w-md p-4 rounded-sm shadow-lg space-y-3"
-          style={{ backgroundColor: CORES[cor].fundo }}
-        >
-          <textarea
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            rows={4}
-            maxLength={600}
-            autoFocus
-            placeholder="Escreva a atualização para a equipe..."
-            aria-label="Texto da atualização"
-            className="w-full bg-transparent border-0 resize-none text-[15px] leading-snug text-[#1d1d1b] placeholder:text-neutral-500 focus:outline-none"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex gap-1.5" role="group" aria-label="Cor do post-it">
-              {(Object.keys(CORES) as CorPostIt[]).map((c) => (
+  return (
+    <section aria-label="Atualizações">
+      <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6 pt-2">
+        {podeEditar && escrevendo && formulario}
+        {itens.map((a, i) => (
+          <li
+            key={a.id}
+            className={`relative min-h-[160px] p-4 pt-5 rounded-sm shadow-[0_6px_14px_rgba(0,0,0,0.12)] flex flex-col gap-3 ${GIROS[i % GIROS.length]} transition-transform hover:rotate-0`}
+            style={{ backgroundColor: (CORES[a.cor] || CORES.amarelo).fundo }}
+          >
+            <span aria-hidden className="absolute -top-2 left-1/2 -translate-x-1/2 w-16 h-4 bg-white/60 rotate-1 shadow-sm" />
+            <p className="flex-1 whitespace-pre-wrap break-words text-[15px] leading-snug text-[#1d1d1b]">{a.texto}</p>
+            <div className="flex items-end justify-between gap-2 text-[11px] text-neutral-700">
+              <span>
+                {a.autor_nome} · {quando(a.ts)}
+              </span>
+              {podeEditar && (
                 <button
-                  key={c}
                   type="button"
-                  aria-pressed={cor === c}
-                  aria-label={CORES[c].nome}
-                  title={CORES[c].nome}
-                  onClick={() => setCor(c)}
-                  className={`w-8 h-8 rounded-full border-2 ${cor === c ? 'border-[#1d1d1b]' : 'border-black/10'}`}
-                  style={{ backgroundColor: CORES[c].fundo }}
-                />
-              ))}
+                  onClick={() => tirar(a)}
+                  aria-label="Tirar post-it"
+                  title="Tirar post-it"
+                  className="p-1.5 rounded-full hover:bg-black/10"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
             </div>
-            <div className="flex gap-2 ml-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  setEscrevendo(false);
-                  setTexto('');
-                }}
-                className="px-3 py-2 rounded-xl text-sm text-neutral-700 hover:bg-black/5"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={salvando || !texto.trim()}
-                className="px-4 py-2 rounded-xl bg-[#1d1d1b] text-white text-sm font-bold disabled:opacity-50"
-              >
-                {salvando ? 'Colando...' : 'Colar no mural'}
-              </button>
-            </div>
-          </div>
-        </form>
-      )}
-
-      {itens.length === 0 ? (
-        <p className="text-sm text-neutral-500">
-          {podeEditar ? 'Nenhuma atualização ainda. Cole o primeiro post-it.' : 'Nenhuma atualização por enquanto.'}
-        </p>
-      ) : (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6 pt-1">
-          {itens.map((a, i) => (
-            <li
-              key={a.id}
-              className={`relative min-h-[160px] p-4 pt-5 rounded-sm shadow-[0_6px_14px_rgba(0,0,0,0.12)] flex flex-col gap-3 ${GIROS[i % GIROS.length]} transition-transform hover:rotate-0`}
-              style={{ backgroundColor: (CORES[a.cor] || CORES.amarelo).fundo }}
+          </li>
+        ))}
+        {podeEditar && !escrevendo && (
+          <li>
+            <button
+              type="button"
+              onClick={() => setEscrevendo(true)}
+              aria-label="Novo post-it"
+              title="Novo post-it"
+              className="w-full min-h-[160px] h-full rounded-sm border-2 border-dashed border-neutral-300 text-neutral-400 hover:border-neutral-500 hover:text-neutral-600 flex items-center justify-center transition-colors"
             >
-              <span aria-hidden className="absolute -top-2 left-1/2 -translate-x-1/2 w-16 h-4 bg-white/60 rotate-1 shadow-sm" />
-              <p className="flex-1 whitespace-pre-wrap break-words text-[15px] leading-snug text-[#1d1d1b]">{a.texto}</p>
-              <div className="flex items-end justify-between gap-2 text-[11px] text-neutral-700">
-                <span>
-                  {a.autor_nome} · {quando(a.ts)}
-                </span>
-                {podeEditar && (
-                  <button
-                    type="button"
-                    onClick={() => tirar(a)}
-                    aria-label="Tirar post-it"
-                    title="Tirar post-it"
-                    className="p-1.5 rounded-full hover:bg-black/10"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+              <Plus className="w-8 h-8" />
+            </button>
+          </li>
+        )}
+      </ul>
     </section>
   );
 };
