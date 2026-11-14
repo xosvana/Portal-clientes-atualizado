@@ -172,6 +172,16 @@ const AppContent: React.FC = () => {
 
         {currentTab === 'agenda' && role !== 'cliente' && <AgendaView onSelectTask={handleOpenTask} />}
 
+        {(currentTab === 'metas' || currentTab === 'internas') && role !== 'cliente' && (
+          <DashboardView
+            secao={currentTab}
+            onSelectTask={handleOpenTask}
+            onNavigateTab={setCurrentTab}
+            onOpenNewTask={handleOpenNewTask}
+            onOpenNewRequest={handleOpenNewRequest}
+          />
+        )}
+
         {currentTab === 'relatorios' && <RelatoriosView />}
 
         {currentTab === 'feed' && role !== 'cliente' && (

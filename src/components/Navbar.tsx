@@ -22,6 +22,8 @@ import {
   LogOut,
   History,
   CalendarClock,
+  ListTodo,
+  Layers,
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -156,6 +158,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     return [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
       { id: 'agenda', label: 'Agenda', icon: CalendarClock },
+      { id: 'metas', label: 'Metas', icon: ListTodo },
+      { id: 'internas', label: 'Demandas internas', icon: Layers },
       { id: 'feed', label: 'Feed', icon: Rss },
       { id: 'clientes', label: 'Workflow', icon: Users, badge: pendingRequestsCount },
       { id: 'calendario', label: 'Calendário', icon: CalendarIcon },

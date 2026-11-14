@@ -27,6 +27,8 @@ interface DashboardViewProps {
   onNavigateTab: (tab: string) => void;
   onOpenNewTask: () => void;
   onOpenNewRequest: () => void;
+  /** Agência: mostra só uma parte (aba Metas ou Demandas internas). */
+  secao?: 'metas' | 'internas';
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -34,6 +36,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigateTab,
   onOpenNewTask,
   onOpenNewRequest,
+  secao,
 }) => {
   const {
     role,
@@ -211,9 +214,249 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     </div>
   );
 
+  const blocoMetas = (
+          <BlocoRecolhivel
+            id="metas"
+            icone={<ListTodo className="w-4 h-4 text-[#ba327f] shrink-0" />}
+            titulo="Metas"
+            subtitulo={role === 'cliente' ? 'Metas alinhadas com a VIC' : 'Metas e entregáveis de cada cliente'}
+            contador={metasAbertas}
+            acoes={
+              role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={abrirNovaMeta}
+                  title="Nova meta"
+                  className="p-1 rounded-full text-neutral-600 hover:text-black hover:bg-neutral-100"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              )
+            }
+          >
+            <div className="space-y-3">
+              {role !== 'cliente' && visibleClients.length > 1 && (
+                <select
+                  value={metasCliente}
+                  onChange={(e) => setMetasCliente(e.target.value === 'todos' ? 'todos' : Number(e.target.value))}
+                  className="w-full bg-neutral-50 border border-neutral-300 text-neutral-800 rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                  aria-label="Cliente das metas"
+                >
+                  <option value="todos">Todos os clientes</option>
+                  {visibleClients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome_empresa}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {showNewGoalInput && (
+                <form onSubmit={handleAddGoal} className="space-y-2 bg-neutral-50 p-3 rounded-xl border border-neutral-200">
+                  <select
+                    required
+                    value={newGoalCliente}
+                    onChange={(e) => setNewGoalCliente(e.target.value === '' ? '' : Number(e.target.value))}
+                    className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                  >
+                    <option value="">Para qual cliente?</option>
+                    {visibleClients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nome_empresa}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Nova meta..."
+                      value={newGoalText}
+                      onChange={(e) => setNewGoalText(e.target.value)}
+                      className="flex-1 min-w-0 text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newGoalText.trim() || newGoalCliente === ''}
+                      className="bg-[#1d1d1b] text-white px-3 py-1.5 rounded-lg text-xs font-bold uppercase disabled:opacity-40"
+                    >
+                      Salvar
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="space-y-4 max-h-96 overflow-y-auto pr-1">
+                {metasFiltradas.length === 0 ? (
+                  <p className="text-xs text-neutral-400 italic">Nenhuma meta cadastrada.</p>
+                ) : role === 'cliente' ? (
+                  <div className="space-y-2">{metasFiltradas.map(renderMeta)}</div>
+                ) : (
+                  gruposMetas.map((grupo) => (
+                    <div key={grupo.clienteId ?? 'sem'} className="space-y-2">
+                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                        <span className="truncate">{grupo.nome}</span>
+                        <span className="shrink-0">
+                          {grupo.metas.filter((g) => g.feito).length}/{grupo.metas.length}
+                        </span>
+                      </div>
+                      {grupo.metas.map(renderMeta)}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </BlocoRecolhivel>
+  );
+  const blocoInternas = (
+            <BlocoRecolhivel
+              id="internas"
+              icone={<Layers className="w-4 h-4 text-[#0025ff] shrink-0" />}
+              titulo="Demandas Internas"
+              subtitulo="Tarefas operacionais exclusivas da agência"
+              contador={relevantInternal.filter((it) => it.status !== 'concluida').length}
+              acoes={
+                <button
+                  type="button"
+                  onClick={() => setShowNewInternal(!showNewInternal)}
+                  title="Nova demanda interna"
+                  className="p-1 rounded-full text-neutral-600 hover:text-black hover:bg-neutral-100"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              }
+            >
+              <div className="space-y-3">
+                {showNewInternal && (
+                  <form onSubmit={handleAddInternal} className="space-y-2 bg-neutral-50 p-3 rounded-xl border border-neutral-200">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Título da demanda interna..."
+                      value={newInternalTitle}
+                      onChange={(e) => setNewInternalTitle(e.target.value)}
+                      className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                    />
+                    {role === 'admin' && (
+                      <select
+                        required
+                        value={newInternalEquipe}
+                        onChange={(e) => setNewInternalEquipe(e.target.value === '' ? '' : Number(e.target.value))}
+                        className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                        aria-label="Responsável"
+                      >
+                        <option value="">Responsável...</option>
+                        {team.filter((m) => m.ativo !== false).map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.nome}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={newInternalCliente}
+                        onChange={(e) => setNewInternalCliente(e.target.value === '' ? '' : Number(e.target.value))}
+                        className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                        aria-label="Cliente (opcional)"
+                      >
+                        <option value="">Sem cliente</option>
+                        {visibleClients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nome_empresa}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="date"
+                        value={newInternalPrazo}
+                        onChange={(e) => setNewInternalPrazo(e.target.value)}
+                        className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
+                        aria-label="Prazo"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowNewInternal(false)}
+                        className="text-xs text-neutral-500 px-2 py-1"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        className="bg-[#1d1d1b] text-white px-3 py-1 rounded-lg text-xs font-bold uppercase"
+                      >
+                        Criar
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                  {relevantInternal.length === 0 && (
+                    <p className="text-xs text-neutral-400 italic">Nenhuma demanda interna.</p>
+                  )}
+                  {relevantInternal.map((it) => (
+                    <div
+                      key={it.id}
+                      className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs flex flex-col gap-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-neutral-900">{it.titulo}</span>
+                        <select
+                          value={it.status}
+                          onChange={(e) =>
+                            updateInternalTaskStatus(
+                              it.id,
+                              e.target.value as 'pendente' | 'fazendo' | 'concluida'
+                            )
+                          }
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border-0 focus:ring-0 cursor-pointer shrink-0 ${
+                            it.status === 'concluida'
+                              ? 'bg-[#3e8e41] text-white'
+                              : it.status === 'fazendo'
+                              ? 'bg-[#0025ff] text-white'
+                              : 'bg-neutral-300 text-neutral-800'
+                          }`}
+                        >
+                          <option value="pendente">Pendente</option>
+                          <option value="fazendo">Fazendo</option>
+                          <option value="concluida">Concluída</option>
+                        </select>
+                      </div>
+                      {it.descricao && (
+                        <p className="text-[11px] text-neutral-500">{it.descricao}</p>
+                      )}
+                      <span className="text-[10px] text-neutral-400">
+                        {[
+                          role === 'admin' && (team.find((m) => m.id === it.equipe_id)?.nome || 'Sem responsável'),
+                          it.cliente_id && clients.find((c) => c.id === it.cliente_id)?.nome_empresa,
+                          it.prazo && `Prazo: ${formatarData(it.prazo)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </BlocoRecolhivel>
+  );
+
   // Agência (administração e equipe): só o mural de atualizações e a agenda.
   // (função para o TypeScript não estreitar 'role' no resto do componente, que ainda serve ao cliente)
   const ehAgencia = (): boolean => role !== 'cliente';
+  if (ehAgencia() && secao) {
+    return (
+      <div className="space-y-6 pb-12 max-w-4xl">
+        <h1 className="font-display text-4xl sm:text-6xl tracking-tight leading-none uppercase text-[#1d1d1b]">
+          {secao === 'metas' ? 'Metas' : 'Demandas internas'}
+        </h1>
+        {secao === 'metas' ? blocoMetas : blocoInternas}
+      </div>
+    );
+  }
   if (ehAgencia()) {
     return (
       <div className="space-y-10 pb-12">
@@ -618,234 +861,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Right Column: Metas / Checklist & Demandas Internas */}
         <div className="space-y-6">
           {/* Metas por cliente */}
-          <BlocoRecolhivel
-            id="metas"
-            icone={<ListTodo className="w-4 h-4 text-[#ba327f] shrink-0" />}
-            titulo="Metas"
-            subtitulo={role === 'cliente' ? 'Metas alinhadas com a VIC' : 'Metas e entregáveis de cada cliente'}
-            contador={metasAbertas}
-            acoes={
-              role === 'admin' && (
-                <button
-                  type="button"
-                  onClick={abrirNovaMeta}
-                  title="Nova meta"
-                  className="p-1 rounded-full text-neutral-600 hover:text-black hover:bg-neutral-100"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              )
-            }
-          >
-            <div className="space-y-3">
-              {role !== 'cliente' && visibleClients.length > 1 && (
-                <select
-                  value={metasCliente}
-                  onChange={(e) => setMetasCliente(e.target.value === 'todos' ? 'todos' : Number(e.target.value))}
-                  className="w-full bg-neutral-50 border border-neutral-300 text-neutral-800 rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                  aria-label="Cliente das metas"
-                >
-                  <option value="todos">Todos os clientes</option>
-                  {visibleClients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome_empresa}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {showNewGoalInput && (
-                <form onSubmit={handleAddGoal} className="space-y-2 bg-neutral-50 p-3 rounded-xl border border-neutral-200">
-                  <select
-                    required
-                    value={newGoalCliente}
-                    onChange={(e) => setNewGoalCliente(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                  >
-                    <option value="">Para qual cliente?</option>
-                    {visibleClients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nome_empresa}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Nova meta..."
-                      value={newGoalText}
-                      onChange={(e) => setNewGoalText(e.target.value)}
-                      className="flex-1 min-w-0 text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!newGoalText.trim() || newGoalCliente === ''}
-                      className="bg-[#1d1d1b] text-white px-3 py-1.5 rounded-lg text-xs font-bold uppercase disabled:opacity-40"
-                    >
-                      Salvar
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              <div className="space-y-4 max-h-96 overflow-y-auto pr-1">
-                {metasFiltradas.length === 0 ? (
-                  <p className="text-xs text-neutral-400 italic">Nenhuma meta cadastrada.</p>
-                ) : role === 'cliente' ? (
-                  <div className="space-y-2">{metasFiltradas.map(renderMeta)}</div>
-                ) : (
-                  gruposMetas.map((grupo) => (
-                    <div key={grupo.clienteId ?? 'sem'} className="space-y-2">
-                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                        <span className="truncate">{grupo.nome}</span>
-                        <span className="shrink-0">
-                          {grupo.metas.filter((g) => g.feito).length}/{grupo.metas.length}
-                        </span>
-                      </div>
-                      {grupo.metas.map(renderMeta)}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </BlocoRecolhivel>
+          {blocoMetas}
 
           {/* Demandas Internas (Admin & Equipe only) */}
           {role !== 'cliente' && (
-            <BlocoRecolhivel
-              id="internas"
-              icone={<Layers className="w-4 h-4 text-[#0025ff] shrink-0" />}
-              titulo="Demandas Internas"
-              subtitulo="Tarefas operacionais exclusivas da agência"
-              contador={relevantInternal.filter((it) => it.status !== 'concluida').length}
-              acoes={
-                <button
-                  type="button"
-                  onClick={() => setShowNewInternal(!showNewInternal)}
-                  title="Nova demanda interna"
-                  className="p-1 rounded-full text-neutral-600 hover:text-black hover:bg-neutral-100"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              }
-            >
-              <div className="space-y-3">
-                {showNewInternal && (
-                  <form onSubmit={handleAddInternal} className="space-y-2 bg-neutral-50 p-3 rounded-xl border border-neutral-200">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Título da demanda interna..."
-                      value={newInternalTitle}
-                      onChange={(e) => setNewInternalTitle(e.target.value)}
-                      className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                    />
-                    {role === 'admin' && (
-                      <select
-                        required
-                        value={newInternalEquipe}
-                        onChange={(e) => setNewInternalEquipe(e.target.value === '' ? '' : Number(e.target.value))}
-                        className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                        aria-label="Responsável"
-                      >
-                        <option value="">Responsável...</option>
-                        {team.filter((m) => m.ativo !== false).map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.nome}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    <div className="grid grid-cols-2 gap-2">
-                      <select
-                        value={newInternalCliente}
-                        onChange={(e) => setNewInternalCliente(e.target.value === '' ? '' : Number(e.target.value))}
-                        className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                        aria-label="Cliente (opcional)"
-                      >
-                        <option value="">Sem cliente</option>
-                        {visibleClients.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.nome_empresa}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="date"
-                        value={newInternalPrazo}
-                        onChange={(e) => setNewInternalPrazo(e.target.value)}
-                        className="w-full text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
-                        aria-label="Prazo"
-                      />
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowNewInternal(false)}
-                        className="text-xs text-neutral-500 px-2 py-1"
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="submit"
-                        className="bg-[#1d1d1b] text-white px-3 py-1 rounded-lg text-xs font-bold uppercase"
-                      >
-                        Criar
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-                  {relevantInternal.length === 0 && (
-                    <p className="text-xs text-neutral-400 italic">Nenhuma demanda interna.</p>
-                  )}
-                  {relevantInternal.map((it) => (
-                    <div
-                      key={it.id}
-                      className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs flex flex-col gap-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-neutral-900">{it.titulo}</span>
-                        <select
-                          value={it.status}
-                          onChange={(e) =>
-                            updateInternalTaskStatus(
-                              it.id,
-                              e.target.value as 'pendente' | 'fazendo' | 'concluida'
-                            )
-                          }
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border-0 focus:ring-0 cursor-pointer shrink-0 ${
-                            it.status === 'concluida'
-                              ? 'bg-[#3e8e41] text-white'
-                              : it.status === 'fazendo'
-                              ? 'bg-[#0025ff] text-white'
-                              : 'bg-neutral-300 text-neutral-800'
-                          }`}
-                        >
-                          <option value="pendente">Pendente</option>
-                          <option value="fazendo">Fazendo</option>
-                          <option value="concluida">Concluída</option>
-                        </select>
-                      </div>
-                      {it.descricao && (
-                        <p className="text-[11px] text-neutral-500">{it.descricao}</p>
-                      )}
-                      <span className="text-[10px] text-neutral-400">
-                        {[
-                          role === 'admin' && (team.find((m) => m.id === it.equipe_id)?.nome || 'Sem responsável'),
-                          it.cliente_id && clients.find((c) => c.id === it.cliente_id)?.nome_empresa,
-                          it.prazo && `Prazo: ${formatarData(it.prazo)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </BlocoRecolhivel>
+            blocoInternas
           )}
 
           {/* Atividades Recentes & Log de Auditoria */}
