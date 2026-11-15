@@ -1040,7 +1040,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const targetTask = tasks.find((t) => t.id === taskId);
     if (!targetTask) return;
 
-    const nextStatus: TaskStatus = targetTask.status === 'aprovacao_copy' ? 'correcao_copy' : 'correcao_design';
+    // Ajuste em vídeo/captação vai para a correção audiovisual; o resto, para a de design.
+    const ehVideo = targetTask.formato === 'video' || targetTask.formato === 'captacao';
+    const nextStatus: TaskStatus =
+      targetTask.status === 'aprovacao_copy' ? 'correcao_copy' : ehVideo ? 'correcao_audiovisual' : 'correcao_design';
 
     const newComment: TaskComment = {
       id: `c_${crypto.randomUUID()}`,
@@ -1296,6 +1299,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
     }
   };
+
+  // Correção única: vídeos que estavam em "Correção" (design) vão para "Correção Audiovisual".
+  // Roda uma vez (marca em config/migracoes), quando a administração abre o portal.
+  const migrouCorrecaoVideo = React.useRef(false);
+  useEffect(() => {
+    if (currentUser?.role !== 'admin' || migrouCorrecaoVideo.current || rawTasks.length === 0) return;
+    migrouCorrecaoVideo.current = true;
+    (async () => {
+      const ref = doc(db, 'config', 'migracoes');
+      const feito = await getDoc(ref).catch(() => null);
+      if (!feito || feito.data()?.correcao_audiovisual_videos) return;
+      const ids = rawTasks.filter((t) => t.status === 'correcao_design' && (t.formato === 'video' || t.formato === 'captacao')).map((t) => t.id);
+      if (ids.length) await bulkUpdateStatus(ids, 'correcao_audiovisual');
+      await setDoc(ref, { correcao_audiovisual_videos: true }, { merge: true }).catch(() => undefined);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.role, rawTasks.length]);
 
   const bulkMoveDate = async (ids: number[], data: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return;

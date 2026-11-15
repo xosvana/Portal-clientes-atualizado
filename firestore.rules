@@ -122,7 +122,7 @@ service cloud.firestore {
       let after = request.resource.data.status;
       return after == before
         || (before == 'aprovacao_copy' && after in ['design', 'correcao_copy'])
-        || (before == 'aprovacao_final' && after in ['programar', 'correcao_design']);
+        || (before == 'aprovacao_final' && after in ['programar', 'correcao_design', 'correcao_audiovisual']);
     }
 
     // Se mexeu nos comentários: acrescentou exatamente um, público, de um autor permitido.

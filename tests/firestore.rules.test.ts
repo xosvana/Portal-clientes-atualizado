@@ -818,3 +818,12 @@ describe('histórico dentro da demanda', () => {
     );
   });
 });
+
+describe('correção audiovisual', () => {
+  it('cliente pede ajuste num vídeo na aprovação final (vai para correção audiovisual)', async () => {
+    await assertSucceeds(updateDoc(doc(as('u-c1'), 'tasks/102'), { status: 'correcao_audiovisual', status_desde: Date.now() }));
+  });
+  it('cliente não manda direto para correção audiovisual de outra etapa', async () => {
+    await assertFails(updateDoc(doc(as('u-c1'), 'tasks/101'), { status: 'correcao_audiovisual' }));
+  });
+});
