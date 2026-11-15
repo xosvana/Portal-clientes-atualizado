@@ -372,7 +372,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
 
               {/* Cliente | Formato | Data | Status (+ calendários) */}
               <div className={`${caixa} space-y-3`}>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 [&>div]:min-w-0">
                   <div>
                     <label className={rotulo}>Cliente</label>
                     {isAdminRole && isNew ? (
