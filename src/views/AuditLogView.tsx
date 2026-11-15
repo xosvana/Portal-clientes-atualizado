@@ -176,6 +176,13 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId,
           dotColor: 'bg-purple-500',
           label: 'Jornada & Workflow',
         };
+      case 'edicao':
+        return {
+          icon: RefreshCw,
+          color: 'bg-neutral-100 text-neutral-800 border-neutral-300',
+          dotColor: 'bg-neutral-500',
+          label: 'Edição',
+        };
       case 'recado':
         return {
           icon: StickyNote,
@@ -295,6 +302,7 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ preselectedClientId,
               <option value="file_upload">📎 Uploads de Arquivos</option>
               <option value="request_create">📨 Novas Solicitações</option>
               <option value="workflow_change">📍 Onboarding & Workflow</option>
+              <option value="edicao">✏️ Edições de demandas</option>
               <option value="recado">📝 Post-its</option>
               <option value="configuracao">⚙️ Configurações</option>
             </select>

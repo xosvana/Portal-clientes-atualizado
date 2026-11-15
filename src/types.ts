@@ -200,6 +200,7 @@ export type AuditActionType =
   | 'request_create'
   | 'workflow_change'
   | 'comment'
+  | 'edicao' // mudança de data, nome, formato etc. de uma demanda
   | 'recado' // post-its do mural
   | 'configuracao'; // ajustes da agência (ex.: quem faz cada etapa)
 

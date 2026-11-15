@@ -950,7 +950,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
+  // Registro da demanda (vai para a Auditoria e para o histórico dentro da demanda).
+  const registrarNaDemanda = (t: Pick<Task, 'id' | 'nome' | 'cliente_id'>, action: AuditLogEntry['action'], actionLabel: string, description: string) =>
+    logAuditAction({
+      clientId: t.cliente_id,
+      clientName: clients.find((c) => c.id === t.cliente_id)?.nome_empresa,
+      action,
+      actionLabel,
+      description,
+      actorName: activeStaffName,
+      actorRole: role,
+      taskId: t.id,
+      taskName: t.nome,
+    });
+  const ddmmaa = (d?: string) => (d ? formatarData(d) : '—');
+
   const updateTaskDate = async (taskId: number, newDate: string) => {
+    const antesData = rawTasks.find((t) => t.id === taskId);
+    if (antesData && antesData.data !== newDate)
+      registrarNaDemanda(antesData, 'edicao', 'Data alterada', `Data: ${ddmmaa(antesData.data)} → ${ddmmaa(newDate)}`);
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, data: newDate } : t))
     );
@@ -1103,6 +1121,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       handleFirestoreError(err, OperationType.CREATE, 'tasks')
     );
 
+    registrarNaDemanda(newTask, 'task_create', 'Demanda criada', `"${newTask.nome}" criada em ${STATUS_META[newTask.status]?.label || newTask.status}, para ${ddmmaa(newTask.data)}`);
+
     const client = clients.find((c) => c.id === taskData.cliente_id);
     addNotification({
       taskId: newId,
@@ -1144,6 +1164,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     if (!ok) return false;
     if (antes && updates.status && updates.status !== antes.status) avisarMudancaStatus({ ...antes, ...updates }, updates.status);
+    if (antes) {
+      // O que mudou na edição (status já fica registrado à parte).
+      const NOMES: Partial<Record<keyof Task, string>> = {
+        nome: 'nome', data: 'data', formato: 'formato', descricao: 'descrição', conteudo: 'conteúdo', objetivo: 'objetivo', legenda: 'legenda', previsao_entrega: 'previsão de entrega', link_drive: 'link do Drive', slides: 'lâminas', calendarios: 'calendários',
+      };
+      // Vazio, lista vazia e "sem valor" contam como a mesma coisa (não registra edição à toa).
+      const norm = (v: unknown) => JSON.stringify(v === undefined || v === '' || (Array.isArray(v) && v.length === 0) ? null : v);
+      const mudou = (Object.keys(NOMES) as (keyof Task)[]).filter((k) => k in updates && norm(updates[k]) !== norm(antes[k]));
+      if (mudou.length) {
+        const detalhe = mudou
+          .map((k) => (k === 'data' ? `data ${ddmmaa(antes.data)} → ${ddmmaa(updates.data)}` : k === 'nome' ? `nome "${antes.nome}" → "${updates.nome}"` : NOMES[k]))
+          .join(', ');
+        registrarNaDemanda({ ...antes, ...updates }, 'edicao', 'Demanda editada', `Alterou ${detalhe}`);
+      }
+    }
     await atualizarCopiaPublica(taskId, updates);
     return true;
   };
@@ -1252,23 +1287,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Entrar em aprovação avisa o cliente de cada demanda; o resto vira um registro só.
     if (status === 'aprovacao_copy' || status === 'aprovacao_final') {
       alvo.filter((t) => t.status !== status).forEach((t) => avisarMudancaStatus(t, status));
-    } else if (alvo.length) {
-      logAuditAction({
-        clientId: alvo[0].cliente_id,
-        clientName: clients.find((c) => c.id === alvo[0].cliente_id)?.nome_empresa,
-        action: 'status_change',
-        actionLabel: 'Mudança de Status em Lote',
-        description: `${alvo.length} demandas foram para "${STATUS_META[status]?.label || status}": ${alvo.map((t) => t.nome).join(', ').slice(0, 400)}`,
-        actorName: activeStaffName,
-        actorRole: role,
-      });
+    } else {
+      // Um registro por demanda, para aparecer no histórico de cada uma.
+      alvo
+        .filter((t) => t.status !== status)
+        .forEach((t) =>
+          registrarNaDemanda(t, 'status_change', 'Mudança de Status em Lote', `"${t.nome}": ${STATUS_META[t.status]?.label || t.status} → ${STATUS_META[status]?.label || status}`)
+        );
     }
   };
 
   const bulkMoveDate = async (ids: number[], data: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return;
     const alvo = await gravarEmLote(ids, () => ({ data }));
-    for (const t of alvo) await atualizarCopiaPublica(t.id, { data });
+    for (const t of alvo) {
+      if (t.data !== data) registrarNaDemanda(t, 'edicao', 'Data alterada em lote', `Data: ${ddmmaa(t.data)} → ${ddmmaa(data)}`);
+      await atualizarCopiaPublica(t.id, { data });
+    }
   };
 
   const bulkDelete = async (ids: number[]) => {

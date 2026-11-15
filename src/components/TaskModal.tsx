@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { AcoesDemanda } from './AcoesDemanda';
+import { HistoricoDemanda } from './HistoricoDemanda';
 import { Task, TaskFormat, TaskStatus, FORMAT_LABELS, STATUS_META, ORDEM_STATUS, corTexto, NovaDemandaDefaults } from '../types';
 import { FileUploader } from './FileUploader';
 import { CampoMencao, TextoComMencoes, mencoesNoTexto } from './CampoMencao';
@@ -887,6 +888,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                   )}
                 </div>
               )}
+
+              {/* Histórico (só a agência) */}
+              {!isNew && task && role !== 'cliente' && <HistoricoDemanda task={task} className={caixa} />}
 
               {/* Links: linha do Google Drive e link público */}
               {(linkDrive || canEditTaskStatusAndDrive || (isAdminRole && !isNew)) && (

@@ -790,3 +790,31 @@ describe('mural de post-its', () => {
     await assertFails(getDoc(doc(anon(), 'atualizacoes/c1')));
   });
 });
+
+describe('histórico dentro da demanda', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'audit_logs/h1'), { id: 'h1', taskId: 201, clientId: 1, action: 'status_change', actorRole: 'admin', timestamp: '2026-11-15T10:00:00Z' });
+      await setDoc(doc(db, 'audit_logs/h2'), { id: 'h2', taskId: 301, clientId: 2, action: 'edicao', actorRole: 'admin', timestamp: '2026-11-15T10:00:00Z' });
+    });
+  });
+  const historico = (uid: string, taskId: number, clientId: number) =>
+    getDocs(query(collection(as(uid), 'audit_logs'), where('taskId', '==', taskId), where('clientId', '==', clientId)));
+
+  it('equipe lê o histórico das demandas dos clientes dela', async () => {
+    await assertSucceeds(historico('u-equipe', 201, 1));
+  });
+  it('equipe não lê o histórico de cliente que não é dela; cliente não lê histórico', async () => {
+    await assertFails(historico('u-equipe', 301, 2));
+    await assertFails(historico('u-c1', 201, 1));
+  });
+  it('administração lê qualquer histórico', async () => {
+    await assertSucceeds(historico('u-admin', 301, 2));
+  });
+  it('equipe registra edição na demanda de cliente dela', async () => {
+    await assertSucceeds(
+      setDoc(doc(as('u-equipe'), 'audit_logs/novo'), { id: 'novo', taskId: 201, clientId: 1, action: 'edicao', actorRole: 'equipe', timestamp: 'x' })
+    );
+  });
+});
