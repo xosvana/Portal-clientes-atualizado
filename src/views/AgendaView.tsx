@@ -463,34 +463,54 @@ export const AgendaView: React.FC<{
    * a partir de agora, um atrás do outro, sem passar por cima do que é fixo (almoço, pessoal,
    * saúde, Google, horário fixo). Adiantou, tudo sobe; atrasou, tudo desce.
    */
-  const seguirORitmo = async (concluido: AgendaBloco) => {
-    const ini0 = minutos(concluido.inicio);
-    const doDia = blocos.filter((x) => x.data === hoje && x.inicio && !x.feito && x.id !== concluido.id);
-    const andam = doDia.filter((x) => andaComORitmo(x) && minutos(x.inicio) >= ini0).sort((a, b) => minutos(a.inicio) - minutos(b.inicio));
-    if (!andam.length) return;
-    const idsAndam = new Set(andam.map((x) => x.id));
+  const seguirORitmo = (concluido: AgendaBloco) =>
+    gravarHorarios(
+      planejarDia(blocos, hoje, { desde: minutos(concluido.inicio), agora: Math.ceil(agoraMin() / 5) * 5, semId: concluido.id })
+    );
+
+  /**
+   * Organiza os compromissos de cliente de um dia, em ordem, um atrás do outro, sem bater em nada
+   * (nem no que é fixo, nem entre si). Sem "puxar", só empurra para depois o que está batendo;
+   * com "puxar" (acabou de concluir), os que vinham depois recomeçam a partir de agora.
+   */
+  const planejarDia = (
+    lista: AgendaBloco[],
+    dia: string,
+    puxar?: { desde: number; agora: number; semId: string }
+  ): { id: string; inicio: string; fim: string }[] => {
+    const fimDe = (x: { inicio?: string; fim?: string }) => minutos(x.fim) || minutos(x.inicio) + 15;
+    const doDia = lista.filter((x) => x.data === dia && x.inicio && !x.feito && x.id !== puxar?.semId);
+    const andam = doDia.filter(andaComORitmo).sort((a, b) => minutos(a.inicio) - minutos(b.inicio) || a.ts - b.ts);
+    if (!andam.length) return [];
     const fixos = [
-      ...doDia.filter((x) => !idsAndam.has(x.id)).map((x) => ({ ini: minutos(x.inicio), fim: minutos(x.fim) || minutos(x.inicio) + 15 })),
-      ...eventos.filter((e) => e.data === hoje && e.inicio).map((e) => ({ ini: minutos(e.inicio), fim: minutos(e.fim) })),
+      ...doDia.filter((x) => !andaComORitmo(x)).map((x) => ({ ini: minutos(x.inicio), fim: fimDe(x) })),
+      ...eventos.filter((e) => e.data === dia && e.inicio).map((e) => ({ ini: minutos(e.inicio), fim: minutos(e.fim) })),
     ];
-    // Concluiu fora de ordem: os seguintes não passam na frente dos que ainda estão pendentes antes dele.
-    const pendentesAntes = doDia.filter((x) => andaComORitmo(x) && minutos(x.inicio) < ini0).map((x) => minutos(x.fim) || minutos(x.inicio) + 15);
-    let cursor = Math.max(Math.ceil(agoraMin() / 5) * 5, ...pendentesAntes);
+    let cursor = 0;
     const mudancas: { id: string; inicio: string; fim: string }[] = [];
     for (const x of andam) {
-      const dur = Math.max(5, (minutos(x.fim) || minutos(x.inicio) + 15) - minutos(x.inicio));
-      let t = cursor;
+      const ini = minutos(x.inicio);
+      const dur = Math.max(5, fimDe(x) - ini);
+      let t = puxar && ini >= puxar.desde ? Math.max(cursor, puxar.agora) : Math.max(cursor, ini);
       for (let tentativa = 0; tentativa < 50; tentativa++) {
         const choque = fixos.find((f) => f.ini < t + dur && f.fim > t);
         if (!choque) break;
         t = choque.fim;
       }
-      if (t + dur > 24 * 60) break;
+      if (t + dur > 24 * 60) {
+        // Não cabe mais no dia: fica onde estava.
+        cursor = Math.max(cursor, ini + dur);
+        continue;
+      }
       cursor = t + dur;
       const inicio = minParaHora(t);
       const fim = minParaHora(t + dur);
       if (inicio !== x.inicio || fim !== x.fim) mudancas.push({ id: x.id, inicio, fim });
     }
+    return mudancas;
+  };
+
+  const gravarHorarios = async (mudancas: { id: string; inicio: string; fim: string }[]) => {
     if (!mudancas.length) return;
     setBlocos((prev) => prev.map((x) => {
       const m = mudancas.find((y) => y.id === x.id);
@@ -505,6 +525,16 @@ export const AgendaView: React.FC<{
       avisarErro('Não foi possível ajustar os horários. Confira a internet e tente de novo.');
     }
   };
+
+  // Compromisso de cliente batendo com outro (de hoje até 60 dias): empurra para o primeiro horário livre depois.
+  useEffect(() => {
+    if (carregando || !meuUid) return;
+    const ate = somarDias(hoje, 60);
+    const dias = Array.from(new Set(blocos.filter((b) => b.data >= hoje && b.data <= ate).map((b) => b.data)));
+    const mudancas = dias.flatMap((d) => planejarDia(blocos, d));
+    if (mudancas.length) gravarHorarios(mudancas);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocos, eventos, carregando, hoje, meuUid]);
 
   const [modal, setModal] = useState<{ bloco?: AgendaBloco; defaults?: FormDefaults } | null>(null);
   const novoBloco = (defaults?: Partial<FormDefaults>) => setModal({ defaults: { data: diaSel, ...defaults } });
