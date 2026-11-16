@@ -191,7 +191,9 @@ export const AgendaView: React.FC<{
   /** Dentro do Dashboard: abre no dia, sem as configurações (que ficam na aba Agenda). */
   embutida?: boolean;
   onAbrirCompleta?: () => void;
-}> = ({ onSelectTask, embutida = false, onAbrirCompleta }) => {
+  /** Compromisso ligado a uma demanda interna da agência: clicar abre a demanda. */
+  onAbrirInterna?: (id: number) => void;
+}> = ({ onSelectTask, embutida = false, onAbrirCompleta, onAbrirInterna }) => {
   const { currentUser, role, clients, visibleTasks, internalTasks, updateInternalTaskStatus, activeStaffName, team, usuarios, logAuditAction } = useApp();
   const meuUid = currentUser?.id || '';
 
@@ -431,6 +433,21 @@ export const AgendaView: React.FC<{
       console.error(err);
       avisarErro('Não foi possível marcar na agenda. Confira a internet e tente de novo.');
     }
+  };
+
+  // Concluir pela bolinha: o cartão sai deslizando e só então vai para "Arquivadas" (a próxima sobe).
+  const [saindo, setSaindo] = useState<string | null>(null);
+  const [verArquivadas, setVerArquivadas] = useState(false);
+  const concluirPelaBolinha = (b: AgendaBloco) => {
+    if (b.feito) {
+      alternarFeito(b);
+      return;
+    }
+    setSaindo(b.id);
+    window.setTimeout(() => {
+      alternarFeito(b);
+      setSaindo(null);
+    }, 260);
   };
 
   const [modal, setModal] = useState<{ bloco?: AgendaBloco; defaults?: FormDefaults } | null>(null);
@@ -776,6 +793,9 @@ export const AgendaView: React.FC<{
       (i): i is Extract<Item, { tipo: 'bloco' }> => i.tipo === 'bloco' && i.b.categoria !== 'pausa' && i.b.categoria !== 'folga'
     );
     const feitas = blocosTarefa.filter((i) => i.b.feito).length;
+    const ativos = itens.filter((i) => !(i.tipo === 'bloco' && i.b.feito));
+    const arquivadas = blocosTarefa.filter((i) => i.b.feito);
+    const chaveItem = (it: Item) => (it.tipo === 'bloco' ? it.b.id : it.tipo === 'google' ? `g-${it.ev.id}` : `d-${it.enc.task.id}-${it.enc.parte}`);
     const temLembretes = !!feriadoNacional(diaSel) || lembretesBlocos(diaSel).length + lembretesGoogle(diaSel).length > 0;
     return (
       <div className="space-y-4" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -835,13 +855,37 @@ export const AgendaView: React.FC<{
               </button>
             </div>
           ) : (
-            <ul className="space-y-2">
-              {itens.map((it) => (
-                <li key={it.tipo === 'bloco' ? it.b.id : it.tipo === 'google' ? `g-${it.ev.id}` : `d-${it.enc.task.id}-${it.enc.parte}`}>
-                  {linhaDia(it)}
-                </li>
-              ))}
-            </ul>
+            <>
+              {ativos.length > 0 ? (
+                <ul className="space-y-2">
+                  {ativos.map((it) => (
+                    <li key={chaveItem(it)}>{linhaDia(it)}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-neutral-500 py-4 text-center">Tudo concluído por hoje :)</p>
+              )}
+              {arquivadas.length > 0 && (
+                <div className="pt-2 border-t border-neutral-200">
+                  <button
+                    type="button"
+                    onClick={() => setVerArquivadas((v) => !v)}
+                    aria-expanded={verArquivadas}
+                    className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-neutral-500 hover:text-[#1d1d1b] py-1"
+                  >
+                    <ChevronRight className={`w-4 h-4 transition-transform ${verArquivadas ? 'rotate-90' : ''}`} />
+                    Arquivadas ({arquivadas.length})
+                  </button>
+                  {verArquivadas && (
+                    <ul className="space-y-2 mt-2">
+                      {arquivadas.map((it) => (
+                        <li key={chaveItem(it)}>{linhaDia(it)}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -936,21 +980,24 @@ export const AgendaView: React.FC<{
     const parada = b.categoria === 'pausa' || b.categoria === 'folga';
     const dur = duracaoBloco(b);
     const cli = b.categoria === 'cliente' ? nomeCliente(b.cliente_id) : undefined;
+    // Só a bolinha conclui. Clicar no cartão abre a demanda da agência ligada a ele (se houver).
+    const abreDemanda = b.interna_id != null && !!onAbrirInterna;
     return (
       <div
-        role={parada ? undefined : 'button'}
-        tabIndex={parada ? undefined : 0}
-        aria-pressed={parada ? undefined : b.feito}
-        onClick={() => alternarFeito(b)}
+        role={abreDemanda ? 'button' : undefined}
+        tabIndex={abreDemanda ? 0 : undefined}
+        onClick={abreDemanda ? () => onAbrirInterna!(b.interna_id!) : undefined}
         onKeyDown={(e) => {
-          if (!parada && (e.key === 'Enter' || e.key === ' ')) {
+          if (abreDemanda && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault();
-            alternarFeito(b);
+            onAbrirInterna!(b.interna_id!);
           }
         }}
         className={`grid grid-cols-[58px_1fr_auto] items-center gap-3 rounded-2xl px-3.5 py-3 border-2 ${corDoBloco(b)} ${
           b.destaque ? 'border-current' : 'border-transparent'
-        } ${parada ? 'min-h-[48px]' : 'min-h-[64px] cursor-pointer'} ${b.feito ? 'opacity-45' : ''} transition-opacity`}
+        } ${parada ? 'min-h-[48px]' : 'min-h-[64px]'} ${abreDemanda ? 'cursor-pointer' : ''} ${b.feito ? 'opacity-45' : ''} ${
+          saindo === b.id ? 'opacity-0 -translate-x-6' : ''
+        } transition-all duration-200`}
       >
         {colunaHora(it.ini, it.fim)}
         <div className="min-w-0">
@@ -976,9 +1023,25 @@ export const AgendaView: React.FC<{
             <Pencil className="w-4 h-4" />
           </button>
           {!parada && (
-            <span aria-hidden="true" className={`w-7 h-7 rounded-full border-2 border-current grid place-items-center ${b.feito ? 'bg-current' : 'opacity-50'}`}>
-              {b.feito && <Check className="w-4 h-4 text-white" strokeWidth={3} />}
-            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                concluirPelaBolinha(b);
+              }}
+              aria-pressed={b.feito || saindo === b.id}
+              aria-label={b.feito ? `Desfazer: ${b.titulo}` : `Concluir: ${b.titulo}`}
+              title={b.feito ? 'Voltar para a agenda' : 'Concluir'}
+              className="p-1 -m-1 rounded-full hover:bg-black/5"
+            >
+              <span
+                className={`w-7 h-7 rounded-full border-2 border-current grid place-items-center transition-opacity ${
+                  b.feito || saindo === b.id ? 'bg-current' : 'opacity-50 hover:opacity-100'
+                }`}
+              >
+                {(b.feito || saindo === b.id) && <Check className="w-4 h-4 text-white" strokeWidth={3} />}
+              </span>
+            </button>
           )}
         </div>
       </div>
@@ -1275,7 +1338,7 @@ export const AgendaView: React.FC<{
   };
 
   return (
-    <div className="space-y-5 pb-12">
+    <div className={`space-y-5 pb-12 ${visao === 'dia' ? 'w-full max-w-3xl mx-auto' : ''}`}>
       {embutida ? cabecalhoLeve : cabecalho}
       {visao === 'dia' ? visaoDia() : visao === 'semana' ? visaoSemana() : visaoMes()}
       {visao === 'semana' && (

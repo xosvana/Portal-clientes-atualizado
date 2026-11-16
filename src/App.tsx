@@ -225,7 +225,7 @@ const AppContent: React.FC = () => {
           />
         )}
 
-        {currentTab === 'agenda' && role !== 'cliente' && <AgendaView onSelectTask={handleOpenTask} />}
+        {currentTab === 'agenda' && role !== 'cliente' && <AgendaView onSelectTask={handleOpenTask} onAbrirInterna={() => setCurrentTab('internas')} />}
 
         {(currentTab === 'metas' || currentTab === 'internas') && role !== 'cliente' && (
           <DashboardView

@@ -467,7 +467,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </h1>
         </header>
         <MuralAtualizacoes />
-        <AgendaView onSelectTask={onSelectTask} embutida onAbrirCompleta={() => onNavigateTab('agenda')} />
+        <AgendaView
+          onSelectTask={onSelectTask}
+          embutida
+          onAbrirCompleta={() => onNavigateTab('agenda')}
+          onAbrirInterna={() => onNavigateTab('internas')}
+        />
       </div>
     );
   }
