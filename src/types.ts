@@ -286,6 +286,8 @@ export interface AgendaBloco {
   tipo?: AgendaTipo;
   quantidade?: number; // "7 stories": mostra o tempo médio de cada peça
   destaque?: boolean;
+  /** Compromisso de cliente que não anda com o ritmo do dia (reunião, captação). */
+  fixo?: boolean;
   feito: boolean;
   interna_id?: number; // demanda interna agendada neste bloco
   criado_por: string;

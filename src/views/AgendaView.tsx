@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import {
   CalendarClock,
   CalendarDays,
@@ -158,7 +158,13 @@ interface FormDefaults {
   titulo?: string;
   cliente_id?: number;
   interna_id?: number;
+  semHorario?: boolean;
 }
+
+/** Compromisso que anda com o ritmo do dia: trabalho de cliente que não foi marcado como horário fixo. */
+const andaComORitmo = (b: AgendaBloco) => b.categoria === 'cliente' && !b.fixo && !!b.inicio;
+/** Lembretes importados às vezes já vêm com "Lembrete:" no nome. */
+const tituloLembrete = (t: string) => t.replace(/^(\s*lembrete\s*:\s*)+/i, '');
 
 /** O que aparece num dia: bloco da agenda, evento do Google ou demanda encaixada pela fila. */
 type Item =
@@ -360,8 +366,9 @@ export const AgendaView: React.FC<{
     () => filaDeDemandas(temResponsaveis ? visibleTasks.filter((t) => demandaEhDe(t, meuUid, responsaveis, team)) : visibleTasks),
     [visibleTasks, temResponsaveis, responsaveis, meuUid, team]
   );
+  // Compromisso concluído libera o tempo dele: a fila pode subir para ali.
   const ocupadoNoDia = (data: string) => [
-    ...blocos.filter((b) => b.data === data && b.inicio).map((b) => ({ ini: minutos(b.inicio), fim: minutos(b.fim) || minutos(b.inicio) + 15 })),
+    ...blocos.filter((b) => b.data === data && b.inicio && !b.feito).map((b) => ({ ini: minutos(b.inicio), fim: minutos(b.fim) || minutos(b.inicio) + 15 })),
     ...eventos.filter((e) => e.data === data && e.inicio).map((e) => ({ ini: minutos(e.inicio), fim: minutos(e.fim) })),
   ];
   const { encaixes, semEspaco } = useMemo(() => {
@@ -446,8 +453,57 @@ export const AgendaView: React.FC<{
     setSaindo(b.id);
     window.setTimeout(() => {
       alternarFeito(b);
+      if (b.data === hoje && b.inicio) seguirORitmo(b);
       setSaindo(null);
     }, 260);
+  };
+
+  /**
+   * Concluiu um compromisso hoje: os próximos de cliente (que não são horário fixo) recomeçam
+   * a partir de agora, um atrás do outro, sem passar por cima do que é fixo (almoço, pessoal,
+   * saúde, Google, horário fixo). Adiantou, tudo sobe; atrasou, tudo desce.
+   */
+  const seguirORitmo = async (concluido: AgendaBloco) => {
+    const ini0 = minutos(concluido.inicio);
+    const doDia = blocos.filter((x) => x.data === hoje && x.inicio && !x.feito && x.id !== concluido.id);
+    const andam = doDia.filter((x) => andaComORitmo(x) && minutos(x.inicio) >= ini0).sort((a, b) => minutos(a.inicio) - minutos(b.inicio));
+    if (!andam.length) return;
+    const idsAndam = new Set(andam.map((x) => x.id));
+    const fixos = [
+      ...doDia.filter((x) => !idsAndam.has(x.id)).map((x) => ({ ini: minutos(x.inicio), fim: minutos(x.fim) || minutos(x.inicio) + 15 })),
+      ...eventos.filter((e) => e.data === hoje && e.inicio).map((e) => ({ ini: minutos(e.inicio), fim: minutos(e.fim) })),
+    ];
+    // Concluiu fora de ordem: os seguintes não passam na frente dos que ainda estão pendentes antes dele.
+    const pendentesAntes = doDia.filter((x) => andaComORitmo(x) && minutos(x.inicio) < ini0).map((x) => minutos(x.fim) || minutos(x.inicio) + 15);
+    let cursor = Math.max(Math.ceil(agoraMin() / 5) * 5, ...pendentesAntes);
+    const mudancas: { id: string; inicio: string; fim: string }[] = [];
+    for (const x of andam) {
+      const dur = Math.max(5, (minutos(x.fim) || minutos(x.inicio) + 15) - minutos(x.inicio));
+      let t = cursor;
+      for (let tentativa = 0; tentativa < 50; tentativa++) {
+        const choque = fixos.find((f) => f.ini < t + dur && f.fim > t);
+        if (!choque) break;
+        t = choque.fim;
+      }
+      if (t + dur > 24 * 60) break;
+      cursor = t + dur;
+      const inicio = minParaHora(t);
+      const fim = minParaHora(t + dur);
+      if (inicio !== x.inicio || fim !== x.fim) mudancas.push({ id: x.id, inicio, fim });
+    }
+    if (!mudancas.length) return;
+    setBlocos((prev) => prev.map((x) => {
+      const m = mudancas.find((y) => y.id === x.id);
+      return m ? { ...x, inicio: m.inicio, fim: m.fim } : x;
+    }));
+    try {
+      const lote = writeBatch(db);
+      mudancas.forEach((m) => lote.update(doc(db, 'agenda', m.id), { inicio: m.inicio, fim: m.fim }));
+      await lote.commit();
+    } catch (err) {
+      console.error(err);
+      avisarErro('Não foi possível ajustar os horários. Confira a internet e tente de novo.');
+    }
   };
 
   const [modal, setModal] = useState<{ bloco?: AgendaBloco; defaults?: FormDefaults } | null>(null);
@@ -751,7 +807,7 @@ export const AgendaView: React.FC<{
       }`}
     >
       <button type="button" onClick={() => alternarFeito(b)} className="text-left">
-        Lembrete: {b.titulo}
+        Lembrete: {tituloLembrete(b.titulo)}
       </button>
       {!compacto && (
         <button type="button" onClick={() => setModal({ bloco: b })} aria-label={`Editar ${b.titulo}`} className="opacity-60 hover:opacity-100">
@@ -796,7 +852,6 @@ export const AgendaView: React.FC<{
     const ativos = itens.filter((i) => !(i.tipo === 'bloco' && i.b.feito));
     const arquivadas = blocosTarefa.filter((i) => i.b.feito);
     const chaveItem = (it: Item) => (it.tipo === 'bloco' ? it.b.id : it.tipo === 'google' ? `g-${it.ev.id}` : `d-${it.enc.task.id}-${it.enc.parte}`);
-    const temLembretes = !!feriadoNacional(diaSel) || lembretesBlocos(diaSel).length + lembretesGoogle(diaSel).length > 0;
     return (
       <div className="space-y-4" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" data-sem-arraste>
@@ -828,13 +883,18 @@ export const AgendaView: React.FC<{
             <h2 className="font-display text-2xl uppercase tracking-tight text-neutral-900">
               {DIAS_LONGOS[dIdx]}, {ddmm(diaSel)}
             </h2>
-            {temLembretes && (
-              <div className="flex flex-wrap gap-1.5">
-                {chipFeriado(diaSel)}
-                {lembretesBlocos(diaSel).map((b) => chipLembrete(b))}
-                {lembretesGoogle(diaSel).map((e) => chipGoogle(e))}
-              </div>
-            )}
+            <div className="flex flex-wrap gap-1.5">
+              {chipFeriado(diaSel)}
+              {lembretesBlocos(diaSel).map((b) => chipLembrete(b))}
+              {lembretesGoogle(diaSel).map((e) => chipGoogle(e))}
+              <button
+                type="button"
+                onClick={() => novoBloco({ semHorario: true })}
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-neutral-300 text-neutral-500 hover:text-[#1d1d1b] hover:border-neutral-500 font-bold text-xs px-3 py-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" /> Lembrete
+              </button>
+            </div>
             {blocosTarefa.length > 0 && (
               <div className="flex items-center gap-3 text-xs text-neutral-500 tabular-nums">
                 <div className="flex-1 h-1.5 rounded-full bg-neutral-200 overflow-hidden">
@@ -1594,7 +1654,8 @@ const BlocoModal: React.FC<{
   const base = bloco || ({} as Partial<AgendaBloco>);
   const [titulo, setTitulo] = useState(base.titulo ?? defaults?.titulo ?? '');
   const [data, setData] = useState(base.data ?? defaults?.data ?? hojeLocal());
-  const [semHorario, setSemHorario] = useState(bloco ? !bloco.inicio : false);
+  const [semHorario, setSemHorario] = useState(bloco ? !bloco.inicio : !!defaults?.semHorario);
+  const [fixo, setFixo] = useState(!!base.fixo);
   const [inicio, setInicio] = useState(base.inicio ?? defaults?.inicio ?? '09:00');
   const [fim, setFim] = useState(base.fim ?? defaults?.fim ?? '10:00');
   const [categoria, setCategoria] = useState<AgendaCategoria>(base.categoria ?? 'cliente');
@@ -1623,6 +1684,7 @@ const BlocoModal: React.FC<{
       tipo: tipo || undefined,
       quantidade: qtd > 1 ? qtd : undefined,
       destaque,
+      fixo: categoria === 'cliente' && !semHorario && fixo ? true : undefined,
       feito: bloco?.feito ?? false,
       interna_id: bloco?.interna_id ?? defaults?.interna_id,
       criado_por: bloco?.criado_por ?? autor,
@@ -1670,14 +1732,16 @@ const BlocoModal: React.FC<{
         className="bg-white rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 w-full max-w-lg shadow-2xl border border-neutral-200 space-y-4 sm:my-auto max-h-[92vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
-          <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">{bloco ? 'Editar compromisso' : 'Compromisso fixo'}</h3>
+          <h3 className="font-display text-xl uppercase tracking-tight text-neutral-900">{bloco ? (semHorario ? 'Editar lembrete' : 'Editar compromisso') : semHorario ? 'Novo lembrete' : 'Novo compromisso'}</h3>
           <button type="button" onClick={onClose} className="text-neutral-400 hover:text-black p-1" aria-label="Fechar">
             <X className="w-5 h-5" />
           </button>
         </div>
         {!bloco && (
           <p className="text-xs text-neutral-500 -mt-1">
-            Compromissos fixos não se mexem, e a fila de demandas se encaixa em volta deles. Exemplos: almoço, médica, Cobrar Bia, captação.
+            {semHorario
+              ? 'Lembrete fica no topo do dia, sem horário.'
+              : 'Trabalho de cliente anda com o seu ritmo: concluiu antes, os próximos sobem; atrasou, descem. Almoço, pessoal, saúde e o que tiver "Horário fixo" não se mexem.'}
           </p>
         )}
 
@@ -1793,6 +1857,12 @@ const BlocoModal: React.FC<{
             <input type="checkbox" checked={destaque} onChange={(e) => setDestaque(e.target.checked)} className="w-4 h-4" />
             Destacar (não pode esquecer)
           </label>
+          {categoria === 'cliente' && !semHorario && (
+            <label className="flex items-center gap-2 text-sm text-neutral-700 pb-2.5">
+              <input type="checkbox" checked={fixo} onChange={(e) => setFixo(e.target.checked)} className="w-4 h-4" />
+              Horário fixo (reunião, captação: não anda com o ritmo)
+            </label>
+          )}
         </div>
 
         {!bloco && (
