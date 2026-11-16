@@ -51,7 +51,7 @@ await signInWithEmailAndPassword(auth, email, cfg.senha);
 for (const c of criados) await setDoc(doc(db, 'desafio_acessos', c.uid), { desafio_id: DESAFIO_ID, nome: c.nome, usuario: c.usuario, criado_em: Date.now() });
 
 writeFileSync(aqui('./acessos.local.txt'),
-  'Área da Feelin — https://desafio-feelinados.web.app/equipe\r\n' +
+  'Área da Feelin — https://desafio-feelinadas.web.app/equipe\r\n' +
   'Estes logins só abrem a Área do desafio (não entram no Portal VIC).\r\n\r\n' +
   criados.map((c) => `${c.nome}\r\n  usuário: ${c.usuario}\r\n  senha:   ${c.senha}\r\n`).join('\r\n'));
 console.log('Criados:', criados.map((c) => c.usuario).join(', '), '— senhas em desafio-instagram/acessos.local.txt');

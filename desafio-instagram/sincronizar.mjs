@@ -1,5 +1,5 @@
 /**
- * Robô do Desafio de engajamento (ex.: Desafio Feelin(ados)): a cada 30 min lê os comentários do
+ * Robô do Desafio de engajamento (ex.: Desafio Feelin(adas)): a cada 30 min lê os comentários do
  * Instagram da marca pela API oficial (token de usuário do sistema do portfólio da agência, ou
  * token do login do Instagram) e grava os pontos
  * "auto" no portal, em desafios/{id}/pontos/c_<id do comentário>. Marcações e compartilhamentos
@@ -45,7 +45,7 @@ const MAX_POR_POST = 3;
 
 // Usado só se o desafio ainda não existir no portal.
 const DESAFIO_PADRAO = {
-  nome: 'Desafio Feelin(ados)',
+  nome: 'Desafio Feelin(adas)',
   cliente_id: 8, // FEELIN no portal
   inicio: Date.parse('2026-11-05T00:00:00-03:00'),
   fim: Date.parse('2026-11-23T23:59:59-03:00'),

@@ -372,7 +372,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // ---------- Desafios de engajamento (ex.: Desafio Feelin(ados)) ----------
+    // ---------- Desafios de engajamento (ex.: Desafio Feelin(adas)) ----------
     // A agência configura o desafio; só o robô do Instagram (conta de administração) grava os
     // pontos, um por comentário. Não há lançamento manual. O placar completo (com pontos) é lido no
     // site do desafio pela agência e pelo próprio cliente (área da Feelin, com o login do portal).

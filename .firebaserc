@@ -5,8 +5,15 @@
   "targets": {
     "portal-vic-brands": {
       "hosting": {
-        "portal": ["portal-vic-brands"],
-        "desafio": ["desafio-feelinados"]
+        "portal": [
+          "portal-vic-brands"
+        ],
+        "desafio": [
+          "desafio-feelinadas"
+        ],
+        "desafio-antigo": [
+          "desafio-feelinados"
+        ]
       }
     }
   }

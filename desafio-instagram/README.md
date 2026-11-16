@@ -2,7 +2,7 @@
 
 `sincronizar.mjs` lê, a cada 30 min, os comentários do Instagram da marca pela API da Meta, grava os pontos em `desafios/{id}/pontos` e publica a ordem dos @ (sem pontos) em `desafios_publicos/{id}`. Só comentários pontuam; não existe lançamento manual (as regras do banco só deixam a administração/robô gravar).
 
-O placar fica fora do Portal VIC, no site **https://desafio-feelinados.web.app** (pasta `desafio-site/`, alvo de hosting `desafio`): página pública com o ranking só de posições e `equipe.html` (Área da Feelin), com o login do portal, com pontos e a arte do story. Publicar: `npx.cmd firebase deploy --only hosting:desafio`. Teste local: simulador + `npx serve desafio-site` e abrir com `?emulador=1`.
+O placar fica fora do Portal VIC, no site **https://desafio-feelinadas.web.app** (pasta `desafio-site/`, alvo de hosting `desafio`): página pública com o ranking só de posições e `equipe.html` (Área da Feelin), com o login do portal, com pontos e a arte do story. Publicar: `npx.cmd firebase deploy --only hosting:desafio`. Teste local: simulador + `npx serve desafio-site` e abrir com `?emulador=1`.
 
 Pontuação: comentário ou resposta feito entre o início e o fim do desafio, com pelo menos 2 palavras (só emoji não vale), no máximo 3 por pessoa em cada post, sem contar as contas em `excluidos`. O peso vem do desafio (`pesos.comentario`, hoje 2).
 

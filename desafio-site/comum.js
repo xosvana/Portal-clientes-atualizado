@@ -1,4 +1,4 @@
-// Partes comuns do site do Desafio Feelin(ados): Firebase, marca e arte do story.
+// Partes comuns do site do Desafio Feelin(adas): Firebase, marca e arte do story.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { initializeFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { getAuth, connectAuthEmulator } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -187,9 +187,9 @@ export function desenharStory(canvas, handles, fim) {
   x.fill(new Path2D(LOGO_D));
   x.restore();
 
-  // Chamada em Bootzy: "olha quem tá / feelin(ado)!"
+  // Chamada em Bootzy: "olha quem tá / feelin(ada)!"
   const a1 = chamada(x, 'olha quem tá', W / 2, 300, 800, CLOUD, -0.02);
-  chamada(x, 'feelin(ado)!', W / 2, 300 + a1 + 26, 960, LIME, -0.05);
+  chamada(x, 'feelin(ada)!', W / 2, 300 + a1 + 26, 960, LIME, -0.05);
 
   // Selo do prêmio.
   x.save();
@@ -275,7 +275,7 @@ export function desenharStory(canvas, handles, fim) {
   // Rodapé.
   x.fillStyle = '#b9a8e0';
   x.font = `500 24px ${FONTE_TEXTO}`;
-  x.fillText(`ranking de ${dia(Date.now())} · completo em desafio-feelinados.web.app`, W / 2, y + 204);
+  x.fillText(`ranking de ${dia(Date.now())} · completo em desafio-feelinadas.web.app`, W / 2, y + 204);
   x.fillStyle = '#8d7cbc';
   x.font = `400 20px ${FONTE_TEXTO}`;
   x.fillText('Ação não patrocinada nem administrada pelo Instagram.', W / 2, y + 238);
