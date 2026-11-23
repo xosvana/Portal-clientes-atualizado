@@ -63,28 +63,60 @@ export function calcula(pontos, excluidos = []) {
 }
 
 // ---------- Arte 9:16 do story: só posição e @, sem pontos ----------
+// Mesmo sistema do site público (colagem Gen Z): fundo roxo com grão, estrelinhas e rabisco,
+// título-adesivo em Bootzy com borda de papel, cartão de papel lilás com o pódio,
+// troféu-adesivo e botão lima. 4 cores, Bootzy + Inter, giros pequenos, sombra "adesivo".
 
 export async function fontesProntas() {
   if (!document.fonts?.load) return;
   await Promise.all([
-    document.fonts.load(`800 40px 'Bricolage Grotesque'`),
     document.fonts.load(`800 40px Inter`),
     document.fonts.load(`700 40px Inter`),
-    document.fonts.load(`600 40px Inter`),
+    document.fonts.load(`italic 600 40px Inter`),
+    document.fonts.load(`500 40px Inter`),
   ]).catch(() => undefined);
 }
 
-// Troféu desenhado (ícone do 1º lugar): copa, alças, haste e base, com brilhinhos.
-function trofeu(x, cx, cy, tam, cor, brilho) {
+const GRAU = Math.PI / 180;
+
+// Sombra "adesivo" do site (0 3px 0 + 0 10px 24px), escalada para o story.
+function comSombra(x, desenha) {
+  x.save();
+  x.shadowColor = 'rgba(10,4,30,0.35)';
+  x.shadowBlur = 48;
+  x.shadowOffsetY = 22;
+  desenha();
+  x.restore();
+  x.save();
+  x.shadowColor = 'rgba(0,0,0,0.18)';
+  x.shadowBlur = 0;
+  x.shadowOffsetY = 7;
+  desenha();
+  x.restore();
+  desenha();
+}
+
+// Estrelinha de 4 pontas (mesmo desenho do site).
+function brilho(x, cx, cy, tam, cor, giro = 0) {
+  const u = tam / 20;
+  x.save();
+  x.translate(cx, cy);
+  x.rotate(giro);
+  x.scale(u, u);
+  x.fillStyle = cor;
+  x.fill(new Path2D('M0-10Q1.2-1.2 10 0Q1.2 1.2 0 10Q-1.2 1.2-10 0Q-1.2-1.2 0-10Z'));
+  x.restore();
+}
+
+// Troféu (mesmo do site): copa e alças lima, estrela roxa na copa.
+function trofeu(x, cx, cy, tam) {
   const u = tam / 100;
   x.save();
   x.translate(cx, cy);
-  x.rotate(0.12);
-  x.fillStyle = cor;
-  x.strokeStyle = cor;
+  x.fillStyle = LIME;
+  x.strokeStyle = LIME;
   x.lineJoin = 'round';
   x.lineCap = 'round';
-  // Alças.
   x.lineWidth = 9 * u;
   x.beginPath();
   x.moveTo(-30 * u, -36 * u);
@@ -92,61 +124,70 @@ function trofeu(x, cx, cy, tam, cor, brilho) {
   x.moveTo(30 * u, -36 * u);
   x.bezierCurveTo(58 * u, -38 * u, 60 * u, -4 * u, 26 * u, 4 * u);
   x.stroke();
-  // Copa.
   x.beginPath();
   x.moveTo(-36 * u, -46 * u);
   x.lineTo(36 * u, -46 * u);
   x.bezierCurveTo(36 * u, 4 * u, 18 * u, 18 * u, 0, 18 * u);
   x.bezierCurveTo(-18 * u, 18 * u, -36 * u, 4 * u, -36 * u, -46 * u);
   x.fill();
-  // Haste e base.
   roundRect(x, -7 * u, 14 * u, 14 * u, 20 * u, 4 * u);
   x.fill();
   roundRect(x, -26 * u, 32 * u, 52 * u, 14 * u, 6 * u);
   x.fill();
-  // Estrela na copa.
-  x.fillStyle = brilho;
-  estrela(x, 0, -18 * u, 13 * u);
-  x.restore();
-  // Brilhinhos em volta.
-  x.fillStyle = cor;
-  estrela(x, cx - 62 * u, cy - 44 * u, 10 * u);
-  estrela(x, cx + 60 * u, cy - 50 * u, 7 * u);
-  estrela(x, cx + 58 * u, cy + 34 * u, 6 * u);
-}
-
-function estrela(x, cx, cy, r) {
+  x.fillStyle = DEEP;
   x.beginPath();
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2 - Math.PI / 2;
-    const rr = k % 2 ? r * 0.38 : r;
-    x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-  }
+  const pts = [[0, -31], [4, -22], [13, -18], [4, -14], [0, -5], [-4, -14], [-13, -18], [-4, -22]];
+  pts.forEach(([a, b], k) => (k ? x.lineTo(a * u, b * u) : x.moveTo(a * u, b * u)));
   x.closePath();
   x.fill();
+  x.restore();
 }
 
-// Desenha uma linha da chamada (vetor da Bootzy) centralizada, com largura e giro dados.
-function chamada(x, linha, cx, topo, largura, cor, giro = 0) {
+// Título-adesivo: contorno grosso cor de papel por baixo, letra por cima (igual ao site).
+// cx = centro horizontal; topo = y de cima; devolve a altura ocupada.
+function adesivo(x, linha, cx, topo, largura, cor, giro) {
   const t = TITULO_STORY[linha];
+  const borda = 20; // px no story
   const s = largura / t.w;
   const alt = t.h * s;
+  const p = new Path2D(t.d);
   x.save();
   x.translate(cx, topo + alt / 2);
   x.rotate(giro);
   x.scale(s, s);
   x.translate(-(t.x1 + t.w / 2), -(t.y1 + t.h / 2));
-  const p = new Path2D(t.d);
-  // Sombra "carimbada" em violeta, deslocada, para dar peso.
-  x.save();
-  x.translate(5 / s * 1.4, 7 / s * 1.4);
-  x.fillStyle = VIOLET;
-  x.fill(p);
-  x.restore();
+  x.lineJoin = 'round';
+  x.lineWidth = (borda * 2) / s;
+  x.strokeStyle = CLOUD;
+  x.fillStyle = CLOUD;
+  comSombra(x, () => {
+    x.stroke(p);
+    x.fill(p);
+  });
   x.fillStyle = cor;
   x.fill(p);
   x.restore();
   return alt;
+}
+
+// Grão de papel/foto por cima de tudo (como o ::after do site).
+function grao(x, W, H) {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 240;
+  const t = tile.getContext('2d');
+  const img = t.createImageData(240, 240);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = Math.random() * 255;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    img.data[i + 3] = 255;
+  }
+  t.putImageData(img, 0, 0);
+  x.save();
+  x.globalAlpha = 0.14;
+  x.globalCompositeOperation = 'overlay';
+  x.fillStyle = x.createPattern(tile, 'repeat');
+  x.fillRect(0, 0, W, H);
+  x.restore();
 }
 
 export function desenharStory(canvas, handles, fim) {
@@ -158,127 +199,228 @@ export function desenharStory(canvas, handles, fim) {
   x.fillStyle = DEEP;
   x.fillRect(0, 0, W, H);
 
-  // Grafismo da marca: elipses giradas (sem rosa).
-  const elipse = (cx, cy, rx, ry, a, cor, contorno = false) => {
-    x.beginPath();
-    x.ellipse(cx, cy, rx, ry, a, 0, Math.PI * 2);
-    if (contorno) {
-      x.strokeStyle = cor;
-      x.lineWidth = 6;
-      x.stroke();
-    } else {
-      x.fillStyle = cor;
-      x.fill();
-    }
-  };
-  elipse(80, 420, 560, 250, -0.6, 'rgba(184,99,250,0.30)');
-  elipse(1040, 1120, 520, 230, -0.6, 'rgba(184,99,250,0.20)');
-  elipse(980, 250, 250, 105, 0.5, LIME, true);
-  elipse(60, 1880, 250, 100, 0.5, LIME, true);
+  // Rabiscos e brilhinhos, sempre nas mesmas 2 cores.
+  brilho(x, 104, 300, 68, LIME, -12 * GRAU);
+  brilho(x, 1000, 560, 40, VIOLET);
+  brilho(x, 960, 250, 50, LIME, 10 * GRAU);
+  brilho(x, 990, 1690, 44, VIOLET, 8 * GRAU);
+  brilho(x, 86, 1640, 34, LIME);
+  x.save();
+  x.translate(64, 742);
+  x.rotate(-8 * GRAU);
+  x.scale(1.9, 1.9);
+  x.strokeStyle = VIOLET;
+  x.lineWidth = 4;
+  x.lineCap = 'round';
+  x.stroke(new Path2D('M3 18C14 4 20 28 31 15S48 4 58 16 76 28 86 12 96 8 97 10'));
+  x.restore();
 
-  // Logo pequeno no topo.
+  // Logo no topo.
   const vb = LOGO_VIEWBOX.split(' ').map(Number);
-  const lw = 190;
+  const lw = 176;
   const s = lw / vb[2];
   x.save();
-  x.translate((W - lw) / 2 - vb[0] * s, 200 - vb[1] * s);
+  x.translate((W - lw) / 2 - vb[0] * s, 176 - vb[1] * s);
   x.scale(s, s);
   x.fillStyle = CLOUD;
   x.fill(new Path2D(LOGO_D));
   x.restore();
 
-  // Chamada em Bootzy: "olha quem tá / feelin(ada)!"
-  const a1 = chamada(x, 'olha quem tá', W / 2, 300, 800, CLOUD, -0.02);
-  chamada(x, 'feelin(ada)!', W / 2, 300 + a1 + 26, 960, LIME, -0.05);
+  // Título-adesivo: "olha quem tá" (violeta, menor, puxado pra esquerda) + "feelin(ada)!" (roxo).
+  const a1 = adesivo(x, 'olha quem tá', W / 2 - 70, 340, 640, VIOLET, -4 * GRAU);
+  adesivo(x, 'feelin(ada)!', W / 2, 340 + a1 + 26, 880, DEEP, -2 * GRAU);
 
-  // Selo do prêmio.
+  // Balão de chat com o prêmio, colado no título.
   x.save();
-  x.translate(W / 2, 800);
-  x.rotate(0.035);
+  x.translate(W / 2 + 170, 760);
+  x.rotate(3 * GRAU);
+  x.font = `800 40px Inter`;
+  const premio = '3 meses de Feelin grátis pra 1ª!';
+  const bw = x.measureText(premio).width + 64;
+  const bh = 86;
   x.fillStyle = CLOUD;
-  roundRect(x, -390, -50, 780, 100, 50);
-  x.fill();
+  comSombra(x, () => {
+    x.beginPath();
+    x.roundRect(-bw / 2, -bh / 2, bw, bh, [44, 44, 44, 14]);
+    x.fill();
+  });
   x.fillStyle = DEEP;
   x.textAlign = 'center';
-  x.font = `800 44px ${FONTE_TITULO}`;
-  x.fillText('3 meses de Feelin grátis pro 1º', 0, 15);
+  x.fillText(premio, 0, 14);
   x.restore();
 
-  // Só o pódio (1º a 3º). Vaga sem ninguém vira convite.
-  const M = 80;
-  const linha = (i, y, h, fundo, corTexto, corPos, fundoPos, tamanho, reservaDireita = 0) => {
-    const nome = handles[i];
-    if (nome) {
-      x.fillStyle = fundo;
-      roundRect(x, M, y, W - 2 * M, h, h / 2);
-      x.fill();
-    } else {
-      x.save();
-      x.setLineDash([14, 12]);
-      x.strokeStyle = 'rgba(240,230,253,0.45)';
-      x.lineWidth = 3;
-      roundRect(x, M + 2, y + 2, W - 2 * M - 4, h - 4, h / 2);
-      x.stroke();
-      x.restore();
-    }
-    const r = h / 2 - 9;
-    x.fillStyle = nome ? fundoPos : 'rgba(240,230,253,0.14)';
-    x.beginPath();
-    x.arc(M + h / 2, y + h / 2, r, 0, Math.PI * 2);
-    x.fill();
-    x.fillStyle = nome ? corPos : CLOUD;
-    x.textAlign = 'center';
-    x.font = `800 ${Math.round(r * 1.05)}px ${FONTE_TITULO}`;
-    x.fillText(String(i + 1), M + h / 2, y + h / 2 + r * 0.37);
-    x.textAlign = 'left';
-    const tx = M + h + 14;
-    if (nome) {
-      // @ comprido: diminui a letra (até 60%) antes de cortar com reticências.
-      const max = W - M - 30 - reservaDireita - tx;
-      let t = tamanho;
-      x.font = `800 ${t}px ${FONTE_TEXTO}`;
-      while (t > tamanho * 0.6 && x.measureText(`@${nome}`).width > max) {
-        t -= 2;
-        x.font = `800 ${t}px ${FONTE_TEXTO}`;
-      }
-      x.fillStyle = corTexto;
-      x.fillText(corta(x, `@${nome}`, max), tx, y + h / 2 + t * 0.36);
-    } else {
-      x.fillStyle = 'rgba(240,230,253,0.8)';
-      x.font = `600 ${Math.round(tamanho * 0.8)}px ${FONTE_TEXTO}`;
-      x.fillText('esse lugar pode ser seu', tx, y + h / 2 + tamanho * 0.29);
-    }
-  };
-  let y = 930;
-  const h1 = 160;
-  linha(0, y, h1, LIME, DEEP, LIME, DEEP, 62, 120);
-  // Prêmio: troféu ao lado do nome do 1º lugar.
-  if (handles[0]) trofeu(x, W - M - 82, y + h1 / 2 + 2, 112, DEEP, LIME);
-  y += h1 + 22;
-  linha(1, y, 124, VIOLET, DEEP, CLOUD, DEEP, 50);
-  y += 124 + 18;
-  linha(2, y, 124, VIOLET, DEEP, CLOUD, DEEP, 50);
-  y += 124;
-
-  // Como participar.
-  y += 70;
+  // Cartão de papel com o pódio (1º a 3º). Vaga sem ninguém vira convite.
+  const cx0 = 76;
+  const cw = W - 2 * cx0;
+  const cy0 = 880;
+  const ch = 600;
+  x.save();
+  x.translate(W / 2, cy0 + ch / 2);
+  x.rotate(-1 * GRAU);
+  x.translate(-W / 2, -(cy0 + ch / 2));
   x.fillStyle = CLOUD;
-  roundRect(x, M - 20, y, W - 2 * (M - 20), 150, 40);
-  x.fill();
+  comSombra(x, () => {
+    x.beginPath();
+    x.roundRect(cx0, cy0, cw, ch, 14);
+    x.fill();
+  });
+
+  const px = cx0 + 40;
+  const pmax = cx0 + cw - 40;
+  const tracejado = (y) => {
+    x.save();
+    x.setLineDash([12, 10]);
+    x.strokeStyle = 'rgba(32,15,70,0.2)';
+    x.lineWidth = 4;
+    x.beginPath();
+    x.moveTo(px, y);
+    x.lineTo(pmax, y);
+    x.stroke();
+    x.restore();
+  };
+  const bolinha = (cx, cy, r, i, vaga, giro) => {
+    x.save();
+    x.translate(cx, cy);
+    x.rotate(giro);
+    x.beginPath();
+    x.arc(0, 0, r, 0, Math.PI * 2);
+    if (vaga) {
+      x.strokeStyle = 'rgba(32,15,70,0.3)';
+      x.lineWidth = 5;
+      x.stroke();
+    } else if (i === 0) {
+      x.fillStyle = LIME;
+      x.fill();
+      x.strokeStyle = DEEP;
+      x.lineWidth = 7;
+      x.beginPath();
+      x.arc(0, 0, r - 3.5, 0, Math.PI * 2);
+      x.stroke();
+    } else {
+      x.fillStyle = VIOLET;
+      x.fill();
+    }
+    x.fillStyle = vaga ? 'rgba(32,15,70,0.45)' : DEEP;
+    x.textAlign = 'center';
+    x.font = `800 ${Math.round(r * 0.86)}px Inter`;
+    x.fillText(`${i + 1}º`, 0, r * 0.31);
+    x.restore();
+  };
+  const nomeAjustado = (txt, tam, max) => {
+    let t = tam;
+    x.font = `800 ${t}px Inter`;
+    while (t > tam * 0.6 && x.measureText(txt).width > max) {
+      t -= 2;
+      x.font = `800 ${t}px Inter`;
+    }
+    return corta(x, txt, max);
+  };
+  const vagaTexto = (tx, y) => {
+    x.fillStyle = 'rgba(32,15,70,0.5)';
+    x.font = `italic 600 38px Inter`;
+    x.textAlign = 'left';
+    x.fillText('esse lugar pode ser seu', tx, y);
+  };
+
+  // 1º: bolinha lima em cima, @ inteiro embaixo com marca-texto lima.
+  let y = cy0 + 40;
+  bolinha(px + 58, y + 58, 58, 0, !handles[0], -4 * GRAU);
+  if (handles[0]) {
+    const nome = nomeAjustado(`@${handles[0]}`, 64, pmax - px - 20);
+    const tw = x.measureText(nome).width;
+    const base = y + 116 + 92;
+    x.fillStyle = LIME;
+    x.save();
+    x.beginPath();
+    x.moveTo(px - 6, base - 46);
+    x.lineTo(px + tw + 14, base - 50);
+    x.lineTo(px + tw + 8, base + 14);
+    x.lineTo(px - 10, base + 12);
+    x.closePath();
+    x.fill();
+    x.restore();
+    x.fillStyle = DEEP;
+    x.textAlign = 'left';
+    x.fillText(nome, px + 4, base);
+  } else {
+    vagaTexto(px + 140, y + 72);
+  }
+  y += 116 + 130;
+  tracejado(y);
+
+  // 2º e 3º: bolinha violeta à esquerda, @ ao lado.
+  for (const i of [1, 2]) {
+    const lh = 150;
+    const cy = y + lh / 2;
+    bolinha(px + 50, cy, 50, i, !handles[i], (i === 1 ? 3 : -2) * GRAU);
+    const tx = px + 100 + 30;
+    if (handles[i]) {
+      const nome = nomeAjustado(`@${handles[i]}`, 46, pmax - tx);
+      x.fillStyle = DEEP;
+      x.textAlign = 'left';
+      x.fillText(nome, tx, cy + 16);
+    } else {
+      vagaTexto(tx, cy + 13);
+    }
+    y += lh;
+    if (i === 1) tracejado(y);
+  }
+  x.restore();
+
+  // Troféu-adesivo saindo do canto do papel.
+  if (handles[0]) {
+    x.save();
+    x.translate(cx0 + cw - 30, cy0 + 20);
+    x.rotate(12 * GRAU);
+    comSombra(x, () => {
+      x.beginPath();
+      x.arc(0, 0, 95, 0, Math.PI * 2);
+      x.fillStyle = CLOUD;
+      x.fill();
+    });
+    x.beginPath();
+    x.arc(0, 0, 83, 0, Math.PI * 2);
+    x.fillStyle = DEEP;
+    x.fill();
+    trofeu(x, 0, 6, 100);
+    x.restore();
+  }
+
+  // Chamada final + botão lima (igual ao do site).
   x.textAlign = 'center';
+  x.fillStyle = CLOUD;
+  x.font = `800 46px Inter`;
+  x.fillText('quer entrar nessa lista?', W / 2, 1572);
+  const bw2 = 780;
+  const bh2 = 118;
+  const bx = (W - bw2) / 2;
+  const by = 1606;
+  x.fillStyle = VIOLET;
+  x.beginPath();
+  x.roundRect(bx - 7, by - 7 + 14, bw2 + 14, bh2 + 14, 999);
+  x.fill();
   x.fillStyle = DEEP;
-  x.font = `800 48px ${FONTE_TITULO}`;
-  x.fillText('quer entrar nessa lista?', W / 2, y + 64);
-  x.fillStyle = '#7a2fc4';
-  x.fillText('é só interagir com a gente!', W / 2, y + 120);
+  x.beginPath();
+  x.roundRect(bx - 7, by - 7, bw2 + 14, bh2 + 14, 999);
+  x.fill();
+  x.fillStyle = LIME;
+  x.beginPath();
+  x.roundRect(bx, by, bw2, bh2, 999);
+  x.fill();
+  x.fillStyle = DEEP;
+  x.font = `800 42px Inter`;
+  x.fillText('é só interagir com a gente!', W / 2, by + bh2 / 2 + 15);
 
   // Rodapé.
-  x.fillStyle = '#b9a8e0';
-  x.font = `500 24px ${FONTE_TEXTO}`;
-  x.fillText(`ranking de ${dia(Date.now())} · completo em desafio-feelinadas.web.app`, W / 2, y + 204);
-  x.fillStyle = '#8d7cbc';
-  x.font = `400 20px ${FONTE_TEXTO}`;
-  x.fillText('Ação não patrocinada nem administrada pelo Instagram.', W / 2, y + 238);
+  x.globalAlpha = 0.5;
+  x.fillStyle = CLOUD;
+  x.font = `500 24px Inter`;
+  x.fillText(`ranking de ${dia(Date.now())} · completo em desafio-feelinadas.web.app`, W / 2, 1800);
+  x.font = `500 20px Inter`;
+  x.fillText('Ação não patrocinada nem administrada pelo Instagram.', W / 2, 1836);
+  x.globalAlpha = 1;
+
+  grao(x, W, H);
 }
 
 function roundRect(x, a, b, w, h, r) {
