@@ -452,7 +452,7 @@ function fundoStory(x, W, H) {
   brilho(x, 990, 1690, 44, VIOLET, 8 * GRAU);
   brilho(x, 86, 1640, 34, LIME);
   x.save();
-  x.translate(64, 742);
+  x.translate(44, 1470);
   x.rotate(-8 * GRAU);
   x.scale(1.9, 1.9);
   x.strokeStyle = VIOLET;
@@ -574,99 +574,77 @@ export function desenharCompartilhar(canvas, handle, posicao, fim) {
   canvas.height = H;
   fundoStory(x, W, H);
 
-  const cx0 = 96;
-  const cw = W - 2 * cx0;
-  const papel = (cy0, ch) => {
-    x.fillStyle = CLOUD;
-    comSombra(x, () => {
-      x.beginPath();
-      x.roundRect(cx0, cy0, cw, ch, 14);
-      x.fill();
-    });
-  };
-  const girar = (cy0, ch, ang, desenha) => {
-    x.save();
-    x.translate(W / 2, cy0 + ch / 2);
-    x.rotate(ang);
-    x.translate(-W / 2, -(cy0 + ch / 2));
-    desenha();
-    x.restore();
+  // Sem cartão/caixa: tudo solto no roxo, como adesivos (pedido da usuária).
+  const texto = (t, y, tam, cor = CLOUD, peso = 800) => {
+    x.textAlign = 'center';
+    x.fillStyle = cor;
+    x.font = `${peso} ${tam}px Inter`;
+    x.fillText(t, W / 2, y);
   };
 
   if (posicao) {
     // "tô / feelin(ada)!"
     const a1 = adesivo(x, 'tô', W / 2 - 330, 320, 128, VIOLET, -6 * GRAU);
-    adesivo(x, 'feelin(ada)!', W / 2, 330 + a1 - 4, 900, DEEP, -2 * GRAU);
+    adesivo(x, 'feelin(ada)!', W / 2, 320 + a1 - 4, 900, DEEP, -2 * GRAU);
 
-    // Cartão: "estou em" / 4º / @ grifado / "no desafio feelin(adas)"
-    const cy0 = 700;
-    const ch = 620;
-    girar(cy0, ch, -1 * GRAU, () => {
-      papel(cy0, ch);
-      x.textAlign = 'center';
-      x.fillStyle = DEEP;
-      x.font = `800 54px Inter`;
-      x.fillText('estou em', W / 2, cy0 + 100);
-      // Bolinha grande com a posição.
-      x.save();
-      x.translate(W / 2, cy0 + 250);
-      x.rotate(-4 * GRAU);
+    texto('estou em', 760, 56);
+
+    // Bolinha-adesivo grande com a posição (borda de papel), troféu-adesivo grudado.
+    x.save();
+    x.translate(W / 2 - 30, 950);
+    x.rotate(-5 * GRAU);
+    comSombra(x, () => {
       x.beginPath();
-      x.arc(0, 0, 112, 0, Math.PI * 2);
-      x.fillStyle = posicao <= 3 ? LIME : VIOLET;
+      x.arc(0, 0, 150, 0, Math.PI * 2);
+      x.fillStyle = CLOUD;
       x.fill();
-      x.lineWidth = 9;
-      x.strokeStyle = DEEP;
-      x.beginPath();
-      x.arc(0, 0, 107, 0, Math.PI * 2);
-      x.stroke();
-      x.fillStyle = DEEP;
-      x.font = `800 ${posicao > 9 ? 92 : 110}px Inter`;
-      x.fillText(`${posicao}º`, 0, 38);
-      x.restore();
-      // @ da pessoa, diminuindo se for comprido.
-      let t = 64;
-      x.font = `800 ${t}px Inter`;
-      while (t > 38 && x.measureText(`@${handle}`).width > cw - 120) {
-        t -= 2;
-        x.font = `800 ${t}px Inter`;
-      }
-      grifado(x, corta(x, `@${handle}`, cw - 120), W / 2, cy0 + 470, t);
-      x.fillStyle = DEEP;
-      x.font = `700 44px Inter`;
-      x.fillText('no desafio feelin(adas)', W / 2, cy0 + 562);
     });
-    trofeuAdesivo(x, cx0 + cw - 20, cy0 + 24);
-    balao(x, '3 meses de Feelin grátis pra 1ª', W / 2 - 60, cy0 + ch + 70, -3 * GRAU, 38);
-
+    x.beginPath();
+    x.arc(0, 0, 134, 0, Math.PI * 2);
+    x.fillStyle = posicao <= 3 ? LIME : VIOLET;
+    x.fill();
+    x.fillStyle = DEEP;
     x.textAlign = 'center';
-    x.fillStyle = CLOUD;
-    x.font = `800 44px Inter`;
-    x.fillText('comenta nos posts da @usefeelin', W / 2, 1572);
+    x.font = `800 ${posicao > 9 ? 118 : 140}px Inter`;
+    x.fillText(`${posicao}º`, 0, 50);
+    x.restore();
+    trofeuAdesivo(x, W / 2 + 150, 860);
+
+    // @ da pessoa grifado em lima, diminuindo se for comprido.
+    const max = W - 180;
+    let t = 70;
+    x.font = `800 ${t}px Inter`;
+    while (t > 40 && x.measureText(`@${handle}`).width > max) {
+      t -= 2;
+      x.font = `800 ${t}px Inter`;
+    }
+    grifado(x, corta(x, `@${handle}`, max), W / 2, 1210, t);
+    texto('no desafio feelin(adas)', 1300, 46, CLOUD, 700);
+
+    balao(x, '3 meses de Feelin grátis pra 1ª', W / 2 + 40, 1420, -3 * GRAU, 38);
+
+    texto('comenta nos posts da @usefeelin', 1572, 44);
     botaoLima(x, 'e vem me alcançar!', 1666, W);
   } else {
     // "tô no desafio / feelin(adas)!"
     const a1 = adesivo(x, 'tô no desafio', W / 2 - 60, 330, 700, VIOLET, -4 * GRAU);
     adesivo(x, 'feelin(adas)!', W / 2, 330 + a1 + 20, 920, DEEP, -2 * GRAU);
 
-    const cy0 = 760;
-    const ch = 520;
-    girar(cy0, ch, -1 * GRAU, () => {
-      papel(cy0, ch);
-      x.textAlign = 'center';
-      x.fillStyle = DEEP;
-      x.font = `800 52px Inter`;
-      const ate = fim ? ` até ${dia(fim)}` : '';
-      const linhas = quebra(x, `quem mais interagir com a @usefeelin${ate} leva`, cw - 140);
-      linhas.forEach((l, i) => x.fillText(l, W / 2, cy0 + 120 + i * 70));
-      const base = cy0 + 120 + linhas.length * 70 + 70;
-      grifado(x, '3 meses de Feelin', W / 2, base, 66);
-      grifado(x, 'grátis', W / 2, base + 92, 66);
-    });
-    trofeuAdesivo(x, cx0 + cw - 20, cy0 + 24);
+    x.font = `800 56px Inter`;
+    const ate = fim ? ` até ${dia(fim)}` : '';
+    const linhas = quebra(x, `quem mais interagir com a @usefeelin${ate} leva`, W - 200);
+    linhas.forEach((l, i) => texto(l, 790 + i * 76, 56));
+    const base = 790 + linhas.length * 76 + 90;
+    grifado(x, '3 meses de Feelin', W / 2, base, 76);
+    grifado(x, 'grátis', W / 2, base + 104, 76);
 
-    x.textAlign = 'center';
-    botaoLima(x, 'bora comigo?', 1560, W);
+    x.save();
+    x.translate(W / 2, base + 330);
+    x.scale(1.25, 1.25);
+    trofeuAdesivo(x, 0, 0);
+    x.restore();
+
+    botaoLima(x, 'bora comigo?', 1640, W);
   }
 
   // Rodapé.
