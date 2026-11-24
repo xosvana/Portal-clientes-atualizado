@@ -120,6 +120,13 @@
     .acao a:active { transform: translateY(3px); box-shadow: 0 0 0 3px var(--deep), 0 3px 0 3px var(--violet); }
     .acao svg { width: 22px; height: 22px; }
 
+    /* Aviso de atualização, logo abaixo do papel. */
+    .aviso {
+      display: flex; align-items: center; justify-content: center; gap: 8px; margin: 20px 0 0;
+      color: var(--paper); font: 700 14px var(--texto); text-align: center;
+    }
+    .aviso svg { width: 18px; height: 18px; flex: none; color: var(--lime); }
+
     /* Compartilhar nos stories. */
     .compartilhar {
       display: flex; align-items: center; justify-content: center; gap: 10px; margin: 30px auto 0; transform: rotate(1.5deg);
@@ -188,6 +195,11 @@
       <p id="estado" class="estado">carregando o ranking…</p>
       <button id="mais" class="mais" type="button" hidden>ver mais posições</button>
     </section>
+
+    <p class="aviso">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      o ranking atualiza sozinho de meia em meia hora
+    </p>
 
     <button id="compartilhar" class="compartilhar" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
