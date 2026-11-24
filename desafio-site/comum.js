@@ -4,6 +4,7 @@ import { initializeFirestore, connectFirestoreEmulator } from 'https://www.gstat
 import { getAuth, connectAuthEmulator } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { FIREBASE, FIRESTORE_DB, LOGO_D, LOGO_VIEWBOX } from './base.js';
 import { TITULO_STORY } from './titulo-story.js';
+import { TITULO_COMPARTILHAR } from './titulo-compartilhar.js';
 
 // ?emulador=1 usa o simulador local (teste), nunca o banco real.
 const EMULADOR = new URLSearchParams(location.search).get('emulador') === '1';
@@ -146,7 +147,7 @@ function trofeu(x, cx, cy, tam) {
 // Título-adesivo: contorno grosso cor de papel por baixo, letra por cima (igual ao site).
 // cx = centro horizontal; topo = y de cima; devolve a altura ocupada.
 function adesivo(x, linha, cx, topo, largura, cor, giro) {
-  const t = TITULO_STORY[linha];
+  const t = TITULO_STORY[linha] || TITULO_COMPARTILHAR[linha];
   const borda = 20; // px no story
   const s = largura / t.w;
   const alt = t.h * s;
@@ -437,4 +438,246 @@ function corta(x, t, max) {
   if (x.measureText(t).width <= max) return t;
   while (t.length > 2 && x.measureText(`${t}…`).width > max) t = t.slice(0, -1);
   return `${t}…`;
+}
+
+// ---------- Arte 9:16 "compartilhar nos stories" (página pública, personalizada) ----------
+// posicao = número (1, 2, …) se o @ está no ranking; null se ainda não está.
+
+function fundoStory(x, W, H) {
+  x.fillStyle = DEEP;
+  x.fillRect(0, 0, W, H);
+  brilho(x, 104, 300, 68, LIME, -12 * GRAU);
+  brilho(x, 1000, 560, 40, VIOLET);
+  brilho(x, 960, 250, 50, LIME, 10 * GRAU);
+  brilho(x, 990, 1690, 44, VIOLET, 8 * GRAU);
+  brilho(x, 86, 1640, 34, LIME);
+  x.save();
+  x.translate(64, 742);
+  x.rotate(-8 * GRAU);
+  x.scale(1.9, 1.9);
+  x.strokeStyle = VIOLET;
+  x.lineWidth = 4;
+  x.lineCap = 'round';
+  x.stroke(new Path2D('M3 18C14 4 20 28 31 15S48 4 58 16 76 28 86 12 96 8 97 10'));
+  x.restore();
+  const vb = LOGO_VIEWBOX.split(' ').map(Number);
+  const lw = 176;
+  const s = lw / vb[2];
+  x.save();
+  x.translate((W - lw) / 2 - vb[0] * s, 176 - vb[1] * s);
+  x.scale(s, s);
+  x.fillStyle = CLOUD;
+  x.fill(new Path2D(LOGO_D));
+  x.restore();
+}
+
+// Balão de chat (papel), centrado em (cx, cy).
+function balao(x, texto, cx, cy, giro, tam = 40) {
+  x.save();
+  x.translate(cx, cy);
+  x.rotate(giro);
+  x.font = `800 ${tam}px Inter`;
+  const bw = x.measureText(texto).width + tam * 1.6;
+  const bh = tam * 2.15;
+  x.fillStyle = CLOUD;
+  comSombra(x, () => {
+    x.beginPath();
+    x.roundRect(-bw / 2, -bh / 2, bw, bh, [bh / 2, bh / 2, bh / 2, 14]);
+    x.fill();
+  });
+  x.fillStyle = DEEP;
+  x.textAlign = 'center';
+  x.fillText(texto, 0, tam * 0.36);
+  x.restore();
+}
+
+// Texto com marca-texto lima de ponta torta (igual ao 1º lugar do site).
+function grifado(x, texto, cx, base, tam) {
+  x.font = `800 ${tam}px Inter`;
+  const tw = x.measureText(texto).width;
+  const a = cx - tw / 2;
+  x.fillStyle = LIME;
+  x.beginPath();
+  x.moveTo(a - 12, base - tam * 0.72);
+  x.lineTo(a + tw + 16, base - tam * 0.78);
+  x.lineTo(a + tw + 10, base + tam * 0.22);
+  x.lineTo(a - 16, base + tam * 0.19);
+  x.closePath();
+  x.fill();
+  x.fillStyle = DEEP;
+  x.textAlign = 'center';
+  x.fillText(texto, cx, base);
+}
+
+// Quebra um texto em linhas que caibam em "max".
+function quebra(x, texto, max) {
+  const linhas = [];
+  let atual = '';
+  for (const p of texto.split(' ')) {
+    const t = atual ? `${atual} ${p}` : p;
+    if (x.measureText(t).width > max && atual) {
+      linhas.push(atual);
+      atual = p;
+    } else atual = t;
+  }
+  if (atual) linhas.push(atual);
+  return linhas;
+}
+
+// Botão lima com aro roxo e sombra violeta (igual ao do site).
+function botaoLima(x, texto, cy, W) {
+  x.font = `800 44px Inter`;
+  const bw = Math.max(560, x.measureText(texto).width + 120);
+  const bh = 118;
+  const bx = (W - bw) / 2;
+  const by = cy - bh / 2;
+  x.fillStyle = VIOLET;
+  x.beginPath();
+  x.roundRect(bx - 7, by + 7, bw + 14, bh + 14, 999);
+  x.fill();
+  x.fillStyle = DEEP;
+  x.beginPath();
+  x.roundRect(bx - 7, by - 7, bw + 14, bh + 14, 999);
+  x.fill();
+  x.fillStyle = LIME;
+  x.beginPath();
+  x.roundRect(bx, by, bw, bh, 999);
+  x.fill();
+  x.fillStyle = DEEP;
+  x.textAlign = 'center';
+  x.fillText(texto, W / 2, cy + 16);
+}
+
+function trofeuAdesivo(x, cx, cy) {
+  x.save();
+  x.translate(cx, cy);
+  x.rotate(12 * GRAU);
+  comSombra(x, () => {
+    x.beginPath();
+    x.arc(0, 0, 95, 0, Math.PI * 2);
+    x.fillStyle = CLOUD;
+    x.fill();
+  });
+  x.beginPath();
+  x.arc(0, 0, 83, 0, Math.PI * 2);
+  x.fillStyle = DEEP;
+  x.fill();
+  trofeu(x, 0, 6, 100);
+  x.restore();
+}
+
+export function desenharCompartilhar(canvas, handle, posicao, fim) {
+  const x = canvas.getContext('2d');
+  const W = 1080;
+  const H = 1920;
+  canvas.width = W;
+  canvas.height = H;
+  fundoStory(x, W, H);
+
+  const cx0 = 96;
+  const cw = W - 2 * cx0;
+  const papel = (cy0, ch) => {
+    x.fillStyle = CLOUD;
+    comSombra(x, () => {
+      x.beginPath();
+      x.roundRect(cx0, cy0, cw, ch, 14);
+      x.fill();
+    });
+  };
+  const girar = (cy0, ch, ang, desenha) => {
+    x.save();
+    x.translate(W / 2, cy0 + ch / 2);
+    x.rotate(ang);
+    x.translate(-W / 2, -(cy0 + ch / 2));
+    desenha();
+    x.restore();
+  };
+
+  if (posicao) {
+    // "tô / feelin(ada)!"
+    const a1 = adesivo(x, 'tô', W / 2 - 330, 320, 128, VIOLET, -6 * GRAU);
+    adesivo(x, 'feelin(ada)!', W / 2, 330 + a1 - 4, 900, DEEP, -2 * GRAU);
+
+    // Cartão: "estou em" / 4º / @ grifado / "no desafio feelin(adas)"
+    const cy0 = 700;
+    const ch = 620;
+    girar(cy0, ch, -1 * GRAU, () => {
+      papel(cy0, ch);
+      x.textAlign = 'center';
+      x.fillStyle = DEEP;
+      x.font = `800 54px Inter`;
+      x.fillText('estou em', W / 2, cy0 + 100);
+      // Bolinha grande com a posição.
+      x.save();
+      x.translate(W / 2, cy0 + 250);
+      x.rotate(-4 * GRAU);
+      x.beginPath();
+      x.arc(0, 0, 112, 0, Math.PI * 2);
+      x.fillStyle = posicao <= 3 ? LIME : VIOLET;
+      x.fill();
+      x.lineWidth = 9;
+      x.strokeStyle = DEEP;
+      x.beginPath();
+      x.arc(0, 0, 107, 0, Math.PI * 2);
+      x.stroke();
+      x.fillStyle = DEEP;
+      x.font = `800 ${posicao > 9 ? 92 : 110}px Inter`;
+      x.fillText(`${posicao}º`, 0, 38);
+      x.restore();
+      // @ da pessoa, diminuindo se for comprido.
+      let t = 64;
+      x.font = `800 ${t}px Inter`;
+      while (t > 38 && x.measureText(`@${handle}`).width > cw - 120) {
+        t -= 2;
+        x.font = `800 ${t}px Inter`;
+      }
+      grifado(x, corta(x, `@${handle}`, cw - 120), W / 2, cy0 + 470, t);
+      x.fillStyle = DEEP;
+      x.font = `700 44px Inter`;
+      x.fillText('no desafio feelin(adas)', W / 2, cy0 + 562);
+    });
+    trofeuAdesivo(x, cx0 + cw - 20, cy0 + 24);
+    balao(x, '3 meses de Feelin grátis pra 1ª', W / 2 - 60, cy0 + ch + 70, -3 * GRAU, 38);
+
+    x.textAlign = 'center';
+    x.fillStyle = CLOUD;
+    x.font = `800 44px Inter`;
+    x.fillText('comenta nos posts da @usefeelin', W / 2, 1572);
+    botaoLima(x, 'e vem me alcançar!', 1666, W);
+  } else {
+    // "tô no desafio / feelin(adas)!"
+    const a1 = adesivo(x, 'tô no desafio', W / 2 - 60, 330, 700, VIOLET, -4 * GRAU);
+    adesivo(x, 'feelin(adas)!', W / 2, 330 + a1 + 20, 920, DEEP, -2 * GRAU);
+
+    const cy0 = 760;
+    const ch = 520;
+    girar(cy0, ch, -1 * GRAU, () => {
+      papel(cy0, ch);
+      x.textAlign = 'center';
+      x.fillStyle = DEEP;
+      x.font = `800 52px Inter`;
+      const ate = fim ? ` até ${dia(fim)}` : '';
+      const linhas = quebra(x, `quem mais interagir com a @usefeelin${ate} leva`, cw - 140);
+      linhas.forEach((l, i) => x.fillText(l, W / 2, cy0 + 120 + i * 70));
+      const base = cy0 + 120 + linhas.length * 70 + 70;
+      grifado(x, '3 meses de Feelin', W / 2, base, 66);
+      grifado(x, 'grátis', W / 2, base + 92, 66);
+    });
+    trofeuAdesivo(x, cx0 + cw - 20, cy0 + 24);
+
+    x.textAlign = 'center';
+    botaoLima(x, 'bora comigo?', 1560, W);
+  }
+
+  // Rodapé.
+  x.textAlign = 'center';
+  x.globalAlpha = 0.5;
+  x.fillStyle = CLOUD;
+  x.font = `500 26px Inter`;
+  x.fillText('ranking completo em desafio-feelinadas.web.app', W / 2, 1800);
+  x.font = `500 20px Inter`;
+  x.fillText('Ação não patrocinada nem administrada pelo Instagram.', W / 2, 1836);
+  x.globalAlpha = 1;
+
+  grao(x, W, H);
 }

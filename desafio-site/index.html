@@ -120,6 +120,45 @@
     .acao a:active { transform: translateY(3px); box-shadow: 0 0 0 3px var(--deep), 0 3px 0 3px var(--violet); }
     .acao svg { width: 22px; height: 22px; }
 
+    /* Compartilhar nos stories. */
+    .compartilhar {
+      display: flex; align-items: center; justify-content: center; gap: 10px; margin: 30px auto 0; transform: rotate(1.5deg);
+      border: 0; cursor: pointer; border-radius: 999px; padding: 15px 24px; background: var(--violet); color: var(--deep);
+      font: 800 16px var(--texto); box-shadow: 0 0 0 4px var(--paper), var(--sombra);
+    }
+    .compartilhar svg { width: 20px; height: 20px; }
+    dialog.compart {
+      width: min(440px, calc(100vw - 28px)); max-height: calc(100dvh - 28px); overflow: auto; border: 0; padding: 20px 18px 18px;
+      border-radius: 10px; background: var(--paper); color: var(--deep); font-family: var(--texto); box-shadow: var(--sombra);
+    }
+    dialog.compart::backdrop { background: rgba(20, 8, 46, 0.78); }
+    .compart h2 { margin: 0 44px 12px 0; font: 800 20px/1.2 var(--texto); }
+    .compart .fechar {
+      position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; border: 0; border-radius: 50%;
+      background: var(--deep); color: var(--paper); font: 700 20px var(--texto); cursor: pointer;
+    }
+    .compart form { display: flex; gap: 8px; }
+    .compart input {
+      flex: 1; min-width: 0; height: 50px; border-radius: 12px; border: 2px solid var(--deep); padding: 0 12px;
+      font: 700 16px var(--texto); color: var(--deep); background: #fff;
+    }
+    .compart form button {
+      height: 50px; border: 0; border-radius: 12px; padding: 0 16px; background: var(--deep); color: var(--paper);
+      font: 800 15px var(--texto); cursor: pointer;
+    }
+    .compart .dica { margin: 8px 2px 0; font-size: 13px; opacity: 0.7; }
+    .compart canvas { display: block; width: auto; max-width: 100%; max-height: 52dvh; aspect-ratio: 9 / 16; margin: 14px auto 0; border-radius: 12px; }
+    .compart .botoes { display: grid; gap: 6px; margin-top: 16px; }
+    .compart .enviar {
+      min-height: 54px; border: 0; border-radius: 999px; background: var(--lime); color: var(--deep); cursor: pointer;
+      font: 800 16px var(--texto); box-shadow: 0 0 0 3px var(--deep), 0 5px 0 3px var(--violet);
+    }
+    .compart .baixar {
+      border: 0; background: none; color: var(--deep); font: 700 14px var(--texto); text-decoration: underline;
+      text-decoration-thickness: 2px; text-underline-offset: 4px; padding: 10px; cursor: pointer;
+    }
+    .compart .passo { margin: 6px 2px 0; font-size: 13px; line-height: 1.45; opacity: 0.75; text-align: center; }
+
     @media (prefers-reduced-motion: no-preference) {
       .papel { animation: cai 0.6s cubic-bezier(0.2, 0.9, 0.25, 1.1) both 0.1s; }
       @keyframes cai { from { opacity: 0; transform: translateY(16px) rotate(-3deg); } }
@@ -150,6 +189,30 @@
       <button id="mais" class="mais" type="button" hidden>ver mais posições</button>
     </section>
 
+    <button id="compartilhar" class="compartilhar" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+      compartilhar nos stories
+    </button>
+
+    <dialog id="dlg" class="compart" aria-labelledby="dlg-t">
+      <button class="fechar" type="button" id="fechar" aria-label="Fechar">×</button>
+      <h2 id="dlg-t">qual é o seu @?</h2>
+      <form id="form-arroba">
+        <input id="arroba" list="arrobas" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@seuperfil" aria-label="Seu @ do Instagram" required />
+        <datalist id="arrobas"></datalist>
+        <button type="submit">gerar arte</button>
+      </form>
+      <p class="dica">É o mesmo @ que aparece no ranking.</p>
+      <div id="pronto" hidden>
+        <canvas id="arte" width="1080" height="1920" aria-label="Arte para o story"></canvas>
+        <div class="botoes">
+          <button id="enviar" class="enviar" type="button">compartilhar</button>
+          <button id="baixar" class="baixar" type="button">baixar imagem</button>
+        </div>
+        <p class="passo">No menu que abrir, toque em <b>Instagram</b> e depois em <b>Story</b>. Se preferir, baixe a imagem e poste pelo app.</p>
+      </div>
+    </dialog>
+
     <p class="rodape"><span id="sync"></span>Ação não patrocinada nem administrada pelo Instagram.</p>
   </main>
 
@@ -162,7 +225,7 @@
 
   <script type="module">
     import { doc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-    import { db, DESAFIO_ID, logoSvg, esc, dataHora } from './comum.js';
+    import { db, DESAFIO_ID, logoSvg, esc, dataHora, limpa, desenharCompartilhar } from './comum.js';
     import { TITULO_SITE } from './titulo-site.js';
 
     const $ = (id) => document.getElementById(id);
@@ -186,6 +249,7 @@
 
     let lista = [];
     let mostrar = 20;
+    let fimDesafio = 0;
 
     function desenhar() {
       const itens = [];
@@ -218,12 +282,56 @@
 
     $('mais').addEventListener('click', () => { mostrar += 30; desenhar(); });
 
+    // ---------- Compartilhar nos stories ----------
+    // O arquivo fica pronto antes do toque em "compartilhar": o navigator.share precisa ser
+    // chamado direto no toque (o Safari recusa se houver espera no meio).
+    let arquivo = null;
+    const dlg = $('dlg');
+    $('compartilhar').addEventListener('click', () => { dlg.showModal(); $('arroba').focus(); });
+    $('fechar').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+
+    $('form-arroba').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const h = limpa($('arroba').value).replace(/[^a-z0-9._]/g, '');
+      if (!h) return;
+      const i = lista.indexOf(h);
+      await Promise.all(['800 40px Inter', '700 40px Inter', '500 40px Inter'].map((f) => document.fonts.load(f))).catch(() => undefined);
+      desenharCompartilhar($('arte'), h, i >= 0 ? i + 1 : null, fimDesafio);
+      const blob = await new Promise((r) => $('arte').toBlob(r, 'image/png'));
+      arquivo = new File([blob], 'desafio-feelinadas.png', { type: 'image/png' });
+      $('enviar').hidden = !navigator.canShare?.({ files: [arquivo] });
+      $('pronto').hidden = false;
+      $('arroba').blur();
+      $('pronto').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+
+    function baixar() {
+      if (!arquivo) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(arquivo);
+      a.download = arquivo.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+    $('enviar').addEventListener('click', async () => {
+      if (!arquivo) return;
+      try {
+        await navigator.share({ files: [arquivo] });
+      } catch (err) {
+        if (err?.name !== 'AbortError') baixar();
+      }
+    });
+    $('baixar').addEventListener('click', baixar);
+
     onSnapshot(
       doc(db, 'desafios_publicos', DESAFIO_ID),
       (s) => {
         $('estado').hidden = true;
         const d = s.exists() ? s.data() : {};
         lista = d.ranking || [];
+        fimDesafio = d.fim || 0;
+        $('arrobas').innerHTML = lista.map((h) => `<option value="@${esc(h)}"></option>`).join('');
         $('sync').textContent = d.ultima_sync ? `Atualizado em ${dataHora(d.ultima_sync)}. ` : '';
         desenhar();
       },
