@@ -231,13 +231,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
     e.preventDefault();
     if (!task || (!newCommentText.trim() && comentarioImagens.length === 0)) return;
 
-    const publico = isClientRole ? true : isCommentPublic;
-    // Comentário interno só marca gente da agência (o cliente não o veria).
-    const marcaveis = pessoasMarcaveis(publico ? task.cliente_id : null);
+    // Dá para marcar o cliente sempre; marcando, o comentário fica visível para ele (senão ele não veria).
+    const mencoes = mencoesNoTexto(newCommentText, pessoasMarcaveis(task.cliente_id));
+    const publico = isClientRole || isCommentPublic || mencoes.some((m) => m.tipo === 'cliente');
     const imagens = comentarioImagens;
     setNewCommentText('');
     setComentarioImagens([]);
-    await addComment(task.id, newCommentText, publico, imagens, mencoesNoTexto(newCommentText, marcaveis));
+    await addComment(task.id, newCommentText, publico, imagens, mencoes);
   };
 
   // Várias imagens de uma vez (escolhidas, arrastadas ou coladas); cada uma é comprimida.
@@ -752,7 +752,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                         paraCima
                         placeholder={isClientRole ? 'Escrever um comentário...' : 'Escrever um comentário... (@ para marcar)'}
                         value={newCommentText}
-                        onChange={setNewCommentText}
+                        onChange={(v) => {
+                          setNewCommentText(v);
+                          // Marcou o cliente: o comentário passa a ser visível para ele.
+                          if (!isClientRole && task && mencoesNoTexto(v, pessoasMarcaveis(task.cliente_id)).some((m) => m.tipo === 'cliente')) {
+                            setIsCommentPublic(true);
+                          }
+                        }}
                         onPaste={(e) => {
                           const imgs = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
                           if (imgs.length) {
@@ -760,7 +766,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                             escolherImagensComentario(imgs);
                           }
                         }}
-                        pessoas={task ? pessoasMarcaveis(isClientRole || isCommentPublic ? task.cliente_id : null) : []}
+                        pessoas={task ? pessoasMarcaveis(task.cliente_id) : []}
                         className="w-full text-xs bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#cfd53f]"
                       />
                       <label className="flex items-center px-2.5 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-600 cursor-pointer shrink-0" title="Anexar imagens ao comentário (pode escolher várias)">
@@ -807,7 +813,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task: taskProp, isOpen, on
                     {!isClientRole && (
                       <label className="flex items-center gap-1.5 text-[11px] text-neutral-600 cursor-pointer">
                         <input type="checkbox" checked={isCommentPublic} onChange={(e) => setIsCommentPublic(e.target.checked)} />
-                        Visível para o cliente (sem marcar, é nota interna)
+                        Visível para o cliente (sem marcar, é nota interna; marcar o cliente com @ já deixa visível)
                       </label>
                     )}
                   </form>
