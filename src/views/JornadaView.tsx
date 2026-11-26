@@ -53,6 +53,7 @@ export const JornadaView: React.FC = () => {
     setActiveClientId,
     jornada,
     updateJornadaStatus,
+    updateClientInfo,
     toggleClientLiberado,
     addJornadaFile,
     deleteJornadaFile,
@@ -268,6 +269,8 @@ export const JornadaView: React.FC = () => {
               setIsBriefingModalOpen(true);
             }}
             onAlternarLiberado={toggleClientLiberado}
+            onAlterarCliente={(id, dados) => updateClientInfo(id, dados)}
+            onConcluirEtapa={(stepId) => updateJornadaStatus(stepId, 'concluido')}
           />
         </div>
       )}

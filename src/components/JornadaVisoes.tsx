@@ -14,7 +14,42 @@ interface Props {
   onAbrirJornada: (clientId: number) => void;
   onAbrirBriefing: (clientId: number) => void;
   onAlternarLiberado: (clientId: number) => void;
+  /** Edição direto na lista (só a administração): plano e tipo de briefing. */
+  onAlterarCliente?: (clientId: number, dados: Partial<Pick<Client, 'plano' | 'briefing_tipo'>>) => void;
+  /** Conclui a etapa atual (a próxima entra em andamento). */
+  onConcluirEtapa?: (stepId: number) => void;
 }
+
+const PLANOS: Array<[Client['plano'], string]> = [
+  ['start', 'Start'],
+  ['thunder', 'Thunder'],
+  ['rocket', 'Rocket'],
+  ['branding', 'Branding'],
+  ['personalizado', 'Personalizado'],
+  ['', 'Sem plano'],
+];
+
+/** Select discreto: parece texto, mostra a seta ao passar o mouse; não abre a jornada ao clicar. */
+const SelectInline: React.FC<{
+  value: string;
+  opcoes: Array<[string, string]>;
+  onChange: (v: string) => void;
+  rotulo: string;
+}> = ({ value, opcoes, onChange, rotulo }) => (
+  <select
+    value={value}
+    aria-label={rotulo}
+    onClick={(e) => e.stopPropagation()}
+    onChange={(e) => onChange(e.target.value)}
+    className="bg-transparent text-neutral-700 rounded-lg -ml-2 pl-2 pr-6 py-1 border border-transparent hover:border-neutral-300 hover:bg-white focus:border-[#1d1d1b] focus:outline-none cursor-pointer"
+  >
+    {opcoes.map(([v, nome]) => (
+      <option key={v} value={v}>
+        {nome}
+      </option>
+    ))}
+  </select>
+);
 
 const VEZ: Record<ResumoJornada['vez'], { nome: string; chip: string; ordem: number }> = {
   cliente: { nome: 'Com o cliente', chip: 'bg-[#cfd53f] text-[#1d1d1b]', ordem: 0 },
@@ -59,7 +94,17 @@ const ChipPortal: React.FC<{ liberado: boolean }> = ({ liberado }) => (
 );
 
 /** Visão geral da Jornada (agência): lista tipo planilha, kanban por vez e galeria de cards. */
-export const JornadaVisoes: React.FC<Props> = ({ clients, jornada, role, onAbrirJornada, onAbrirBriefing, onAlternarLiberado }) => {
+export const JornadaVisoes: React.FC<Props> = ({
+  clients,
+  jornada,
+  role,
+  onAbrirJornada,
+  onAbrirBriefing,
+  onAlternarLiberado,
+  onAlterarCliente,
+  onConcluirEtapa,
+}) => {
+  const ehAdmin = role === 'admin';
   const [visao, setVisaoState] = useState<Visao>(lerVisao);
   const setVisao = (v: Visao) => {
     setVisaoState(v);
@@ -220,15 +265,79 @@ export const JornadaVisoes: React.FC<Props> = ({ clients, jornada, role, onAbrir
                     <div className="font-bold text-neutral-900">{c.nome_empresa}</div>
                     <div className="text-[11px] text-neutral-400">@{c.usuario}</div>
                   </td>
-                  <td className="px-3 py-3 text-neutral-700">{nomePlano(c.plano)}</td>
-                  <td className="px-3 py-3 text-neutral-700">{nomeBriefing(c)}</td>
+                  <td className="px-3 py-3 text-neutral-700">
+                    {ehAdmin && onAlterarCliente ? (
+                      <SelectInline
+                        rotulo={`Plano de ${c.nome_empresa}`}
+                        value={c.plano || ''}
+                        opcoes={PLANOS as Array<[string, string]>}
+                        onChange={(v) => onAlterarCliente(c.id, { plano: v as Client['plano'] })}
+                      />
+                    ) : (
+                      nomePlano(c.plano)
+                    )}
+                  </td>
+                  <td className="px-3 py-3 text-neutral-700">
+                    {ehAdmin && onAlterarCliente ? (
+                      <SelectInline
+                        rotulo={`Tipo de briefing de ${c.nome_empresa}`}
+                        value={c.briefing_tipo === 'posicionamento' ? 'posicionamento' : 'redes'}
+                        opcoes={[
+                          ['redes', 'Redes'],
+                          ['posicionamento', 'Posicionamento'],
+                        ]}
+                        onChange={(v) => onAlterarCliente(c.id, { briefing_tipo: v as Client['briefing_tipo'] })}
+                      />
+                    ) : (
+                      nomeBriefing(c)
+                    )}
+                  </td>
                   <td className="px-3 py-3">
-                    <ChipPortal liberado={c.liberado} />
+                    {ehAdmin ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const msg = c.liberado
+                            ? `Voltar ${c.nome_empresa} para o onboarding? As outras abas ficam bloqueadas para o cliente.`
+                            : `Liberar todas as abas do portal para ${c.nome_empresa}?`;
+                          if (window.confirm(msg)) onAlternarLiberado(c.id);
+                        }}
+                        title={c.liberado ? 'Clique para voltar ao onboarding' : 'Clique para liberar as abas'}
+                        className="hover:opacity-80"
+                      >
+                        <ChipPortal liberado={c.liberado} />
+                      </button>
+                    ) : (
+                      <ChipPortal liberado={c.liberado} />
+                    )}
                   </td>
                   <td className="px-3 py-3">
                     <ChipVez vez={r.vez} />
                   </td>
-                  <td className="px-3 py-3 text-neutral-700">{r.etapaAtual || '—'}</td>
+                  <td className="px-3 py-3 text-neutral-700">
+                    {r.etapaAtual ? (
+                      <div className="flex items-center gap-2">
+                        <span>{r.etapaAtual}</span>
+                        {onConcluirEtapa && r.etapaAtualId !== undefined && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onConcluirEtapa(r.etapaAtualId!);
+                            }}
+                            title={`Concluir "${r.etapaAtual}" (a próxima etapa entra em andamento)`}
+                            aria-label={`Concluir ${r.etapaAtual}`}
+                            className="shrink-0 w-6 h-6 rounded-full border border-neutral-300 text-neutral-400 hover:bg-[#1d1d1b] hover:border-[#1d1d1b] hover:text-[#cfd53f] flex items-center justify-center transition-colors"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td className="px-3 py-3 w-36">
                     <div className="text-xs font-bold text-neutral-900 mb-1 tabular-nums">
                       {r.onboarding.feitas}/{r.onboarding.total}

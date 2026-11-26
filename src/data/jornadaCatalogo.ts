@@ -63,6 +63,8 @@ export interface ResumoJornada {
   arquivosDocs: number;
   /** Próxima etapa (do plano) ainda não concluída. */
   etapaAtual?: string;
+  /** Documento dessa etapa no banco (para concluí-la direto da lista). */
+  etapaAtualId?: number;
   /** De quem é a vez: briefing pendente → cliente; etapas pendentes → VIC; senão, concluída. */
   vez: 'cliente' | 'vic' | 'concluida';
 }
@@ -90,6 +92,12 @@ export const resumoJornada = (cliente: Client, etapas: JornadaStep[]): ResumoJor
     branding: contar('branding'),
     arquivosDocs: doCliente.filter((s) => s.sessao === 'docs').reduce((n, s) => n + (s.arquivos?.length || 0), 0),
     etapaAtual: pendente?.nome,
+    etapaAtualId: pendente
+      ? (
+          doCliente.find((s) => s.sessao === pendente.sessao && s.passo === pendente.passo && s.status === 'andamento') ||
+          doCliente.find((s) => s.sessao === pendente.sessao && s.passo === pendente.passo)
+        )?.id
+      : undefined,
     vez: briefingPendente ? 'cliente' : pendente ? 'vic' : 'concluida',
   };
 };
