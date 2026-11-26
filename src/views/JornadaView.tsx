@@ -7,6 +7,7 @@ import { JornadaStep, Client, JornadaArquivo } from '../types';
 import { BriefingModal } from '../components/BriefingModal';
 import { ProximoPasso } from '../components/ProximoPasso';
 import { JornadaVisoes } from '../components/JornadaVisoes';
+import { BoasVindasSlides } from '../components/BoasVindasSlides';
 import { FileUploader } from '../components/FileUploader';
 import { NovaSenhaField, ErroCadastro, validarNovoAcesso } from '../components/NovaSenhaField';
 import { BriefingRespostas } from '../components/BriefingRespostas';
@@ -476,26 +477,8 @@ export const JornadaView: React.FC = () => {
                     {/* Step Body */}
                     {isExpanded && (
                       <div className="px-5 pb-5 pt-3 border-t border-neutral-100 space-y-5 text-xs bg-neutral-50/50">
-                        {/* Boas-vindas: o mesmo material para todos os clientes (arquivo em public/boas-vindas.pdf) */}
-                        {step.passo === 'boas_vindas' && (
-                          <a
-                            href="/boas-vindas.pdf"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="flex items-center justify-between gap-4 bg-[#1d1d1b] text-white p-5 rounded-2xl hover:bg-black transition-colors group"
-                          >
-                            <div>
-                              <span className="inline-block px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#cfd53f] text-[#1d1d1b]">
-                                Comece por aqui
-                              </span>
-                              <h4 className="font-display text-xl uppercase tracking-tight mt-2">Material de boas-vindas</h4>
-                              <p className="text-xs text-neutral-400 mt-0.5">Quem somos e como o portal funciona (PDF).</p>
-                            </div>
-                            <span className="shrink-0 flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#cfd53f] text-[#1d1d1b] text-xs font-bold uppercase tracking-wider group-hover:bg-white transition-colors">
-                              Abrir <ExternalLink className="w-3.5 h-3.5" />
-                            </span>
-                          </a>
-                        )}
+                        {/* Boas-vindas: o mesmo material para todos os clientes, dentro da própria página */}
+                        {step.passo === 'boas_vindas' && <BoasVindasSlides />}
 
                         {/* If this is the Briefing Step: render rich briefing form */}
                         {ehPassoBriefing(step.passo) && (
