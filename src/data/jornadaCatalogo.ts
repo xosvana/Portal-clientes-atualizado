@@ -57,6 +57,43 @@ export const etapasDoPlano = (plano?: Client['plano'] | string): EtapaCatalogo[]
 
 const ORDEM_GERAL: string[] = [...ONBOARDING.map((e) => e.passo), ...Object.keys(BRANDING)];
 
+export interface ResumoJornada {
+  onboarding: { feitas: number; total: number };
+  branding: { feitas: number; total: number };
+  arquivosDocs: number;
+  /** Próxima etapa (do plano) ainda não concluída. */
+  etapaAtual?: string;
+  /** De quem é a vez: briefing pendente → cliente; etapas pendentes → VIC; senão, concluída. */
+  vez: 'cliente' | 'vic' | 'concluida';
+}
+
+/**
+ * Resumo da jornada de um cliente pelas etapas do plano. Cada passo conta uma vez, mesmo
+ * que existam cópias duplicadas no banco (concluído se qualquer cópia estiver concluída).
+ */
+export const resumoJornada = (cliente: Client, etapas: JornadaStep[]): ResumoJornada => {
+  const doCliente = etapas.filter((s) => s.cliente_id === cliente.id);
+  const concluido = (sessao: string, passo: string) =>
+    doCliente.some((s) => s.sessao === sessao && s.passo === passo && s.status === 'concluido');
+  const existe = (sessao: string, passo: string) => doCliente.some((s) => s.sessao === sessao && s.passo === passo);
+  const plano = etapasDoPlano(cliente.plano).filter((e) => existe(e.sessao, e.passo));
+  const contar = (sessao: 'onboarding' | 'branding') => {
+    const lista = plano.filter((e) => e.sessao === sessao);
+    return { feitas: lista.filter((e) => concluido(e.sessao, e.passo)).length, total: lista.length };
+  };
+  const pendente = plano.find((e) => !concluido(e.sessao, e.passo));
+  const briefingPendente = plano.some(
+    (e) => (e.passo === 'briefing' || e.passo === 'briefing_basico') && !concluido(e.sessao, e.passo)
+  );
+  return {
+    onboarding: contar('onboarding'),
+    branding: contar('branding'),
+    arquivosDocs: doCliente.filter((s) => s.sessao === 'docs').reduce((n, s) => n + (s.arquivos?.length || 0), 0),
+    etapaAtual: pendente?.nome,
+    vez: briefingPendente ? 'cliente' : pendente ? 'vic' : 'concluida',
+  };
+};
+
 /** Posição da etapa para ordenar: Onboarding, depois Branding, depois Docs (por id). */
 export const ordemEtapa = (s: Pick<JornadaStep, 'sessao' | 'passo' | 'id'>): number => {
   const sessao = s.sessao === 'onboarding' ? 0 : s.sessao === 'branding' ? 1 : 2;

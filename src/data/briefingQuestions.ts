@@ -1059,16 +1059,18 @@ export type PassoBriefing = (typeof PASSOS_BRIEFING)[number];
 export const ehPassoBriefing = (passo?: string): passo is PassoBriefing =>
   passo === 'briefing_basico' || passo === 'briefing';
 
+// Clientes antigos podem ter etapas duplicadas: um briefing conta como enviado se qualquer cópia foi.
+const passoConcluido = (etapas: Array<{ passo: string; status: string }>, passo: PassoBriefing) =>
+  etapas.some((s) => s.passo === passo && s.status === 'concluido');
+
 /** Qual briefing o cliente deve abrir agora: o básico enquanto não enviou, depois o extenso. */
-export const proximoBriefing = (etapas: Array<{ passo: string; status: string }>): PassoBriefing => {
-  const basico = etapas.find((s) => s.passo === 'briefing_basico');
-  return basico && basico.status !== 'concluido' ? 'briefing_basico' : 'briefing';
-};
+export const proximoBriefing = (etapas: Array<{ passo: string; status: string }>): PassoBriefing =>
+  etapas.some((s) => s.passo === 'briefing_basico') && !passoConcluido(etapas, 'briefing_basico') ? 'briefing_basico' : 'briefing';
 
 /** Os briefings existentes do cliente já foram enviados/concluídos? */
 export const briefingsConcluidos = (etapas: Array<{ passo: string; status: string }>): boolean => {
-  const bs = etapas.filter((s) => ehPassoBriefing(s.passo));
-  return bs.length > 0 && bs.every((s) => s.status === 'concluido');
+  const passos = PASSOS_BRIEFING.filter((p) => etapas.some((s) => s.passo === p));
+  return passos.length > 0 && passos.every((p) => passoConcluido(etapas, p));
 };
 
 /** A resposta conta como preenchida? (texto não vazio ou ao menos uma opção marcada) */

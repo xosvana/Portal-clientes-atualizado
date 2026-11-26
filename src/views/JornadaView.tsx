@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { etapasDoPlano } from '../data/jornadaCatalogo';
+import { etapasDoPlano, resumoJornada } from '../data/jornadaCatalogo';
 import { useApp } from '../context/AppContext';
 import { formatarData } from '../utils/datas';
 import { VisualizadorArquivo, ArquivoVisualizavel } from '../components/VisualizadorArquivo';
 import { JornadaStep, Client, JornadaArquivo } from '../types';
 import { BriefingModal } from '../components/BriefingModal';
 import { ProximoPasso } from '../components/ProximoPasso';
+import { JornadaVisoes } from '../components/JornadaVisoes';
 import { FileUploader } from '../components/FileUploader';
 import { NovaSenhaField, ErroCadastro, validarNovoAcesso } from '../components/NovaSenhaField';
 import { BriefingRespostas } from '../components/BriefingRespostas';
@@ -68,8 +69,6 @@ export const JornadaView: React.FC = () => {
   const [activeSessionTab, setActiveSessionTab] = useState<'onboarding' | 'branding' | 'docs'>('onboarding');
   const [expandedStepId, setExpandedStepId] = useState<number | null>(null);
 
-  // Overview filter
-  const [statusFilter, setStatusFilter] = useState<'all' | 'onboarding' | 'liberado'>('all');
 
   // New Client Modal State
   const [isNewClientModalOpen, setIsNewClientModalOpen] = useState(false);
@@ -110,41 +109,8 @@ export const JornadaView: React.FC = () => {
   const brandingSteps = clientSteps.filter((j) => j.sessao === 'branding' && doPlano.has(`branding/${j.passo}`));
   const docsSteps = clientSteps.filter((j) => j.sessao === 'docs');
 
-  // Compute "De quem é a bola"
-  const getBallStatus = (client: Client) => {
-    const cSteps = jornada.filter((j) => j.cliente_id === client.id);
-    if (!briefingsConcluidos(cSteps)) {
-      return {
-        side: 'cliente' as const,
-        label: 'Com o Cliente',
-        desc: 'Aguardando preenchimento do Briefing',
-        colorBg: 'bg-amber-50 text-amber-900 border-amber-200',
-        badgeBg: 'bg-amber-500 text-white',
-      };
-    }
-
-    const unfinishedSteps = cSteps.filter(
-      (s) => s.sessao !== 'docs' && s.status !== 'concluido'
-    );
-    if (unfinishedSteps.length > 0) {
-      const nextStep = unfinishedSteps[0];
-      return {
-        side: 'vic' as const,
-        label: 'Com a VIC Brands',
-        desc: `Cuidando de: ${nextStep.titulo}`,
-        colorBg: 'bg-blue-50 text-blue-900 border-blue-200',
-        badgeBg: 'bg-[#0025ff] text-white',
-      };
-    }
-
-    return {
-      side: 'done' as const,
-      label: 'Jornada Concluída',
-      desc: 'Todas as etapas estratégicas aprovadas',
-      colorBg: 'bg-emerald-50 text-emerald-900 border-emerald-200',
-      badgeBg: 'bg-emerald-600 text-white',
-    };
-  };
+  // De quem é a vez (cliente, VIC ou concluída), contando cada etapa do plano uma vez só.
+  const vezDe = (client: Client) => resumoJornada(client, jornada).vez;
 
   const handleOpenClientDetail = (clientId: number) => {
     setSelectedClientId(clientId);
@@ -220,8 +186,8 @@ export const JornadaView: React.FC = () => {
   // KPI calculations for overview
   const totalOnboarding = clients.filter((c) => !c.liberado).length;
   const totalLiberados = clients.filter((c) => c.liberado).length;
-  const ballClientCount = clients.filter((c) => getBallStatus(c).side === 'cliente').length;
-  const ballVicCount = clients.filter((c) => getBallStatus(c).side === 'vic').length;
+  const ballClientCount = clients.filter((c) => vezDe(c) === 'cliente').length;
+  const ballVicCount = clients.filter((c) => vezDe(c) === 'vic').length;
 
   // Os dados chegam do banco logo após o login; até lá não há cliente para detalhar.
   if (!activeDetailClient && (role === 'cliente' || viewMode === 'detail')) {
@@ -289,219 +255,19 @@ export const JornadaView: React.FC = () => {
             </div>
           </div>
 
-          {/* Filter Bar */}
-          <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-xs flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-                Filtrar Clientes:
-              </span>
-              <div className="flex items-center gap-1 bg-neutral-100 p-1 rounded-xl">
-                <button
-                  onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all ${
-                    statusFilter === 'all'
-                      ? 'bg-[#1d1d1b] text-white shadow-xs'
-                      : 'text-neutral-500 hover:text-neutral-900'
-                  }`}
-                >
-                  Todos ({visibleClients.length})
-                </button>
-                <button
-                  onClick={() => setStatusFilter('onboarding')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all ${
-                    statusFilter === 'onboarding'
-                      ? 'bg-[#ba327f] text-white shadow-xs'
-                      : 'text-neutral-500 hover:text-neutral-900'
-                  }`}
-                >
-                  Em Onboarding ({totalOnboarding})
-                </button>
-                <button
-                  onClick={() => setStatusFilter('liberado')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all ${
-                    statusFilter === 'liberado'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-neutral-500 hover:text-neutral-900'
-                  }`}
-                >
-                  Liberados ({totalLiberados})
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Client Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6">
-            {visibleClients
-              .filter((c) => {
-                if (statusFilter === 'onboarding') return !c.liberado;
-                if (statusFilter === 'liberado') return c.liberado;
-                return true;
-              })
-              .map((client) => {
-                const cSteps = jornada.filter((j) => j.cliente_id === client.id);
-                const cOnboarding = cSteps.filter((j) => j.sessao === 'onboarding');
-                const cBranding = cSteps.filter((j) => j.sessao === 'branding');
-                const cDocs = cSteps.filter((j) => j.sessao === 'docs');
-
-                const onboardingDone = cOnboarding.filter((j) => j.status === 'concluido').length;
-                const brandingDone = cBranding.filter((j) => j.status === 'concluido').length;
-                const docsCount = cDocs.reduce((acc, curr) => acc + curr.arquivos.length, 0);
-
-                const ball = getBallStatus(client);
-
-                return (
-                  <div
-                    key={client.id}
-                    className="bg-white p-6 rounded-3xl border border-neutral-200 shadow-sm space-y-5 hover:border-neutral-300 transition-all flex flex-col justify-between"
-                  >
-                    <div className="space-y-4">
-                      {/* Top Header of Card */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-neutral-400">@{client.usuario}</span>
-                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-100 text-neutral-800">
-                              {client.plano ? `Plano ${client.plano}` : 'Sem plano'}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold text-neutral-500 bg-neutral-50">
-                              Briefing: {client.briefing_tipo === 'posicionamento' ? 'Posicionamento' : 'Redes'}
-                            </span>
-                          </div>
-                          <h2 className="text-xl font-display text-neutral-900 tracking-tight mt-1">
-                            {client.nome_empresa}
-                          </h2>
-                        </div>
-
-                        {/* Status Tag */}
-                        {!client.liberado ? (
-                          <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#ba327f] text-white shrink-0 shadow-xs">
-                            Em Onboarding
-                          </span>
-                        ) : (
-                          <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 shrink-0">
-                            Liberado no Portal
-                          </span>
-                        )}
-                      </div>
-
-                      {/* De quem é a bola */}
-                      <div className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-2 ${ball.colorBg}`}>
-                        <div className="flex items-center gap-2">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${ball.badgeBg}`}>
-                            {ball.label}
-                          </span>
-                          <span className="font-semibold">{ball.desc}</span>
-                        </div>
-                      </div>
-
-                      {/* 3 Sessões Progress */}
-                      <div className="grid grid-cols-3 gap-2.5 pt-2">
-                        {/* 1. Onboarding */}
-                        <div className="p-3 bg-neutral-50 rounded-2xl border border-neutral-100">
-                          <span className="text-[10px] font-bold uppercase text-neutral-400 block mb-1">
-                            1. Onboarding
-                          </span>
-                          <div className="text-sm font-bold text-neutral-900">
-                            {onboardingDone} / {cOnboarding.length || 7}
-                          </div>
-                          <div className="w-full h-1.5 bg-neutral-200 rounded-full mt-1.5 overflow-hidden">
-                            <div
-                              className="h-full bg-[#cfd53f] rounded-full"
-                              style={{
-                                width: `${cOnboarding.length ? (onboardingDone / cOnboarding.length) * 100 : 0}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-
-                        {/* 2. Branding */}
-                        <div className="p-3 bg-neutral-50 rounded-2xl border border-neutral-100">
-                          <span className="text-[10px] font-bold uppercase text-neutral-400 block mb-1">
-                            2. Branding
-                          </span>
-                          {cBranding.length > 0 ? (
-                            <>
-                              <div className="text-sm font-bold text-neutral-900">
-                                {brandingDone} / {cBranding.length}
-                              </div>
-                              <div className="w-full h-1.5 bg-neutral-200 rounded-full mt-1.5 overflow-hidden">
-                                <div
-                                  className="h-full bg-[#0025ff] rounded-full"
-                                  style={{
-                                    width: `${(brandingDone / cBranding.length) * 100}%`,
-                                  }}
-                                />
-                              </div>
-                            </>
-                          ) : (
-                            <div className="text-[11px] text-neutral-400 italic">
-                              Não aplicável
-                            </div>
-                          )}
-                        </div>
-
-                        {/* 3. Docs */}
-                        <div className="p-3 bg-neutral-50 rounded-2xl border border-neutral-100">
-                          <span className="text-[10px] font-bold uppercase text-neutral-400 block mb-1">
-                            3. Docs
-                          </span>
-                          <div className="text-sm font-bold text-neutral-900 flex items-center gap-1">
-                            <FileText className="w-3.5 h-3.5 text-neutral-500" />
-                            {docsCount} arquivos
-                          </div>
-                          <span className="text-[10px] text-neutral-400 mt-1 block">
-                            Repositório ativo
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Card Actions Footer */}
-                    <div className="pt-4 border-t border-neutral-100 flex items-center justify-between gap-2">
-                      {role === 'admin' && (
-                        <button
-                          type="button"
-                          onClick={() => toggleClientLiberado(client.id)}
-                          className={`text-xs font-bold uppercase tracking-wider px-3.5 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
-                            !client.liberado
-                              ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
-                              : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                          }`}
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          {!client.liberado ? 'Liberar abas do cliente ✓' : 'Voltar p/ Onboarding'}
-                        </button>
-                      )}
-
-                      <div className="flex items-center gap-2 ml-auto">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBriefingModalClientId(client.id);
-                            setBriefingModalPasso(undefined);
-                            setIsBriefingModalOpen(true);
-                          }}
-                          className="text-xs font-bold uppercase tracking-wider px-3.5 py-2 rounded-xl border border-neutral-300 text-neutral-800 hover:bg-neutral-100 transition-colors flex items-center gap-1.5"
-                          title="Abrir formulário de briefing"
-                        >
-                          <FileText className="w-3.5 h-3.5 text-[#0025ff]" />
-                          Briefing
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenClientDetail(client.id)}
-                          className="text-xs font-bold uppercase tracking-wider px-4 py-2 rounded-xl bg-[#1d1d1b] text-white hover:bg-[#cfd53f] hover:text-[#1d1d1b] transition-colors flex items-center gap-1"
-                        >
-                          Jornada <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-          </div>
+          {/* Clientes: lista (planilha), kanban ou galeria */}
+          <JornadaVisoes
+            clients={visibleClients}
+            jornada={jornada}
+            role={role}
+            onAbrirJornada={handleOpenClientDetail}
+            onAbrirBriefing={(id) => {
+              setBriefingModalClientId(id);
+              setBriefingModalPasso(undefined);
+              setIsBriefingModalOpen(true);
+            }}
+            onAlternarLiberado={toggleClientLiberado}
+          />
         </div>
       )}
 

@@ -15,10 +15,13 @@ interface Props {
 export const ProximoPasso: React.FC<Props> = ({ client, onboarding, role, onOpenBriefing }) => {
   const briefingOk = briefingsConcluidos(onboarding);
   const qualBriefing = proximoBriefing(onboarding) === 'briefing_basico' ? 'básico' : 'extenso';
-  const feitas = onboarding.filter((s) => s.status === 'concluido').length;
-  const total = onboarding.length;
+  // Cada etapa conta uma vez (clientes antigos podem ter cópias duplicadas no banco).
+  const passos = [...new Set(onboarding.map((s) => s.passo))];
+  const concluido = (passo: string) => onboarding.some((s) => s.passo === passo && s.status === 'concluido');
+  const feitas = passos.filter(concluido).length;
+  const total = passos.length;
   const pct = total ? Math.round((feitas / total) * 100) : 0;
-  const proxima = onboarding.find((s) => s.status !== 'concluido');
+  const proxima = onboarding.find((s) => !concluido(s.passo));
   const ehCliente = role === 'cliente';
 
   const rotulo = client.liberado
