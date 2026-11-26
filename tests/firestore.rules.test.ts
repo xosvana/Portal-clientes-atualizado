@@ -83,6 +83,12 @@ beforeEach(async () => {
     await setDoc(doc(db, 'jornada/101'), { id: 101, cliente_id: 1, passo: 'briefing', status: 'andamento' });
     await setDoc(doc(db, 'jornada/102'), { id: 102, cliente_id: 1, passo: 'reuniao', status: 'pendente' });
     await setDoc(doc(db, 'jornada/103'), { id: 103, cliente_id: 1, passo: 'briefing', status: 'concluido' });
+    await setDoc(doc(db, 'jornada/104'), { id: 104, cliente_id: 1, passo: 'briefing_basico', status: 'andamento' });
+    await setDoc(doc(db, 'jornada/105'), { id: 105, cliente_id: 1, passo: 'briefing_basico', status: 'concluido' });
+    await setDoc(doc(db, 'jornada/201'), { id: 201, cliente_id: 2, passo: 'briefing_basico', status: 'andamento' });
+    await setDoc(doc(db, 'jornada_arquivos/ja1'), { id: 'ja1', stepId: 104, cliente_id: 1, nome: 'logo.png', url: 'data:x', publico: true, autor_uid: 'u-c1' });
+    await setDoc(doc(db, 'jornada_arquivos/ja2'), { id: 'ja2', stepId: 104, cliente_id: 1, nome: 'da agência', url: 'data:x', publico: true, autor_uid: 'u-admin' });
+    await setDoc(doc(db, 'jornada_arquivos/ja3'), { id: 'ja3', stepId: 105, cliente_id: 1, nome: 'enviado', url: 'data:x', publico: true, autor_uid: 'u-c1' });
 
     await setDoc(doc(db, 'notifications/n1'), { id: 'n1', title: 'Para cliente 1', targetRoles: ['cliente', 'admin'], targetClientId: 1 });
     await setDoc(doc(db, 'notifications/n2'), { id: 'n2', title: 'Interna', targetRoles: ['admin', 'equipe'], targetClientId: 1 });
@@ -234,6 +240,29 @@ describe('cliente', () => {
     await assertSucceeds(updateDoc(doc(db, 'jornada/101'), { briefing_respostas: { a: '2' }, briefing_rascunho: false, status: 'concluido' }));
     await assertFails(updateDoc(doc(db, 'jornada/103'), { briefing_respostas: { a: 'x' }, status: 'andamento' }));
     await assertFails(updateDoc(doc(db, 'jornada/102'), { status: 'concluido' }));
+  });
+  it('preenche o briefing básico até enviar; depois fica travado', async () => {
+    const db = as('u-c1');
+    await assertSucceeds(updateDoc(doc(db, 'jornada/104'), { briefing_respostas: { b1_nome_marca: 'X' }, briefing_rascunho: true, status: 'andamento' }));
+    await assertFails(updateDoc(doc(db, 'jornada/105'), { briefing_respostas: { b1_nome_marca: 'Y' }, status: 'andamento' }));
+    await assertFails(updateDoc(doc(db, 'jornada/201'), { briefing_respostas: { b1_nome_marca: 'Z' }, status: 'andamento' }));
+  });
+  it('anexa e apaga os próprios arquivos do briefing enquanto não envia', async () => {
+    const db = as('u-c1');
+    const arq = (id: string, stepId: number, extra: Record<string, unknown> = {}) => ({
+      id, stepId, cliente_id: 1, nome: 'logo.png', url: 'data:image/png;base64,AA', publico: true, autor_uid: 'u-c1', ...extra,
+    });
+    await assertSucceeds(setDoc(doc(db, 'jornada_arquivos/n1'), arq('n1', 104)));
+    await assertFails(setDoc(doc(db, 'jornada_arquivos/n2'), arq('n2', 105))); // briefing já enviado
+    await assertFails(setDoc(doc(db, 'jornada_arquivos/n3'), arq('n3', 102))); // etapa que não é briefing
+    await assertFails(setDoc(doc(db, 'jornada_arquivos/n4'), arq('n4', 104, { publico: false })));
+    await assertFails(setDoc(doc(db, 'jornada_arquivos/n5'), arq('n5', 104, { autor_uid: 'u-admin' })));
+    await assertFails(setDoc(doc(db, 'jornada_arquivos/n6'), arq('n6', 201, { cliente_id: 2 }))); // de outro cliente
+    await assertFails(setDoc(doc(as('u-c2'), 'jornada_arquivos/n7'), arq('n7', 104, { cliente_id: 2, autor_uid: 'u-c2' })));
+    await assertSucceeds(deleteDoc(doc(db, 'jornada_arquivos/ja1')));
+    await assertFails(deleteDoc(doc(db, 'jornada_arquivos/ja2'))); // enviado pela agência
+    await assertFails(deleteDoc(doc(db, 'jornada_arquivos/ja3'))); // briefing já enviado
+    await assertFails(updateDoc(doc(db, 'jornada_arquivos/ja2'), { nome: 'outro' }));
   });
   it('vê só as notificações dele e só marca como lida', async () => {
     const db = as('u-c1');

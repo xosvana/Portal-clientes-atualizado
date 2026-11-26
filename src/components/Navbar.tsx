@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { UserRole, Task } from '../types';
+import { briefingsConcluidos } from '../data/briefingQuestions';
 import { GlobalSearch } from './GlobalSearch';
 import { MinhaContaModal } from './MinhaContaModal';
 import {
@@ -127,10 +128,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const getNavItems = () => {
     if (role === 'cliente') {
       const client = clients.find((c) => c.id === activeClientId);
-      const briefingStep = jornada.find(
-        (j) => j.cliente_id === activeClientId && j.passo === 'briefing'
-      );
-      const isBriefingDone = briefingStep?.status === 'concluido';
+      const isBriefingDone = briefingsConcluidos(jornada.filter((j) => j.cliente_id === activeClientId));
 
       if (client && !client.liberado) {
         return [

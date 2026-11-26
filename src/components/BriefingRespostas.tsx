@@ -1,17 +1,21 @@
 import React from 'react';
 import { formatarData } from '../utils/datas';
-import { getBriefingSections, isAnswered } from '../data/briefingQuestions';
+import { TipoBriefing, getBriefingSectionsLeitura, isAnswered } from '../data/briefingQuestions';
+import { JornadaArquivo } from '../types';
 
 interface BriefingRespostasProps {
-  tipo: 'posicionamento' | 'redes';
+  tipo: TipoBriefing;
   respostas?: Record<string, unknown>;
+  /** Arquivos da etapa: os anexados às perguntas de upload aparecem junto da pergunta. */
+  arquivos?: JornadaArquivo[];
 }
 
 /** Leitura das respostas do briefing, seção por seção, com o texto das perguntas. */
-export const BriefingRespostas: React.FC<BriefingRespostasProps> = ({ tipo, respostas }) => {
+export const BriefingRespostas: React.FC<BriefingRespostasProps> = ({ tipo, respostas, arquivos = [] }) => {
   const dados = respostas || {};
-  const secoes = getBriefingSections(tipo)
-    .map((sec) => ({ sec, respondidas: sec.questions.filter((q) => isAnswered(dados[q.key])) }))
+  const anexos = (key: string) => arquivos.filter((f) => f.campo === key);
+  const secoes = getBriefingSectionsLeitura(tipo)
+    .map((sec) => ({ sec, respondidas: sec.questions.filter((q) => isAnswered(dados[q.key]) || anexos(q.key).length > 0) }))
     .filter(({ respondidas }) => respondidas.length > 0);
 
   if (secoes.length === 0) {
@@ -35,8 +39,20 @@ export const BriefingRespostas: React.FC<BriefingRespostasProps> = ({ tipo, resp
               return (
                 <div key={q.key} className="p-3 bg-neutral-50 rounded-xl">
                   <dt className="font-bold text-neutral-700 text-[11px]">{q.label}</dt>
-                  <dd className="text-neutral-600 mt-1 leading-relaxed whitespace-pre-line break-words">
-                    {typeof v === 'string' && v.startsWith('data:image') ? (
+                  <dd className="text-neutral-600 mt-1 leading-relaxed whitespace-pre-line break-words space-y-1">
+                    {anexos(q.key).map((f) => (
+                      <a
+                        key={f.id}
+                        href={f.url}
+                        download={f.nome}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block text-[#0025ff] hover:underline truncate"
+                      >
+                        📎 {f.nome}
+                      </a>
+                    ))}
+                    {!isAnswered(v) ? null : typeof v === 'string' && v.startsWith('data:image') ? (
                       <img src={v} alt={q.label} className="max-h-40 rounded-lg border border-neutral-200 bg-white" />
                     ) : typeof v === 'string' && /^https?:\/\//.test(v) ? (
                       <a href={v} target="_blank" rel="noreferrer" className="text-[#0025ff] hover:underline">

@@ -217,7 +217,7 @@ interface AppContextType {
   toggleClientLiberado: (clientId: number) => Promise<void>;
   addJornadaFile: (
     stepId: number,
-    file: { nome: string; url: string; publico: boolean; tipo?: 'link' | 'arquivo' }
+    file: { nome: string; url: string; publico: boolean; tipo?: 'link' | 'arquivo'; campo?: string }
   ) => Promise<void>;
   deleteJornadaFile: (stepId: number, fileIndex: number) => Promise<void>;
   toggleJornadaFilePublic: (stepId: number, fileIndex: number) => Promise<void>;
@@ -1900,19 +1900,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addJornadaFile = async (
     stepId: number,
-    file: { nome: string; url: string; publico: boolean; tipo?: 'link' | 'arquivo' }
+    file: { nome: string; url: string; publico: boolean; tipo?: 'link' | 'arquivo'; campo?: string }
   ) => {
     const step = jornada.find((j) => j.id === stepId);
     if (!step) return;
 
     const newFile: JornadaArquivo = {
       ...file,
+      // O cliente só anexa no briefing, sempre visível para ele mesmo.
+      ...(role === 'cliente' ? { publico: true } : {}),
       id: `file_${crypto.randomUUID()}`,
       stepId,
       cliente_id: step.cliente_id,
       criado_em: agora(),
       ts: Date.now(),
       autor_nome: activeStaffName,
+      ...(currentUser?.id ? { autor_uid: currentUser.id } : {}),
     };
 
     await setDoc(doc(db, 'jornada_arquivos', newFile.id!), newFile).catch((err) =>
@@ -1976,11 +1979,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const client = clients.find((c) => c.id === step.cliente_id);
     if (isFinalSubmit && client) {
+      const qual = step.passo === 'briefing_basico' ? 'Briefing Básico' : 'Briefing Extenso';
       addNotification({
         clientId: client.id,
         clientName: client.nome_empresa,
-        title: 'Briefing Estratégico Enviado',
-        message: `${client.nome_empresa} concluiu e enviou as respostas do Briefing.`,
+        title: `${qual} Enviado`,
+        message: `${client.nome_empresa} concluiu e enviou as respostas do ${qual}.`,
         type: 'request_received',
         targetRoles: ['admin', 'equipe'],
         targetClientId: client.id,
@@ -2236,7 +2240,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('A conta de login foi criada, mas o cadastro não foi salvo. Avise o suporte antes de tentar de novo.');
     };
     const clientRef = doc(db, 'clients', String(newId));
-    await setDoc(clientRef, newClient).catch(falhou('clients'));
+    // Antes de gravar o cliente: o completador automático da jornada vê o cliente novo
+    // assim que ele é gravado e duplicaria as etapas que este cadastro cria logo abaixo.
+    etapasEmCriacao.current.add(newId);
+    await setDoc(clientRef, newClient).catch((err) => {
+      etapasEmCriacao.current.delete(newId);
+      return falhou('clients')(err);
+    });
 
     const newUser: UserAccount = {
       id: uid,
@@ -2253,7 +2263,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const steps = etapasFaltando(newClient, [], Date.now()).map((s) =>
       s.passo === 'boas_vindas' ? { ...s, status: 'andamento' as const } : s
     );
-    etapasEmCriacao.current.add(newId); // o completador automático não duplica enquanto grava
     for (const s of steps) {
       await setDoc(doc(db, 'jornada', String(s.id)), s).catch((err) =>
         handleFirestoreError(err, OperationType.CREATE, 'jornada')

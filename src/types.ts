@@ -348,6 +348,8 @@ export interface JornadaArquivo {
   criado_em?: string;
   ts?: number;
   autor_nome?: string; // quem enviou
+  autor_uid?: string; // conta de quem enviou (o cliente só apaga os que ele mesmo enviou)
+  campo?: string; // pergunta do briefing à qual o arquivo foi anexado (ex.: "b11_identidade_visual")
 }
 
 export interface JornadaStep {

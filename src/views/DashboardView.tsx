@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { formatarData, hojeLocal } from '../utils/datas';
 import { useApp } from '../context/AppContext';
 import { MuralAtualizacoes } from '../components/MuralAtualizacoes';
+import { briefingsConcluidos, ehPassoBriefing } from '../data/briefingQuestions';
 import { AgendaView } from './AgendaView';
 import { BlocoRecolhivel } from '../components/BlocoRecolhivel';
 import { STATUS_META, FORMAT_LABELS, Task, ChecklistGoal, estiloCardStatus, estaAtrasada, corTexto } from '../types';
@@ -70,11 +71,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [showNewInternal, setShowNewInternal] = useState(false);
 
   // Check if client briefing is pending
-  const clientBriefingStep = jornada.find(
-    (j) => j.cliente_id === activeClientId && j.passo === 'briefing'
-  );
+  const etapasDoCliente = jornada.filter((j) => j.cliente_id === activeClientId);
   const isBriefingPending =
-    role === 'cliente' && clientBriefingStep && clientBriefingStep.status !== 'concluido';
+    role === 'cliente' && etapasDoCliente.some((j) => ehPassoBriefing(j.passo)) && !briefingsConcluidos(etapasDoCliente);
 
   // Relevant tasks strictly isolated by user hierarchy
   const relevantTasks = visibleTasks;

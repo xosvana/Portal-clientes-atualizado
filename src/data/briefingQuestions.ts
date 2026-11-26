@@ -2,7 +2,8 @@ export interface BriefingQuestion {
   id: number;
   key: string;
   label: string;
-  type: 'input' | 'textarea' | 'checkbox_group' | 'radio' | 'file_link';
+  // upload: o cliente anexa arquivos (gravados na etapa) e/ou cola um link do Drive (fica na resposta).
+  type: 'input' | 'textarea' | 'checkbox_group' | 'radio' | 'file_link' | 'upload';
   required?: boolean;
   help?: string;
   options?: string[];
@@ -876,6 +877,7 @@ const SO_POSICIONAMENTO = new Set([
 ]);
 
 // Perguntas só do briefing de redes, inseridas logo depois da pergunta indicada.
+// (as de cores vão depois da q72: a q73, link da identidade visual, passou para o briefing básico)
 const EXTRAS_REDES: Record<string, BriefingQuestion[]> = {
   q61_uma_verdade_que_defende: [
     {
@@ -903,7 +905,7 @@ const EXTRAS_REDES: Record<string, BriefingQuestion[]> = {
       required: true,
     },
   ],
-  q73_link_id_visual: [
+  q72_gosta_da_id_visual: [
     {
       id: 104,
       key: 'r4_cores_nao_associar',
@@ -921,7 +923,7 @@ const EXTRAS_REDES: Record<string, BriefingQuestion[]> = {
   ],
 };
 
-export const BRIEFING_REDES_SECTIONS: BriefingSection[] = BRIEFING_POSICIONAMENTO_SECTIONS.map((sec) => ({
+const BRIEFING_REDES_COMPLETO: BriefingSection[] = BRIEFING_POSICIONAMENTO_SECTIONS.map((sec) => ({
   ...sec,
   ...(sec.id === 'cliente_desejado'
     ? {
@@ -937,9 +939,137 @@ export const BRIEFING_REDES_SECTIONS: BriefingSection[] = BRIEFING_POSICIONAMENT
   .filter((sec) => sec.questions.length > 0)
   .map((sec, i) => ({ ...sec, num: i + 1 }));
 
-/** Seções do briefing do tipo contratado pelo cliente. */
-export const getBriefingSections = (tipo?: 'posicionamento' | 'redes'): BriefingSection[] =>
-  tipo === 'posicionamento' ? BRIEFING_POSICIONAMENTO_SECTIONS : BRIEFING_REDES_SECTIONS;
+// ---------- Briefing básico ("Forms inicial") ----------
+// Todo cliente preenche primeiro; depois vem o extenso do plano (posicionamento ou redes).
+
+export const BRIEFING_BASICO_SECTIONS: BriefingSection[] = [
+  {
+    id: 'basico_empresa',
+    num: 1,
+    title: 'Sua Empresa',
+    subtitle: 'Dados gerais e objetivos',
+    intro:
+      'Seja bem-vindo(a) à Vic Agência! ✨\nEste é o formulário inicial: com ele já conseguimos começar. Depois vem o briefing completo, do plano que você contratou.',
+    questions: [
+      { id: 1, key: 'b1_nome_marca', label: 'Nome da marca', type: 'input', required: true },
+      { id: 2, key: 'b2_razao_social', label: 'Razão social', type: 'input' },
+      { id: 3, key: 'b3_cnpj', label: 'CNPJ', type: 'input', placeholder: '00.000.000/0000-00' },
+      { id: 4, key: 'b4_endereco', label: 'Endereço completo', type: 'textarea', placeholder: 'Rua, número, bairro, cidade, estado e CEP' },
+      { id: 5, key: 'b5_horario', label: 'Horário de funcionamento', type: 'input', placeholder: 'Ex: seg. a sex., 8h às 18h; sáb., 8h às 12h' },
+      {
+        id: 6,
+        key: 'b6_responsavel',
+        label: 'Nome e contato do responsável pela empresa',
+        type: 'input',
+        required: true,
+        placeholder: 'Nome, telefone e e-mail',
+      },
+      {
+        id: 7,
+        key: 'b7_links',
+        label: 'Links das redes sociais e site',
+        type: 'textarea',
+        placeholder: 'Instagram, TikTok, Facebook, LinkedIn, site...',
+      },
+      {
+        id: 8,
+        key: 'b8_produtos_servicos',
+        label: 'Quais são os principais produtos e/ou serviços da empresa?',
+        type: 'textarea',
+        required: true,
+      },
+      {
+        id: 9,
+        key: 'b9_necessidade',
+        label: 'Qual é a principal necessidade da sua marca neste momento?',
+        type: 'textarea',
+        required: true,
+      },
+      {
+        id: 10,
+        key: 'b10_expectativa',
+        label: 'O que você espera alcançar com o trabalho da Vic Agência?',
+        type: 'textarea',
+        required: true,
+      },
+    ],
+  },
+  {
+    id: 'basico_arquivos',
+    num: 2,
+    title: 'Arquivos da Marca',
+    subtitle: 'Identidade visual e materiais',
+    questions: [
+      {
+        id: 11,
+        key: 'b11_identidade_visual',
+        label: 'Identidade visual',
+        type: 'upload',
+        help: 'Anexe os arquivos da sua identidade visual, incluindo logotipo, variações, manual de marca, fontes e elementos gráficos.',
+      },
+      {
+        id: 12,
+        key: 'b12_materiais',
+        label: 'Materiais complementares (opcional)',
+        type: 'upload',
+        help: 'Compartilhe fotografias, vídeos, catálogos, apresentações e outros materiais que já possui.',
+      },
+    ],
+  },
+];
+
+// Perguntas do extenso que passaram para o básico (não são feitas de novo).
+const NO_BASICO = new Set([
+  'q1_nome_completo',
+  'q2_telefone',
+  'q3_nome_empresa',
+  'q4_cpf_cnpj',
+  'q6_produtos_servicos',
+  'q73_link_id_visual',
+]);
+
+/** Tira as perguntas que já estão no básico e renumera (seções e perguntas). */
+const semOBasico = (secoes: BriefingSection[]): BriefingSection[] => {
+  let n = 0;
+  return secoes
+    .map((sec) => ({ ...sec, questions: sec.questions.filter((q) => !NO_BASICO.has(q.key)) }))
+    .filter((sec) => sec.questions.length > 0)
+    .map((sec, i) => ({ ...sec, num: i + 1, questions: sec.questions.map((q) => ({ ...q, id: ++n })) }));
+};
+
+export const BRIEFING_REDES_SECTIONS: BriefingSection[] = semOBasico(BRIEFING_REDES_COMPLETO);
+const BRIEFING_POSICIONAMENTO_EXTENSO: BriefingSection[] = semOBasico(BRIEFING_POSICIONAMENTO_SECTIONS);
+
+export type TipoBriefing = 'basico' | 'posicionamento' | 'redes';
+
+/** Seções do briefing: o básico ou o extenso do tipo contratado pelo cliente. */
+export const getBriefingSections = (tipo?: TipoBriefing): BriefingSection[] =>
+  tipo === 'basico' ? BRIEFING_BASICO_SECTIONS : tipo === 'posicionamento' ? BRIEFING_POSICIONAMENTO_EXTENSO : BRIEFING_REDES_SECTIONS;
+
+/**
+ * Para ler respostas: inclui as perguntas que saíram do extenso, para os briefings
+ * respondidos antes da divisão continuarem mostrando tudo.
+ */
+export const getBriefingSectionsLeitura = (tipo?: TipoBriefing): BriefingSection[] =>
+  tipo === 'basico' ? BRIEFING_BASICO_SECTIONS : tipo === 'posicionamento' ? BRIEFING_POSICIONAMENTO_SECTIONS : BRIEFING_REDES_COMPLETO;
+
+/** Etapas da jornada que são briefing (preenchidas pelo cliente). */
+export const PASSOS_BRIEFING = ['briefing_basico', 'briefing'] as const;
+export type PassoBriefing = (typeof PASSOS_BRIEFING)[number];
+export const ehPassoBriefing = (passo?: string): passo is PassoBriefing =>
+  passo === 'briefing_basico' || passo === 'briefing';
+
+/** Qual briefing o cliente deve abrir agora: o básico enquanto não enviou, depois o extenso. */
+export const proximoBriefing = (etapas: Array<{ passo: string; status: string }>): PassoBriefing => {
+  const basico = etapas.find((s) => s.passo === 'briefing_basico');
+  return basico && basico.status !== 'concluido' ? 'briefing_basico' : 'briefing';
+};
+
+/** Os briefings existentes do cliente já foram enviados/concluídos? */
+export const briefingsConcluidos = (etapas: Array<{ passo: string; status: string }>): boolean => {
+  const bs = etapas.filter((s) => ehPassoBriefing(s.passo));
+  return bs.length > 0 && bs.every((s) => s.status === 'concluido');
+};
 
 /** A resposta conta como preenchida? (texto não vazio ou ao menos uma opção marcada) */
 export const isAnswered = (value: unknown): boolean =>

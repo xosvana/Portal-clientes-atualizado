@@ -5,10 +5,11 @@ import { formatarData } from '../utils/datas';
 import { VisualizadorArquivo, ArquivoVisualizavel } from '../components/VisualizadorArquivo';
 import { JornadaStep, Client, JornadaArquivo } from '../types';
 import { BriefingModal } from '../components/BriefingModal';
-import { OnboardingAlertBanner } from '../components/OnboardingAlertBanner';
+import { ProximoPasso } from '../components/ProximoPasso';
 import { FileUploader } from '../components/FileUploader';
 import { NovaSenhaField, ErroCadastro, validarNovoAcesso } from '../components/NovaSenhaField';
 import { BriefingRespostas } from '../components/BriefingRespostas';
+import { PassoBriefing, briefingsConcluidos, ehPassoBriefing, proximoBriefing } from '../data/briefingQuestions';
 import { ComentariosEtapa } from '../components/ComentariosEtapa';
 import { CabecalhoPagina, BOTAO_PRIMARIO } from '../components/CabecalhoPagina';
 import {
@@ -91,6 +92,8 @@ export const JornadaView: React.FC = () => {
   // Interactive Full Briefing Modal State
   const [isBriefingModalOpen, setIsBriefingModalOpen] = useState(false);
   const [briefingModalClientId, setBriefingModalClientId] = useState<number>(activeClientId);
+  // Qual briefing abrir (básico ou extenso); sem indicar, o que o cliente tem pendente.
+  const [briefingModalPasso, setBriefingModalPasso] = useState<PassoBriefing | undefined>();
 
 
   // Selected client for detail view
@@ -110,9 +113,7 @@ export const JornadaView: React.FC = () => {
   // Compute "De quem é a bola"
   const getBallStatus = (client: Client) => {
     const cSteps = jornada.filter((j) => j.cliente_id === client.id);
-    const briefingStep = cSteps.find((s) => s.passo === 'briefing');
-
-    if (!briefingStep || briefingStep.status !== 'concluido') {
+    if (!briefingsConcluidos(cSteps)) {
       return {
         side: 'cliente' as const,
         label: 'Com o Cliente',
@@ -237,13 +238,6 @@ export const JornadaView: React.FC = () => {
           </>
         }
         titulo={role === 'cliente' ? 'Sua jornada de marca' : 'Jornadas e onboarding'}
-        subtitulo={
-          role === 'cliente'
-            ? !activeDetailClient.liberado
-              ? 'Preencha o briefing para começarmos o diagnóstico, a identidade e o planejamento da sua marca.'
-              : 'As entregas de onboarding e branding e os documentos oficiais da sua marca.'
-            : 'Onboarding dos clientes novos: com quem está a vez, entregas de cada etapa e liberação do portal.'
-        }
         acoes={
           role === 'admin' && (
             <button onClick={() => setIsNewClientModalOpen(true)} className={BOTAO_PRIMARIO}>
@@ -265,9 +259,6 @@ export const JornadaView: React.FC = () => {
               <div className="text-3xl font-display text-neutral-900 leading-none">
                 {totalOnboarding}
               </div>
-              <p className="text-[11px] text-neutral-400 mt-2">
-                Acesso restrito à Jornada
-              </p>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-xs">
@@ -277,9 +268,6 @@ export const JornadaView: React.FC = () => {
               <div className="text-3xl font-display text-amber-600 leading-none">
                 {ballClientCount}
               </div>
-              <p className="text-[11px] text-neutral-400 mt-2">
-                Aguardando envio de briefing
-              </p>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-xs">
@@ -289,9 +277,6 @@ export const JornadaView: React.FC = () => {
               <div className="text-3xl font-display text-[#0025ff] leading-none">
                 {ballVicCount}
               </div>
-              <p className="text-[11px] text-neutral-400 mt-2">
-                Em diagnóstico ou branding
-              </p>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-neutral-200 shadow-xs">
@@ -301,37 +286,8 @@ export const JornadaView: React.FC = () => {
               <div className="text-3xl font-display text-emerald-600 leading-none">
                 {totalLiberados}
               </div>
-              <p className="text-[11px] text-neutral-400 mt-2">
-                Acesso integral a todas as abas
-              </p>
             </div>
           </div>
-
-          {/* Onboarding Overview Alert Banner for Staff */}
-          {totalOnboarding > 0 && (
-            <div className="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-400 text-neutral-950 flex items-center justify-center shrink-0 shadow-xs">
-                  <Lock className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-xs sm:text-sm text-neutral-900">
-                    Controle de Acesso: {totalOnboarding} {totalOnboarding === 1 ? 'cliente com portal bloqueado' : 'clientes com portal bloqueado'} em Onboarding
-                  </h4>
-                  <p className="text-[11px] text-neutral-600">
-                    Clientes em onboarding só visualizam a Jornada e estão impedidos de fazer solicitações até que os documentos estratégicos sejam concluídos e liberados.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('onboarding')}
-                className="px-3.5 py-2 rounded-xl bg-[#1d1d1b] hover:bg-[#cfd53f] hover:text-[#1d1d1b] text-white text-xs font-bold uppercase tracking-wider transition-colors shrink-0"
-              >
-                Filtrar Onboarding ({totalOnboarding})
-              </button>
-            </div>
-          )}
 
           {/* Filter Bar */}
           <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-xs flex items-center justify-between gap-3 flex-wrap">
@@ -372,10 +328,6 @@ export const JornadaView: React.FC = () => {
                 </button>
               </div>
             </div>
-
-            <span className="text-xs text-neutral-400 font-medium">
-              Clique em qualquer card para gerenciar passos, anexar arquivos e liberar abas.
-            </span>
           </div>
 
           {/* Client Cards Grid */}
@@ -527,6 +479,7 @@ export const JornadaView: React.FC = () => {
                           type="button"
                           onClick={() => {
                             setBriefingModalClientId(client.id);
+                            setBriefingModalPasso(undefined);
                             setIsBriefingModalOpen(true);
                           }}
                           className="text-xs font-bold uppercase tracking-wider px-3.5 py-2 rounded-xl border border-neutral-300 text-neutral-800 hover:bg-neutral-100 transition-colors flex items-center gap-1.5"
@@ -628,131 +581,44 @@ export const JornadaView: React.FC = () => {
             </div>
           </div>
 
-          {/* Onboarding Alert & Action Checklist Banner */}
-          <OnboardingAlertBanner
+          {/* Próximo passo: de quem é a vez, o que falta e o progresso */}
+          <ProximoPasso
             client={activeDetailClient}
-            steps={clientSteps}
+            onboarding={onboardingSteps}
             role={role}
             onOpenBriefing={() => {
               setBriefingModalClientId(activeDetailClient.id);
+              setBriefingModalPasso(undefined);
               setIsBriefingModalOpen(true);
             }}
-            onToggleLiberado={
-              role === 'admin'
-                ? () => toggleClientLiberado(activeDetailClient.id)
-                : undefined
-            }
           />
 
-          {/* Dynamic Status: De quem é a bola */}
-          {(() => {
-            const ball = getBallStatus(activeDetailClient);
-            return (
-              <div className={`p-4 rounded-3xl border shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${ball.colorBg}`}>
-                <div className="flex items-center gap-3">
-                  <span className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${ball.badgeBg}`}>
-                    {ball.label}
-                  </span>
-                  <div>
-                    <h4 className="font-bold text-sm">{ball.desc}</h4>
-                    <p className="text-xs opacity-80">
-                      {ball.side === 'cliente'
-                        ? 'O cliente precisa preencher ou revisar o formulário de briefing para avançarmos.'
-                        : 'A equipe VIC Brands está analisando dados e elaborando as entregas estratégicas.'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Prominent Briefing Card Banner */}
-          <div className="bg-[#1d1d1b] text-white p-5 sm:p-6 rounded-3xl shadow-lg border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-[#cfd53f] text-[#1d1d1b] flex items-center justify-center font-display text-xl shrink-0 shadow-md">
-                <FileText className="w-6 h-6" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#cfd53f]">
-                    Formulário Estratégico Integrado
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-neutral-800 text-neutral-300">
-                    {activeDetailClient.briefing_tipo === 'posicionamento'
-                      ? 'Posicionamento de Marca'
-                      : 'Gestão de Redes Sociais'}
-                  </span>
-                  {onboardingSteps.find((s) => s.passo === 'briefing')?.status === 'concluido' ? (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> Preenchido
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                      Pendente de Preenchimento
-                    </span>
-                  )}
-                </div>
-                <h3 className="text-lg font-display uppercase tracking-tight mt-1">
-                  Briefing da Marca: {activeDetailClient.nome_empresa}
-                </h3>
-                <p className="text-xs text-neutral-400 mt-0.5">
-                  Questionário completo de persona, público, concorrentes, tom de voz e metas da marca.
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setBriefingModalClientId(activeDetailClient.id);
-                setIsBriefingModalOpen(true);
-              }}
-              className="bg-[#cfd53f] text-[#1d1d1b] hover:bg-[#e2e28e] font-bold text-xs uppercase tracking-wider px-6 py-3 rounded-full transition-transform hover:-translate-y-0.5 shadow-md flex items-center gap-2 shrink-0 self-start sm:self-auto"
-            >
-              <FileText className="w-4 h-4" />
-              {onboardingSteps.find((s) => s.passo === 'briefing')?.status === 'concluido'
-                ? 'Visualizar / Editar Briefing'
-                : 'Preencher Briefing Agora'}
-            </button>
-          </div>
-
-          {/* 3 Sessions Tab Selector */}
-          <div className="flex items-center gap-2 border-b border-neutral-200 pb-2">
-            <button
-              onClick={() => setActiveSessionTab('onboarding')}
-              className={`px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 ${
-                activeSessionTab === 'onboarding'
-                  ? 'bg-[#1d1d1b] text-white shadow-xs'
-                  : 'bg-white text-neutral-600 hover:bg-neutral-100 border border-neutral-200'
-              }`}
-            >
-              <Compass className="w-3.5 h-3.5 text-[#cfd53f]" />
-              1. Onboarding ({onboardingSteps.filter((s) => s.status === 'concluido').length}/{onboardingSteps.length})
-            </button>
-
-            <button
-              onClick={() => setActiveSessionTab('branding')}
-              className={`px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 ${
-                activeSessionTab === 'branding'
-                  ? 'bg-[#1d1d1b] text-white shadow-xs'
-                  : 'bg-white text-neutral-600 hover:bg-neutral-100 border border-neutral-200'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#0025ff]" />
-              2. Branding ({brandingSteps.filter((s) => s.status === 'concluido').length}/{brandingSteps.length || 0})
-            </button>
-
-            <button
-              onClick={() => setActiveSessionTab('docs')}
-              className={`px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 ${
-                activeSessionTab === 'docs'
-                  ? 'bg-[#1d1d1b] text-white shadow-xs'
-                  : 'bg-white text-neutral-600 hover:bg-neutral-100 border border-neutral-200'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5 text-neutral-400" />
-              3. Repositório Docs ({docsSteps.reduce((acc, curr) => acc + curr.arquivos.length, 0)})
-            </button>
+          {/* Sessões: Onboarding, Branding e Documentos */}
+          <div className="flex items-center gap-6 border-b border-neutral-200 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+            {(
+              [
+                ['onboarding', 'Onboarding', `${onboardingSteps.filter((s) => s.status === 'concluido').length}/${onboardingSteps.length}`],
+                ['branding', 'Branding', `${brandingSteps.filter((s) => s.status === 'concluido').length}/${brandingSteps.length || 0}`],
+                ['docs', 'Documentos', String(docsSteps.reduce((acc, curr) => acc + curr.arquivos.length, 0))],
+              ] as const
+            ).map(([id, nome, conta]) => (
+              <button
+                key={id}
+                onClick={() => setActiveSessionTab(id)}
+                className={`py-3 -mb-px border-b-2 text-xs font-bold uppercase tracking-wider whitespace-nowrap transition-colors flex items-center gap-2 ${
+                  activeSessionTab === id ? 'border-[#1d1d1b] text-neutral-900' : 'border-transparent text-neutral-400 hover:text-neutral-700'
+                }`}
+              >
+                {nome}
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                    activeSessionTab === id ? 'bg-[#cfd53f] text-[#1d1d1b]' : 'bg-neutral-100 text-neutral-500'
+                  }`}
+                >
+                  {conta}
+                </span>
+              </button>
+            ))}
           </div>
 
           {/* TAB 1: ONBOARDING SESSÃO */}
@@ -784,11 +650,11 @@ export const JornadaView: React.FC = () => {
                     {/* Step Header (pendente fica trancada para o cliente, exceto o briefing, como no portal antigo) */}
                     <div
                       onClick={() => {
-                        if (role === 'cliente' && isLocked && step.passo !== 'briefing') return;
+                        if (role === 'cliente' && isLocked && !ehPassoBriefing(step.passo)) return;
                         setExpandedStepId(isExpanded ? null : step.id);
                       }}
                       className={`p-5 flex items-center justify-between transition-colors ${
-                        role === 'cliente' && isLocked && step.passo !== 'briefing'
+                        role === 'cliente' && isLocked && !ehPassoBriefing(step.passo)
                           ? 'cursor-default opacity-70'
                           : 'cursor-pointer hover:bg-neutral-50'
                       }`}
@@ -845,22 +711,20 @@ export const JornadaView: React.FC = () => {
                     {isExpanded && (
                       <div className="px-5 pb-5 pt-3 border-t border-neutral-100 space-y-5 text-xs bg-neutral-50/50">
                         {/* If this is the Briefing Step: render rich briefing form */}
-                        {step.passo === 'briefing' && (
+                        {ehPassoBriefing(step.passo) && (
                           <div className="bg-white p-5 rounded-2xl border border-neutral-200 space-y-4">
                             <div className="flex items-center justify-between">
                               <div>
                                 <h4 className="font-display text-base text-neutral-900 uppercase">
-                                  Formulário de Briefing Estratégico
+                                  {step.passo === 'briefing_basico' ? 'Briefing básico' : 'Briefing extenso'}
                                 </h4>
-                                <p className="text-[11px] text-neutral-500">
-                                  Perguntas essenciais para alinhamento da estratégia de conteúdo.
-                                </p>
                               </div>
 
                               <button
                                 type="button"
                                 onClick={() => {
                                   setBriefingModalClientId(activeDetailClient.id);
+                                  setBriefingModalPasso(step.passo as PassoBriefing);
                                   setIsBriefingModalOpen(true);
                                 }}
                                 className="text-xs font-bold px-3 py-1.5 rounded-xl bg-[#cfd53f] hover:bg-[#e2e28e] text-[#1d1d1b] transition-colors flex items-center gap-1 shadow-xs"
@@ -872,8 +736,9 @@ export const JornadaView: React.FC = () => {
 
                             {/* Respostas organizadas pelas perguntas do briefing do cliente */}
                             <BriefingRespostas
-                              tipo={activeDetailClient.briefing_tipo || 'redes'}
+                              tipo={step.passo === 'briefing_basico' ? 'basico' : activeDetailClient.briefing_tipo || 'redes'}
                               respostas={step.briefing_respostas}
+                              arquivos={visibleFiles}
                             />
                           </div>
                         )}
@@ -1648,6 +1513,7 @@ export const JornadaView: React.FC = () => {
         isOpen={isBriefingModalOpen}
         onClose={() => setIsBriefingModalOpen(false)}
         clientId={briefingModalClientId}
+        passo={briefingModalPasso}
       />
       {vendo && <VisualizadorArquivo arquivo={vendo} onClose={() => setVendo(null)} />}
     </div>

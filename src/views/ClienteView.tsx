@@ -103,7 +103,10 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
   const onboarding = sessao('onboarding');
   const branding = sessao('branding');
   const docs = etapas.filter((j) => j.sessao === 'docs');
+  const briefingBasico = etapas.find((j) => j.passo === 'briefing_basico');
   const briefing = etapas.find((j) => j.passo === 'briefing');
+  const statusBriefing = (s: { status: string }) =>
+    s.status === 'concluido' ? 'concluído' : s.status === 'andamento' ? 'em andamento' : 'pendente';
   const etapaAtual = [...onboarding, ...branding].find((j) => j.status !== 'concluido');
 
   const metas = goals.filter((g) => g.cliente_id === cliente.id);
@@ -294,7 +297,16 @@ export const ClienteView: React.FC<ClienteViewProps> = ({
             id="cli-jornada"
             icone={<Compass className="w-4 h-4 text-[#0025ff] shrink-0" />}
             titulo="Jornada"
-            subtitulo={briefing ? `Briefing: ${briefing.status === 'concluido' ? 'concluído' : briefing.status === 'andamento' ? 'em andamento' : 'pendente'}` : undefined}
+            subtitulo={
+              briefing || briefingBasico
+                ? [
+                    briefingBasico && `Briefing básico: ${statusBriefing(briefingBasico)}`,
+                    briefing && `extenso: ${statusBriefing(briefing)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : undefined
+            }
             acoes={
               <button type="button" onClick={() => onNavigateTab('jornada')} className="text-xs font-bold text-[#0025ff] hover:underline">
                 Abrir →

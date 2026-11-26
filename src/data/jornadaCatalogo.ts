@@ -14,7 +14,8 @@ export interface EtapaCatalogo {
 
 const ONBOARDING: EtapaCatalogo[] = [
   { sessao: 'onboarding', passo: 'boas_vindas', nome: 'Boas-vindas', quem: 'agencia' },
-  { sessao: 'onboarding', passo: 'briefing', nome: 'Briefing', quem: 'cliente' },
+  { sessao: 'onboarding', passo: 'briefing_basico', nome: 'Briefing Básico', quem: 'cliente' },
+  { sessao: 'onboarding', passo: 'briefing', nome: 'Briefing Extenso', quem: 'cliente' },
   { sessao: 'onboarding', passo: 'integracao', nome: 'Integração', quem: 'agencia' },
   { sessao: 'onboarding', passo: 'diagnostico', nome: 'Diagnóstico', quem: 'agencia' },
   { sessao: 'onboarding', passo: 'pesquisa', nome: 'Pesquisa de Mercado', quem: 'agencia' },
@@ -75,7 +76,12 @@ export const nomeEtapa = (passo: string): string =>
  * prontas para gravar. ids únicos a partir de "base" (ex.: Date.now()).
  */
 export const etapasFaltando = (cliente: Client, existentes: JornadaStep[], base: number): JornadaStep[] => {
-  const tem = new Set(existentes.filter((s) => s.cliente_id === cliente.id).map((s) => `${s.sessao}/${s.passo}`));
+  const doCliente = existentes.filter((s) => s.cliente_id === cliente.id);
+  const tem = new Set(doCliente.map((s) => `${s.sessao}/${s.passo}`));
+  // Cliente que já enviou o briefing (antes da divisão em básico e extenso) ou já foi liberado
+  // não precisa do básico: a etapa nasce concluída (aparece como dispensada).
+  const extensoJaEnviado =
+    cliente.liberado || doCliente.some((s) => s.passo === 'briefing' && s.status === 'concluido');
   const faltam: JornadaStep[] = etapasDoPlano(cliente.plano)
     .filter((e) => !tem.has(`${e.sessao}/${e.passo}`))
     .map((e, i) => ({
@@ -84,8 +90,15 @@ export const etapasFaltando = (cliente: Client, existentes: JornadaStep[], base:
       sessao: e.sessao,
       passo: e.passo,
       titulo: e.nome,
-      // O briefing fica disponível ao cliente assim que a agência define o tipo (como no portal antigo).
-      status: e.passo === 'briefing' && cliente.briefing_tipo ? 'andamento' : 'pendente',
+      // O básico fica disponível na hora; o extenso, assim que a agência define o tipo (como no portal antigo).
+      status:
+        e.passo === 'briefing_basico'
+          ? extensoJaEnviado
+            ? 'concluido'
+            : 'andamento'
+          : e.passo === 'briefing' && cliente.briefing_tipo
+          ? 'andamento'
+          : 'pendente',
       arquivos: [],
     }));
   // Docs é uma lista livre, mas a aba precisa de ao menos um item para receber arquivos.

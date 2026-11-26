@@ -249,9 +249,9 @@ service cloud.firestore {
       allow create: if isAdmin();
       allow update: if (staffFor(resource.data.cliente_id)
             && request.resource.data.cliente_id == resource.data.cliente_id)
-        // Cliente só preenche o briefing, e só até enviar (depois fica travado).
+        // Cliente só preenche os briefings (básico e extenso), e só até enviar (depois fica travado).
         || (ownsClient(resource.data.cliente_id)
-            && resource.data.passo == 'briefing'
+            && resource.data.passo in ['briefing', 'briefing_basico']
             && resource.data.status != 'concluido'
             && changed().hasOnly(['briefing_respostas', 'briefing_rascunho', 'status'])
             && request.resource.data.status in ['andamento', 'concluido']);
@@ -259,11 +259,30 @@ service cloud.firestore {
     }
 
     // Arquivos da jornada: o cliente só lê os marcados como públicos.
+    // Briefing (básico ou extenso) ainda aberto e do próprio cliente?
+    function briefingAbertoDoCliente(stepId) {
+      let etapa = get(/databases/$(database)/documents/jornada/$(string(stepId))).data;
+      return ownsClient(etapa.cliente_id)
+        && etapa.passo in ['briefing', 'briefing_basico']
+        && etapa.status != 'concluido';
+    }
+
     match /jornada_arquivos/{fileId} {
       allow read: if staffFor(resource.data.cliente_id)
         || (ownsClient(resource.data.cliente_id) && resource.data.publico == true);
-      allow create, update: if staffFor(request.resource.data.cliente_id);
-      allow delete: if staffFor(resource.data.cliente_id);
+      allow create: if staffFor(request.resource.data.cliente_id)
+        // Cliente anexa arquivos ao briefing enquanto não envia: públicos e em nome dele.
+        || (ownsClient(request.resource.data.cliente_id)
+            && request.resource.data.publico == true
+            && request.resource.data.autor_uid == request.auth.uid
+            && request.resource.data.url is string
+            && request.resource.data.url.size() < 800000
+            && briefingAbertoDoCliente(request.resource.data.stepId));
+      allow update: if staffFor(request.resource.data.cliente_id);
+      allow delete: if staffFor(resource.data.cliente_id)
+        || (ownsClient(resource.data.cliente_id)
+            && resource.data.get('autor_uid', '') == request.auth.uid
+            && briefingAbertoDoCliente(resource.data.stepId));
     }
 
     // Comentários da jornada: agência e cliente conversam em cada etapa.
