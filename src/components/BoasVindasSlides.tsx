@@ -42,7 +42,8 @@ export const BoasVindasSlides: React.FC = () => {
   const botaoSeta = 'w-10 h-10 rounded-full flex items-center justify-center transition-colors disabled:opacity-30';
 
   return (
-    <div className="bg-[#1d1d1b] rounded-2xl overflow-hidden">
+    // Largura máxima: em telas grandes o carrossel não toma a etapa inteira.
+    <div className="bg-[#1d1d1b] rounded-2xl overflow-hidden w-full max-w-2xl">
       <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
         <div>
           <span className="inline-block px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#cfd53f] text-[#1d1d1b]">
