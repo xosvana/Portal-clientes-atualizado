@@ -5,10 +5,19 @@ import { comLinks } from './TextoComLinks';
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ROTULO_TIPO: Record<Mencao['tipo'], string> = { admin: 'Administração', equipe: 'Equipe', cliente: 'Cliente' };
 
-/** Quem está marcado no texto: só conta quem continua com "@Nome" escrito. */
+const escaparRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Quem está marcado no texto: só conta quem continua com "@Nome" escrito, com o nome inteiro
+ * (o que vem depois não pode ser letra nem número: "@Giulianna" não marca a "Gi").
+ */
 export const mencoesNoTexto = (texto: string, pessoas: Mencao[]): Mencao[] => {
   const t = semAcento(texto);
-  return pessoas.filter((p, i) => t.includes('@' + semAcento(p.nome)) && pessoas.findIndex((x) => x.uid === p.uid) === i);
+  return pessoas.filter(
+    (p, i) =>
+      new RegExp('@' + escaparRegex(semAcento(p.nome)) + '(?![\\p{L}\\p{N}])', 'u').test(t) &&
+      pessoas.findIndex((x) => x.uid === p.uid) === i
+  );
 };
 
 type Props = {
@@ -135,8 +144,8 @@ export const TextoComMencoes: React.FC<{ texto: string; mencoes?: Mencao[]; clas
   // Links no texto ficam clicáveis.
   if (!mencoes?.length) return <p className={className}>{comLinks(texto)}</p>;
   const nomes = [...new Set(mencoes.map((m) => m.nome))].sort((a, b) => b.length - a.length);
-  const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const partes = texto.split(new RegExp(`(@(?:${nomes.map(escapar).join('|')}))`, 'gi'));
+  // Destaca só o nome inteiro (em "@Giulianna" não destaca um "@Gi" pela metade).
+  const partes = texto.split(new RegExp(`(@(?:${nomes.map(escaparRegex).join('|')})(?![\\p{L}\\p{N}]))`, 'giu'));
   return (
     <p className={className}>
       {partes.map((parte, i) =>
